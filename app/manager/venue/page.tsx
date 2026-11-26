@@ -58,7 +58,7 @@ interface StaffMember {
 
 interface Venue {
   id: string;
-  managerId: string;
+  managerId?: string | null;
   name: string;
   area: string;
   type: string;
@@ -68,6 +68,11 @@ interface Venue {
   policies?: string | null;
   amenities?: string[] | null;
   photos?: string[] | null;
+  managementMode?: "concierge_managed" | "co_managed" | "self_managed";
+  listingStatus?: "draft" | "published" | "archived";
+  startingPriceEtb?: number;
+  depositType?: "percentage" | "fixed";
+  depositValue?: number;
 }
 
 interface Hall {
@@ -77,12 +82,33 @@ interface Hall {
   capacity: number;
   setting: string;
   notes?: string | null;
+  pricePerDayEtb?: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
+}
+
+interface PackageItem {
+  id: string;
+  venueId: string;
+  hallId: string | null;
+  name: string;
+  description: string | null;
+  pricingModel: "flat" | "per_guest";
+  priceEtb: number;
+  minGuests: number | null;
+  maxGuests: number | null;
+  isActive: boolean;
+  sortOrder: number;
 }
 
 interface BookingItem {
   id: string;
   venueId: string;
   customerId: string;
+  packageName?: string | null;
+  subtotalEtb?: number;
+  depositRequiredEtb?: number;
+  currency?: string;
   status: "requested" | "confirmed" | "cancelled";
   startTime: string;
   endTime: string;
@@ -130,7 +156,29 @@ export default function ManagerVenuePage() {
   const [hallCapacity, setHallCapacity] = useState("200");
   const [hallSetting, setHallSetting] = useState("indoor");
   const [hallNotes, setHallNotes] = useState("");
+  const [hallPricePerDay, setHallPricePerDay] = useState("0");
+  const [hallMorningPrice, setHallMorningPrice] = useState("");
+  const [hallEveningPrice, setHallEveningPrice] = useState("");
   const [hallCreating, setHallCreating] = useState(false);
+
+  // Venue Management Mode & Deposit Policy state
+  const [isConciergeOperator, setIsConciergeOperator] = useState(false);
+  const [editManagementMode, setEditManagementMode] = useState<"concierge_managed" | "co_managed" | "self_managed">("co_managed");
+  const [editStartingPrice, setEditStartingPrice] = useState("0");
+  const [editDepositType, setEditDepositType] = useState<"percentage" | "fixed">("percentage");
+  const [editDepositValue, setEditDepositValue] = useState("25");
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Venue Packages state (Phase B)
+  const [packages, setPackages] = useState<PackageItem[]>([]);
+  const [pkgName, setPkgName] = useState("");
+  const [pkgDescription, setPkgDescription] = useState("");
+  const [pkgPricingModel, setPkgPricingModel] = useState<"flat" | "per_guest">("flat");
+  const [pkgPriceEtb, setPkgPriceEtb] = useState("");
+  const [pkgHallId, setPkgHallId] = useState("");
+  const [pkgMinGuests, setPkgMinGuests] = useState("");
+  const [pkgMaxGuests, setPkgMaxGuests] = useState("");
+  const [pkgCreating, setPkgCreating] = useState(false);
 
   // Schedule & manual block state (Phase 4)
   const todayStr = new Date().toISOString().split("T")[0];
@@ -244,6 +292,7 @@ export default function ManagerVenuePage() {
         setVenue(null);
         setManagedVenues([]);
         setHalls([]);
+        setPackages([]);
         setLoading(false);
         return;
       }
@@ -251,23 +300,34 @@ export default function ManagerVenuePage() {
       const meData = await meRes.json();
       setAccount(meData.account);
 
-      if (meData.account?.role === "venue_manager") {
-        // Find existing venue for this manager (either primary owner or invited staff member)
-        const managedUrl = targetVenueId
-          ? `/api/venues/managed?venueId=${encodeURIComponent(targetVenueId)}`
+      const urlVenueId =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("venueId") || undefined
+          : undefined;
+      const effectiveTargetVenueId = targetVenueId || urlVenueId;
+
+      if (
+        meData.account?.role === "venue_manager" ||
+        meData.account?.role === "super_admin" ||
+        meData.account?.role === "ops_admin"
+      ) {
+        // Find existing venue(s) for this manager or concierge operator
+        const managedUrl = effectiveTargetVenueId
+          ? `/api/venues/managed?venueId=${encodeURIComponent(effectiveTargetVenueId)}`
           : "/api/venues/managed";
         const managedRes = await fetch(managedUrl);
         let myVenue: Venue | null = null;
         if (managedRes.ok) {
           const managedData = await managedRes.json();
           myVenue = managedData.venue || null;
+          setIsConciergeOperator(Boolean(managedData.isConciergeOperator));
           setManagedVenues(managedData.venues || (myVenue ? [myVenue] : []));
           if (managedData.staff) {
             setStaffList(managedData.staff);
           }
         }
 
-        if (!myVenue) {
+        if (!myVenue && meData.account.role === "venue_manager") {
           const listRes = await fetch("/api/venues");
           if (listRes.ok) {
             const { venues } = await listRes.json();
@@ -280,15 +340,23 @@ export default function ManagerVenuePage() {
 
         if (myVenue) {
           setVenue(myVenue);
-          // Fetch staff list if not already loaded
-          const staffRes = await fetch(`/api/venues/${myVenue.id}/staff`);
+          setEditManagementMode(myVenue.managementMode || "co_managed");
+          setEditStartingPrice(String(myVenue.startingPriceEtb ?? 0));
+          setEditDepositType(myVenue.depositType === "fixed" ? "fixed" : "percentage");
+          setEditDepositValue(String(myVenue.depositValue ?? 25));
+
+          // Fetch staff, halls, and packages for this venue
+          const [staffRes, hallsRes, pkgsRes] = await Promise.all([
+            fetch(`/api/venues/${myVenue.id}/staff`),
+            fetch(`/api/venues/${myVenue.id}/halls`),
+            fetch(`/api/venues/${myVenue.id}/packages?includeInactive=true`),
+          ]);
+
           if (staffRes.ok) {
             const staffData = await staffRes.json();
             setStaffList(staffData.staff || []);
           }
 
-          // Fetch halls for this venue
-          const hallsRes = await fetch(`/api/venues/${myVenue.id}/halls`);
           if (hallsRes.ok) {
             const hallsData = await hallsRes.json();
             setHalls(hallsData.halls || []);
@@ -297,37 +365,45 @@ export default function ManagerVenuePage() {
             }
           }
 
-            // Fetch bookings for this venue
-            const bookingsRes = await fetch("/api/bookings");
-            if (bookingsRes.ok) {
-              const bookingsData = await bookingsRes.json();
-              setBookings(Array.isArray(bookingsData) ? bookingsData : []);
-            }
-
-            // Fetch inquiries for this venue
-            const inqRes = await fetch("/api/inquiries");
-            if (inqRes.ok) {
-              const inqData = await inqRes.json();
-              const list = Array.isArray(inqData) ? inqData : [];
-              setInquiries(list);
-              if (list.length > 0) {
-                setSelectedInquiry(list[0]);
-                loadInquiryMessages(list[0].id);
-              } else {
-                setSelectedInquiry(null);
-                setInquiryMessages([]);
-              }
-            }
-          } else {
-            setVenue(null);
-            setHalls([]);
-            setBookings([]);
-            setInquiries([]);
-            setSelectedInquiry(null);
-            setInquiryMessages([]);
+          if (pkgsRes.ok) {
+            const pkgsData = await pkgsRes.json();
+            setPackages(pkgsData.packages || []);
           }
+
+          // Fetch bookings & inquiries scoped to this venue
+          const [bookingsRes, inqRes] = await Promise.all([
+            fetch(`/api/bookings?venueId=${encodeURIComponent(myVenue.id)}`),
+            fetch(`/api/inquiries?venueId=${encodeURIComponent(myVenue.id)}`),
+          ]);
+
+          if (bookingsRes.ok) {
+            const bookingsData = await bookingsRes.json();
+            setBookings(Array.isArray(bookingsData) ? bookingsData : []);
+          }
+
+          if (inqRes.ok) {
+            const inqData = await inqRes.json();
+            const list = Array.isArray(inqData) ? inqData : [];
+            setInquiries(list);
+            if (list.length > 0) {
+              setSelectedInquiry(list[0]);
+              loadInquiryMessages(list[0].id);
+            } else {
+              setSelectedInquiry(null);
+              setInquiryMessages([]);
+            }
+          }
+        } else {
+          setVenue(null);
+          setHalls([]);
+          setPackages([]);
+          setBookings([]);
+          setInquiries([]);
+          setSelectedInquiry(null);
+          setInquiryMessages([]);
         }
-      } catch (err) {
+      }
+    } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
@@ -339,6 +415,9 @@ export default function ManagerVenuePage() {
   }, []);
 
   const switchVenue = async (venueId: string) => {
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", `/manager/venue?venueId=${encodeURIComponent(venueId)}`);
+    }
     await refreshData(venueId);
   };
 
@@ -403,6 +482,9 @@ export default function ManagerVenuePage() {
           capacity: Number(hallCapacity),
           setting: hallSetting,
           notes: hallNotes,
+          pricePerDayEtb: Number(hallPricePerDay) || 0,
+          morningPriceEtb: hallMorningPrice ? Number(hallMorningPrice) : null,
+          eveningPriceEtb: hallEveningPrice ? Number(hallEveningPrice) : null,
         }),
       });
 
@@ -414,12 +496,142 @@ export default function ManagerVenuePage() {
       setHallName("");
       setHallCapacity("200");
       setHallNotes("");
+      setHallPricePerDay("0");
+      setHallMorningPrice("");
+      setHallEveningPrice("");
       setStatusMessage({ type: "success", text: `Hall '${data.hall.name}' added to ${venue.name}!` });
-      await refreshData();
+      await refreshData(venue.id);
     } catch (err) {
       setStatusMessage({ type: "error", text: err instanceof Error ? err.message : "Error creating hall" });
     } finally {
       setHallCreating(false);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!venue) return;
+    setSavingSettings(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/venues/${venue.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          managementMode: editManagementMode,
+          startingPriceEtb: Number(editStartingPrice) || 0,
+          depositType: editDepositType,
+          depositValue: Number(editDepositValue) || 0,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update venue settings");
+      }
+      setStatusMessage({
+        type: "success",
+        text: "Venue management preference, pricing, and deposit policy updated.",
+      });
+      await refreshData(venue.id);
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error saving settings",
+      });
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleToggleListingStatus = async (nextStatus: "draft" | "published" | "archived") => {
+    if (!venue) return;
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/venues/${venue.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ listingStatus: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update listing status");
+      }
+      setStatusMessage({
+        type: "success",
+        text: `Venue listing status updated to '${nextStatus}'.`,
+      });
+      await refreshData(venue.id);
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error updating listing status",
+      });
+    }
+  };
+
+  const handleCreatePackage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!venue || !pkgName.trim() || !pkgPriceEtb) return;
+    setPkgCreating(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/venues/${venue.id}/packages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: pkgName.trim(),
+          description: pkgDescription.trim() || null,
+          pricingModel: pkgPricingModel,
+          priceEtb: Number(pkgPriceEtb),
+          hallId: pkgHallId || null,
+          minGuests: pkgMinGuests ? Number(pkgMinGuests) : null,
+          maxGuests: pkgMaxGuests ? Number(pkgMaxGuests) : null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to create package");
+      }
+      setPkgName("");
+      setPkgDescription("");
+      setPkgPriceEtb("");
+      setPkgHallId("");
+      setPkgMinGuests("");
+      setPkgMaxGuests("");
+      setStatusMessage({
+        type: "success",
+        text: `Package '${data.package.name}' added (ETB ${Number(data.package.priceEtb).toLocaleString()}).`,
+      });
+      await refreshData(venue.id);
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error creating package",
+      });
+    } finally {
+      setPkgCreating(false);
+    }
+  };
+
+  const handleDeletePackage = async (packageId: string, name: string) => {
+    if (!venue) return;
+    if (!confirm(`Delete package '${name}'?`)) return;
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/venues/${venue.id}/packages/${packageId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to delete package");
+      }
+      setStatusMessage({ type: "success", text: `Package '${name}' removed.` });
+      await refreshData(venue.id);
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error removing package",
+      });
     }
   };
 
@@ -773,10 +985,12 @@ export default function ManagerVenuePage() {
     }
   };
 
-  const loadBookings = async () => {
+  const loadBookings = async (targetVenueId?: string) => {
     setBookingsLoading(true);
     try {
-      const res = await fetch("/api/bookings");
+      const vid = targetVenueId || venue?.id;
+      const url = vid ? `/api/bookings?venueId=${encodeURIComponent(vid)}` : "/api/bookings";
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setBookings(Array.isArray(data) ? data : []);
@@ -897,9 +1111,11 @@ export default function ManagerVenuePage() {
     }
   };
 
-  const loadInquiries = async () => {
+  const loadInquiries = async (targetVenueId?: string) => {
     try {
-      const res = await fetch("/api/inquiries");
+      const vid = typeof targetVenueId === "string" ? targetVenueId : venue?.id;
+      const url = vid ? `/api/inquiries?venueId=${encodeURIComponent(vid)}` : "/api/inquiries";
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setInquiries(Array.isArray(data) ? data : []);
@@ -1096,12 +1312,16 @@ export default function ManagerVenuePage() {
       )}
 
       {/* Main Content */}
-      {!account || account.role !== "venue_manager" ? (
+      {!account ||
+      (account.role !== "venue_manager" &&
+        account.role !== "super_admin" &&
+        account.role !== "ops_admin") ? (
         <div className="card form-card" style={{ textAlign: "center", padding: "32px" }}>
           <Lock size={32} style={{ margin: "0 auto 12px", color: "var(--muted)" }} />
           <h2 style={{ fontSize: "18px", margin: "0 0 8px" }}>Venue Manager Authentication Required</h2>
           <p style={{ color: "var(--muted)", maxWidth: "440px", margin: "0 auto 20px", fontSize: "14px" }}>
-            To manage venues and halls, sign in with a <strong>venue_manager</strong> account.
+            To manage venues and halls, sign in with a <strong>venue_manager</strong>,{" "}
+            <strong>ops_admin</strong>, or <strong>super_admin</strong> account.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "10px" }}>
             <Link href="/login" className="btn btn-primary">
@@ -1110,6 +1330,20 @@ export default function ManagerVenuePage() {
           </div>
         </div>
       ) : !venue ? (
+        account.role === "super_admin" || account.role === "ops_admin" ? (
+          <div className="card form-card" style={{ textAlign: "center", padding: "32px" }}>
+            <Building2 size={32} style={{ margin: "0 auto 12px", color: "var(--teal)" }} />
+            <h2 style={{ fontSize: "18px", margin: "0 0 8px" }}>No Concierge Venues Found Yet</h2>
+            <p style={{ color: "var(--muted)", maxWidth: "460px", margin: "0 auto 20px", fontSize: "14px" }}>
+              Onboard a partner or concierge-managed venue in the Admin Console first, then return here to enter their halls, pricing, photos, and bookings.
+            </p>
+            <div style={{ display: "flex", justifyContent: "center", gap: "10px" }}>
+              <Link href="/admin?tab=onboard" className="btn btn-primary">
+                Onboard a Venue &rarr;
+              </Link>
+            </div>
+          </div>
+        ) : (
         /* Create Venue Form */
         <form className="card form-card" onSubmit={handleCreateVenue}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
@@ -1197,11 +1431,74 @@ export default function ManagerVenuePage() {
             </button>
           </div>
         </form>
+        )
       ) : (
         /* Venue Active Overview & Hall Management */
         <div style={{ display: "grid", gap: "24px" }}>
-          {/* Multi-Venue Hospitality Switcher */}
-          {managedVenues.length > 1 && (
+          {/* Concierge Mode Banner */}
+          {isConciergeOperator && (
+            <div
+              className="card"
+              style={{
+                padding: "14px 18px",
+                background: "var(--teal-soft)",
+                border: "1px solid var(--teal)",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "12px",
+              }}
+            >
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <ShieldCheck size={17} style={{ color: "var(--teal-dark)" }} />
+                  <strong style={{ fontSize: "14px", color: "var(--teal-dark)" }}>
+                    Concierge Mode — Editing on behalf of {venue.name}
+                  </strong>
+                  <span
+                    className="pill"
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      background: venue.listingStatus === "published" ? "#dcfce7" : "#fef3c7",
+                      color: venue.listingStatus === "published" ? "#166534" : "#92400e",
+                    }}
+                  >
+                    {venue.listingStatus || "published"}
+                  </span>
+                </div>
+                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--teal-dark)" }}>
+                  Every edit, hall, photo, package, booking confirmation, and inquiry reply is recorded in the platform audit log.
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                {venue.listingStatus !== "published" ? (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleListingStatus("published")}
+                    className="btn btn-primary"
+                    style={{ fontSize: "12px", padding: "6px 12px" }}
+                  >
+                    Publish Listing
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleListingStatus("draft")}
+                    className="btn btn-secondary"
+                    style={{ fontSize: "12px", padding: "6px 12px" }}
+                  >
+                    Move to Draft
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Multi-Venue / Concierge Venue Switcher */}
+          {(managedVenues.length > 1 || isConciergeOperator) && managedVenues.length > 0 && (
             <div
               className="card"
               style={{
@@ -1217,9 +1514,11 @@ export default function ManagerVenuePage() {
             >
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Building2 size={16} style={{ color: "var(--teal)" }} />
-                <span style={{ fontSize: "13px", fontWeight: 700 }}>Hospitality Group Venue Switcher:</span>
+                <span style={{ fontSize: "13px", fontWeight: 700 }}>
+                  {isConciergeOperator ? "Concierge Venue Selector:" : "Hospitality Group Venue Switcher:"}
+                </span>
                 <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                  ({managedVenues.length} properties managed)
+                  ({managedVenues.length} properties accessible)
                 </span>
               </div>
               <select
@@ -1230,7 +1529,7 @@ export default function ManagerVenuePage() {
               >
                 {managedVenues.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.name} ({v.area})
+                    {v.name} ({v.area}) — {v.listingStatus || "published"}
                   </option>
                 ))}
               </select>
@@ -1239,9 +1538,9 @@ export default function ManagerVenuePage() {
 
           {/* Venue Card */}
           <div className="card" style={{ padding: "24px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" }}>
               <div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px", flexWrap: "wrap" }}>
                   <span
                     style={{
                       display: "inline-block",
@@ -1257,6 +1556,20 @@ export default function ManagerVenuePage() {
                     {venue.type}
                   </span>
                   <span style={{ fontSize: "13px", color: "var(--muted)" }}>• {venue.area}</span>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      padding: "2px 8px",
+                      borderRadius: "6px",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      background: venue.listingStatus === "published" ? "#dcfce7" : "#fef3c7",
+                      color: venue.listingStatus === "published" ? "#166534" : "#92400e",
+                    }}
+                  >
+                    {venue.listingStatus || "published"}
+                  </span>
                 </div>
                 <h2 style={{ margin: "4px 0", fontSize: "22px" }}>{venue.name}</h2>
                 <p style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: "14px" }}>
@@ -1264,15 +1577,52 @@ export default function ManagerVenuePage() {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleDeleteVenue}
-                className="btn btn-secondary"
-                style={{ color: "#a32a2a", borderColor: "#f0c2c2", fontSize: "13px" }}
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                Delete Venue
-              </button>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                {!isConciergeOperator && (
+                  venue.listingStatus !== "published" ? (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleListingStatus("published")}
+                      className="btn btn-primary"
+                      style={{ fontSize: "13px" }}
+                    >
+                      Publish Listing
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleListingStatus("draft")}
+                      className="btn btn-secondary"
+                      style={{ fontSize: "13px" }}
+                    >
+                      Move to Draft
+                    </button>
+                  )
+                )}
+
+                {account.role === "ops_admin" ? (
+                  venue.listingStatus !== "archived" && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleListingStatus("archived")}
+                      className="btn btn-secondary"
+                      style={{ fontSize: "13px" }}
+                    >
+                      Archive Listing
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleDeleteVenue}
+                    className="btn btn-secondary"
+                    style={{ color: "#a32a2a", borderColor: "#f0c2c2", fontSize: "13px" }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    Delete Venue
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Ownership Proof Pill */}
@@ -1287,16 +1637,103 @@ export default function ManagerVenuePage() {
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                flexWrap: "wrap",
+                gap: "8px",
               }}
             >
               <div>
                 <strong>Ownership Boundary Anchor:</strong> Venue ID:{" "}
                 <span style={{ fontFamily: "monospace" }}>{venue.id.slice(0, 8)}...</span> | Owning Manager:{" "}
-                <span style={{ fontFamily: "monospace" }}>{venue.managerId.slice(0, 8)}...</span>
+                <span style={{ fontFamily: "monospace" }}>
+                  {venue.managerId ? `${venue.managerId.slice(0, 8)}...` : "Unassigned (Concierge Managed)"}
+                </span>
               </div>
-              <span style={{ color: "var(--teal)", fontWeight: 700 }}>✓ Verified Owner</span>
+              <span style={{ color: "var(--teal)", fontWeight: 700 }}>
+                {isConciergeOperator ? "✓ Concierge Access Active" : "✓ Verified Owner"}
+              </span>
             </div>
           </div>
+
+          {/* Management Preference & Deposit Policy Card */}
+          <form onSubmit={handleSaveSettings} className="card" style={{ padding: "24px" }}>
+            <div style={{ marginBottom: "16px" }}>
+              <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
+                <Layers size={20} style={{ color: "var(--teal)" }} />
+                Management Mode &amp; Deposit Policy
+              </h3>
+              <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
+                Choose whether Yabota enters and manages your venue listing &amp; inquiries, and set your ETB pricing fallback and customer deposit rules.
+              </p>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "12px" }}>
+              <div>
+                <label className="label" htmlFor="mgmt-mode-select">
+                  Workspace Management Mode
+                </label>
+                <select
+                  id="mgmt-mode-select"
+                  className="field"
+                  value={editManagementMode}
+                  onChange={(e) => setEditManagementMode(e.target.value as any)}
+                >
+                  <option value="concierge_managed">Concierge (Yabota manages info &amp; inquiries)</option>
+                  <option value="co_managed">Co-Managed (Shared setup)</option>
+                  <option value="self_managed">Self-Managed (Venue only)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label" htmlFor="starting-price-input">
+                  Starting Price (ETB)
+                </label>
+                <input
+                  id="starting-price-input"
+                  type="number"
+                  min={0}
+                  className="field"
+                  value={editStartingPrice}
+                  onChange={(e) => setEditStartingPrice(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="deposit-type-select">
+                  Deposit Type
+                </label>
+                <select
+                  id="deposit-type-select"
+                  className="field"
+                  value={editDepositType}
+                  onChange={(e) => setEditDepositType(e.target.value as "percentage" | "fixed")}
+                >
+                  <option value="percentage">Percentage (%)</option>
+                  <option value="fixed">Fixed Amount (ETB)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label" htmlFor="deposit-value-input">
+                  Deposit Value ({editDepositType === "percentage" ? "%" : "ETB"})
+                </label>
+                <input
+                  id="deposit-value-input"
+                  type="number"
+                  min={0}
+                  max={editDepositType === "percentage" ? 100 : undefined}
+                  className="field"
+                  value={editDepositValue}
+                  onChange={(e) => setEditDepositValue(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div style={{ marginTop: "14px", display: "flex", justifyContent: "flex-end" }}>
+              <button type="submit" className="btn btn-primary" disabled={savingSettings} style={{ fontSize: "13px" }}>
+                {savingSettings ? "Saving..." : "Save Mode & Deposit Settings"}
+              </button>
+            </div>
+          </form>
 
           {/* Venue Photos Section */}
           <div className="card" style={{ padding: "24px" }}>
@@ -2019,6 +2456,9 @@ export default function ManagerVenuePage() {
                       </div>
                       <div style={{ fontSize: "13px", color: "var(--muted)", marginTop: "4px" }}>
                         Capacity: <strong>{hall.capacity} guests</strong>
+                        {hall.pricePerDayEtb ? ` • Day: ETB ${hall.pricePerDayEtb.toLocaleString()}` : ""}
+                        {hall.morningPriceEtb ? ` • Morning: ETB ${hall.morningPriceEtb.toLocaleString()}` : ""}
+                        {hall.eveningPriceEtb ? ` • Evening: ETB ${hall.eveningPriceEtb.toLocaleString()}` : ""}
                         {hall.notes && <span> • {hall.notes}</span>}
                       </div>
                     </div>
@@ -2265,6 +2705,51 @@ export default function ManagerVenuePage() {
                 </div>
               </div>
 
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginTop: "12px" }}>
+                <div>
+                  <label className="label" htmlFor="hall-price-day">
+                    Full-Day Rate (ETB)
+                  </label>
+                  <input
+                    id="hall-price-day"
+                    className="field"
+                    type="number"
+                    min={0}
+                    value={hallPricePerDay}
+                    onChange={(e) => setHallPricePerDay(e.target.value)}
+                    placeholder="e.g. 120000"
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="hall-price-morning">
+                    Morning Slot Rate (Optional ETB)
+                  </label>
+                  <input
+                    id="hall-price-morning"
+                    className="field"
+                    type="number"
+                    min={0}
+                    value={hallMorningPrice}
+                    onChange={(e) => setHallMorningPrice(e.target.value)}
+                    placeholder="e.g. 55000"
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="hall-price-evening">
+                    Evening Slot Rate (Optional ETB)
+                  </label>
+                  <input
+                    id="hall-price-evening"
+                    className="field"
+                    type="number"
+                    min={0}
+                    value={hallEveningPrice}
+                    onChange={(e) => setHallEveningPrice(e.target.value)}
+                    placeholder="e.g. 75000"
+                  />
+                </div>
+              </div>
+
               <div style={{ marginTop: "12px" }}>
                 <label className="label" htmlFor="hall-notes">
                   Optional Hall Notes
@@ -2291,6 +2776,215 @@ export default function ManagerVenuePage() {
             </form>
           </div>
 
+          {/* Venue Packages & Event Bundles (Phase B) */}
+          <div className="card" style={{ padding: "24px" }}>
+            <div style={{ marginBottom: "18px" }}>
+              <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
+                <Sparkles size={20} style={{ color: "var(--teal)" }} />
+                Packages &amp; Event Bundles ({packages.length})
+              </h3>
+              <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
+                Create flat-rate or per-guest packages shown on your public venue page and booking checkout.
+              </p>
+            </div>
+
+            {packages.length === 0 ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "24px 16px",
+                  background: "var(--paper)",
+                  borderRadius: "10px",
+                  border: "1px dashed var(--line)",
+                  marginBottom: "20px",
+                  color: "var(--muted)",
+                  fontSize: "13px",
+                }}
+              >
+                No custom packages created yet. Customers will default to hall daily/slot rates.
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: "10px", marginBottom: "20px" }}>
+                {packages.map((pkg) => {
+                  const scopedHall = pkg.hallId ? halls.find((h) => h.id === pkg.hallId) : null;
+                  return (
+                    <div
+                      key={pkg.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "12px 16px",
+                        background: "var(--paper)",
+                        borderRadius: "8px",
+                        border: "1px solid var(--line)",
+                        gap: "12px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <strong style={{ fontSize: "14px" }}>{pkg.name}</strong>
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              padding: "1px 7px",
+                              borderRadius: "4px",
+                              background: "var(--teal-soft)",
+                              color: "var(--teal-dark)",
+                            }}
+                          >
+                            ETB {pkg.priceEtb.toLocaleString()} {pkg.pricingModel === "per_guest" ? "/ guest" : "flat"}
+                          </span>
+                          {scopedHall && (
+                            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                              • Hall: {scopedHall.name}
+                            </span>
+                          )}
+                          {(pkg.minGuests || pkg.maxGuests) && (
+                            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                              • Guests: {pkg.minGuests ?? 1}–{pkg.maxGuests ?? "Any"}
+                            </span>
+                          )}
+                        </div>
+                        {pkg.description && (
+                          <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
+                            {pkg.description}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePackage(pkg.id, pkg.name)}
+                        className="btn btn-secondary"
+                        style={{ color: "#a32a2a", borderColor: "#f0c2c2", padding: "5px 10px", fontSize: "12px" }}
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                        Delete
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleCreatePackage}
+              style={{
+                padding: "16px",
+                background: "var(--paper)",
+                borderRadius: "10px",
+                border: "1px solid var(--line)",
+                display: "grid",
+                gap: "12px",
+              }}
+            >
+              <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700 }}>Add Venue Package</h4>
+              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "10px" }}>
+                <div>
+                  <label className="label" htmlFor="pkg-name">Package Name *</label>
+                  <input
+                    id="pkg-name"
+                    className="field"
+                    value={pkgName}
+                    onChange={(e) => setPkgName(e.target.value)}
+                    placeholder="e.g. Full Wedding Gold Buffet"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="pkg-model">Pricing Model</label>
+                  <select
+                    id="pkg-model"
+                    className="field"
+                    value={pkgPricingModel}
+                    onChange={(e) => setPkgPricingModel(e.target.value as "flat" | "per_guest")}
+                  >
+                    <option value="flat">Flat Package Price</option>
+                    <option value="per_guest">Per Guest (ETB x Guests)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="label" htmlFor="pkg-price">Price (ETB) *</label>
+                  <input
+                    id="pkg-price"
+                    type="number"
+                    min={0}
+                    className="field"
+                    value={pkgPriceEtb}
+                    onChange={(e) => setPkgPriceEtb(e.target.value)}
+                    placeholder="e.g. 250000"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 2fr", gap: "10px" }}>
+                <div>
+                  <label className="label" htmlFor="pkg-hall">Optional Hall Scope</label>
+                  <select
+                    id="pkg-hall"
+                    className="field"
+                    value={pkgHallId}
+                    onChange={(e) => setPkgHallId(e.target.value)}
+                  >
+                    <option value="">Any Hall</option>
+                    {halls.map((h) => (
+                      <option key={h.id} value={h.id}>{h.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="label" htmlFor="pkg-min">Min Guests</label>
+                  <input
+                    id="pkg-min"
+                    type="number"
+                    min={1}
+                    className="field"
+                    value={pkgMinGuests}
+                    onChange={(e) => setPkgMinGuests(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="pkg-max">Max Guests</label>
+                  <input
+                    id="pkg-max"
+                    type="number"
+                    min={1}
+                    className="field"
+                    value={pkgMaxGuests}
+                    onChange={(e) => setPkgMaxGuests(e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="pkg-desc">Included Details</label>
+                  <input
+                    id="pkg-desc"
+                    className="field"
+                    value={pkgDescription}
+                    onChange={(e) => setPkgDescription(e.target.value)}
+                    placeholder="Hall hire, sound, floral stage, buffet..."
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={pkgCreating || !pkgName.trim() || !pkgPriceEtb}
+                  style={{ fontSize: "13px" }}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  {pkgCreating ? "Adding Package..." : "Add Package"}
+                </button>
+              </div>
+            </form>
+          </div>
+
           {/* Phase 5: Booking Lifecycle & Re-verification Card */}
           <div className="card" style={{ padding: "24px", marginTop: "24px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
@@ -2305,7 +2999,7 @@ export default function ManagerVenuePage() {
               </div>
               <button
                 type="button"
-                onClick={loadBookings}
+                onClick={() => loadBookings()}
                 className="btn btn-secondary"
                 disabled={bookingsLoading}
                 style={{ fontSize: "12px", padding: "6px 12px" }}
@@ -2444,8 +3138,18 @@ export default function ManagerVenuePage() {
                         </div>
 
                         <div>
-                          <span style={{ color: "var(--muted)", fontSize: "11px", display: "block" }}>Guest Count & Notes</span>
+                          <span style={{ color: "var(--muted)", fontSize: "11px", display: "block" }}>Guest Count & Pricing</span>
                           <span>{b.guestCount > 0 ? `${b.guestCount} guests` : "Not specified"}</span>
+                          {b.packageName && (
+                            <span style={{ color: "var(--teal-dark)", fontWeight: 600, marginLeft: "6px" }}>
+                              • {b.packageName}
+                            </span>
+                          )}
+                          {(b.subtotalEtb ?? 0) > 0 && (
+                            <div style={{ fontSize: "12px", fontWeight: 700, marginTop: "2px" }}>
+                              Total: ETB {Number(b.subtotalEtb).toLocaleString()} (Deposit: ETB {Number(b.depositRequiredEtb ?? 0).toLocaleString()})
+                            </div>
+                          )}
                           {b.notes && <span style={{ color: "var(--muted)", marginLeft: "6px" }}>({b.notes})</span>}
                         </div>
                       </div>
@@ -2693,7 +3397,7 @@ export default function ManagerVenuePage() {
               </div>
               <button
                 type="button"
-                onClick={loadInquiries}
+                onClick={() => loadInquiries()}
                 className="btn btn-secondary"
                 style={{ fontSize: "12px", padding: "6px 12px" }}
               >
@@ -2789,7 +3493,7 @@ export default function ManagerVenuePage() {
                         }}
                       >
                         {inquiryMessages.map((msg) => {
-                          const isManagerSender = msg.senderId === account?.id || msg.senderId === venue.managerId;
+                          const isManagerSender = msg.senderId !== selectedInquiry.customerId;
                           return (
                             <div
                               key={msg.id}

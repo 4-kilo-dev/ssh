@@ -10,13 +10,8 @@
 import { getHallById } from "./hall-service";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
-import {
-  createSlotClaim,
-  releaseSlotClaim,
-  getSlotClaimById,
-  getSlotClaimsByHall,
-} from "./slot-claim-service";
-import { logAuditEvent } from "./audit-service";
+import { getSlotClaimById, createSlotClaim, releaseSlotClaim, getSlotClaimsByHall } from "./slot-claim-service";
+import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
 import type { SlotClaim } from "../db/schema";
 
 export interface CreateSlotBlockInput {
@@ -65,6 +60,18 @@ export async function createSlotBlock(input: CreateSlotBlockInput): Promise<Slot
     },
   });
 
+  await logConciergeActionIfPlatformStaff({
+    actorId: input.managerId,
+    venueId: venue.id,
+    action: "slot_block.concierge_created",
+    targetType: "slot_block",
+    targetId: claim.id,
+    metadata: {
+      hallId: input.hallId,
+      reason: input.reason ?? "Manual off-platform block",
+    },
+  });
+
   return claim;
 }
 
@@ -73,20 +80,28 @@ export async function createSlotBlock(input: CreateSlotBlockInput): Promise<Slot
  * Enforces ownership boundary: caller `managerId` must own the hall's venue.
  */
 export async function releaseSlotBlock(
-  blockIdOrInput: string | { blockId: string; managerId: string },
+  blockIdOrInput:
+    | string
+    | { blockId: string; managerId: string; hallId?: string; venueId?: string },
   managerIdArg?: string
 ): Promise<SlotClaim> {
   const blockId = typeof blockIdOrInput === "object" ? blockIdOrInput.blockId : blockIdOrInput;
   const managerId =
     typeof blockIdOrInput === "object" ? blockIdOrInput.managerId : (managerIdArg as string);
+  const expectedHallId = typeof blockIdOrInput === "object" ? blockIdOrInput.hallId : undefined;
+  const expectedVenueId = typeof blockIdOrInput === "object" ? blockIdOrInput.venueId : undefined;
 
   const claim = await getSlotClaimById(blockId);
   if (!claim) {
     throw new Error("Slot block not found");
   }
 
+  if (expectedHallId && claim.hallId !== expectedHallId) {
+    throw new Error("Slot block not found");
+  }
+
   const hall = await getHallById(claim.hallId);
-  if (!hall) {
+  if (!hall || (expectedVenueId && hall.venueId !== expectedVenueId)) {
     throw new Error("Hall not found");
   }
 
@@ -96,11 +111,26 @@ export async function releaseSlotBlock(
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
 
+  if (claim.claimType !== "block") {
+    throw new Error("Cannot release a booking claim via slot-block endpoint; cancel the booking instead");
+  }
+
   const released = await releaseSlotClaim(blockId, managerId);
 
   await logAuditEvent({
     actorId: managerId,
     action: "slot_block.released",
+    targetType: "slot_block",
+    targetId: blockId,
+    metadata: {
+      hallId: claim.hallId,
+    },
+  });
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId: venue.id,
+    action: "slot_block.concierge_released",
     targetType: "slot_block",
     targetId: blockId,
     metadata: {

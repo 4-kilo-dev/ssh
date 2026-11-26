@@ -5,6 +5,7 @@ import {
   getConversationMessages,
   markConversationRead,
 } from "@/lib/services/inquiry-service";
+import { getVenueById } from "@/lib/services/venue-service";
 import { attachConversationDetails } from "@/lib/services/list-details-service";
 
 export async function GET(
@@ -28,8 +29,16 @@ export async function GET(
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
-    // Privacy Invariant: Super admin sees metadata, but private message contents are excluded
-    if (auth.account.role === "super_admin") {
+    const venue = await getVenueById(conversation.venueId);
+    const isConciergeVenue = venue?.managementMode === "concierge_managed";
+
+    // Privacy Invariant: Super admin sees metadata only, unless acting on a concierge_managed venue
+    if (
+      auth.account.role === "super_admin" &&
+      !isConciergeVenue &&
+      conversation.customerId !== auth.account.id &&
+      conversation.managerId !== auth.account.id
+    ) {
       return NextResponse.json({
         conversation,
         messages: [],

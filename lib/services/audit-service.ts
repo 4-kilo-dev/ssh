@@ -53,6 +53,43 @@ export async function logAuditEvent(input: LogAuditEventInput): Promise<AuditLog
 }
 
 /**
+ * Records a concierge audit entry whenever platform staff (super_admin or ops_admin)
+ * create/modify/act on behalf of a venue.
+ */
+export async function logConciergeActionIfPlatformStaff(params: {
+  actorId: string;
+  venueId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  metadata?: Record<string, any>;
+}): Promise<void> {
+  const db = getDb();
+  const [actor] = await db
+    .select({ id: accounts.id, role: accounts.role })
+    .from(accounts)
+    .where(eq(accounts.id, params.actorId))
+    .limit(1);
+
+  if (!actor || (actor.role !== "super_admin" && actor.role !== "ops_admin")) {
+    return;
+  }
+
+  await logAuditEvent({
+    actorId: params.actorId,
+    action: params.action,
+    targetType: params.targetType,
+    targetId: params.targetId,
+    metadata: {
+      ...(params.metadata ?? {}),
+      venueId: params.venueId,
+      conciergeAction: true,
+      actorRole: actor.role,
+    },
+  });
+}
+
+/**
  * Retrieves a single audit log entry by ID.
  */
 export async function getAuditLogById(id: string): Promise<AuditLog | null> {

@@ -47,7 +47,8 @@ export async function GET(req: Request) {
   }
 
   try {
-    const convs = await listConversationsForAccount(auth.account.id);
+    const venueId = new URL(req.url).searchParams.get("venueId") ?? undefined;
+    const convs = await listConversationsForAccount(auth.account.id, venueId);
     return NextResponse.json(await attachConversationDetails(convs, auth.account.id));
   } catch (err: any) {
     return NextResponse.json(

@@ -1,11 +1,19 @@
 import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { getDb } from "@/lib/db/client";
+import { venues } from "@/lib/db/schema";
 import {
   createBooking,
   listBookingsByCustomer,
   listBookingsByVenue,
+  listBookingsByVenueIds,
 } from "@/lib/services/booking-service";
-import { getVenueForAccount } from "@/lib/services/venue-service";
+import {
+  checkVenueAccess,
+  isPlatformOpsRole,
+  listVenuesForAccount,
+} from "@/lib/services/venue-staff-service";
 import { attachBookingDetails } from "@/lib/services/list-details-service";
 
 export async function POST(req: Request) {
@@ -16,7 +24,7 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { venueId, hallIds, startTime, endTime, guestCount, notes } = body;
+    const { venueId, hallIds, startTime, endTime, guestCount, packageId, notes } = body;
 
     if (!venueId || !hallIds || !startTime || !endTime) {
       return NextResponse.json(
@@ -42,6 +50,7 @@ export async function POST(req: Request) {
       startTime: startDate,
       endTime: endDate,
       guestCount: guestCount ? Number(guestCount) : 0,
+      packageId: typeof packageId === "string" ? packageId : null,
       notes,
     });
 
@@ -62,18 +71,58 @@ export async function GET(req: Request) {
   }
 
   try {
-    if (auth.account.role === "venue_manager") {
-      const venue = await getVenueForAccount(auth.account.id);
-      if (!venue) {
+    const venueIdParam = new URL(req.url).searchParams.get("venueId");
+
+    if (isPlatformOpsRole(auth.account.role) && venueIdParam) {
+      if (auth.account.role === "ops_admin") {
+        const access = await checkVenueAccess(venueIdParam, auth.account.id, "receptionist");
+        if (!access.authorized) {
+          return NextResponse.json(
+            { error: "Forbidden: ops_admin cannot access self_managed venue bookings" },
+            { status: 403 }
+          );
+        }
+      }
+      const list = await listBookingsByVenue(venueIdParam);
+      return NextResponse.json(await attachBookingDetails(list, { includeCustomer: true }));
+    }
+
+    if (auth.account.role === "ops_admin") {
+      const conciergeVenues = await getDb()
+        .select({ id: venues.id })
+        .from(venues)
+        .where(eq(venues.managementMode, "concierge_managed"));
+      if (conciergeVenues.length === 0) {
         return NextResponse.json([]);
       }
-      const bookings = await listBookingsByVenue(venue.id);
-      return NextResponse.json(await attachBookingDetails(bookings, { includeCustomer: true }));
+      const list = await listBookingsByVenueIds(conciergeVenues.map((v) => v.id));
+      return NextResponse.json(await attachBookingDetails(list, { includeCustomer: true }));
+    }
+
+    if (auth.account.role === "venue_manager") {
+      const managed = await listVenuesForAccount(auth.account.id);
+      if (managed.length === 0) {
+        return NextResponse.json([]);
+      }
+
+      if (venueIdParam) {
+        if (!managed.some((v) => v.id === venueIdParam)) {
+          return NextResponse.json(
+            { error: "Forbidden: you do not have access to this venue's bookings" },
+            { status: 403 }
+          );
+        }
+        const list = await listBookingsByVenue(venueIdParam);
+        return NextResponse.json(await attachBookingDetails(list, { includeCustomer: true }));
+      }
+
+      const list = await listBookingsByVenueIds(managed.map((v) => v.id));
+      return NextResponse.json(await attachBookingDetails(list, { includeCustomer: true }));
     }
 
     // Default: customer list
-    const bookings = await listBookingsByCustomer(auth.account.id);
-    return NextResponse.json(await attachBookingDetails(bookings, { includeCustomer: false }));
+    const list = await listBookingsByCustomer(auth.account.id);
+    return NextResponse.json(await attachBookingDetails(list, { includeCustomer: false }));
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message || "Failed to list bookings" },

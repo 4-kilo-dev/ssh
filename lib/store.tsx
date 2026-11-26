@@ -34,8 +34,8 @@ type DemoContextValue = DemoData & {
   saveNotificationPreferences: (preferences: Record<string, boolean>) => void; addAuditRecord: (action: string, details: string) => void;
   isDateHeld: (venueId: string, date: string, exceptId?: string) => boolean;
   conflictsFor: (booking: Booking) => Booking[];
-  hydrateCatalogFromServer: (input: { venues: Array<{ id: string; name: string; area: string; type: string; description?: string | null; amenities?: string[] | null; photos?: string[] | null }>; vendors: Array<{ id: string; name: string; category: string; description?: string | null; priceRange?: string | null; phone?: string | null; email?: string | null; area?: string | null }> }) => void;
-  hydrateFromServer: (input: { account: { id: string; name: string; phone?: string | null; telegramId?: string | null }; venues: Array<{ id: string; name: string; area: string; type: string; description?: string | null; amenities?: string[] | null; photos?: string[] | null }>; vendors?: Array<{ id: string; name: string; category: string; description?: string | null; priceRange?: string | null; phone?: string | null; email?: string | null; area?: string | null }>; bookings: Array<{ id: string; venueId: string; status: string; startTime: string; guestCount: number; notes?: string | null; createdAt: string }> }) => void;
+  hydrateCatalogFromServer: (input: { venues: Array<any>; vendors: Array<any> }) => void;
+  hydrateFromServer: (input: { account: { id: string; name: string; phone?: string | null; telegramId?: string | null }; venues: Array<any>; vendors?: Array<any>; bookings: Array<any> }) => void;
 };
 
 const defaults: DemoData = {
@@ -50,6 +50,54 @@ const defaults: DemoData = {
 };
 const Context = createContext<DemoContextValue | null>(null);
 const storageKey = "addis-venue-live-v1";
+
+function mapServerVenue(venue: any): Venue {
+  const packages = Array.isArray(venue.packages)
+    ? venue.packages.map((pkg: any) => ({
+        id: pkg.id,
+        hallId: pkg.hallId ?? null,
+        name: pkg.name,
+        price: Number(pkg.priceEtb ?? pkg.price ?? 0),
+        description:
+          pkg.description ||
+          (pkg.pricingModel === "per_guest" ? "Per guest event package" : "Full venue package"),
+        pricingModel: pkg.pricingModel === "per_guest" ? ("per_guest" as const) : ("flat" as const),
+        minGuests: pkg.minGuests ?? null,
+        maxGuests: pkg.maxGuests ?? null,
+      }))
+    : [];
+
+  return {
+    id: venue.id,
+    name: venue.name,
+    area: venue.area,
+    type: venue.type,
+    capacity: venue.maxCapacity || 350,
+    price: Number(venue.minPriceEtb ?? venue.startingPriceEtb ?? 0),
+    description: venue.description || "",
+    amenities: venue.amenities || [],
+    packages,
+    depositType: venue.depositType === "fixed" ? "fixed" : "percentage",
+    depositValue: typeof venue.depositValue === "number" ? venue.depositValue : 25,
+    rating: 4.8,
+    imageLabel: venue.name,
+    photos: venue.photos || [],
+  };
+}
+
+function mapServerVendor(vendor: any): Vendor {
+  return {
+    id: vendor.id,
+    name: vendor.name,
+    category: vendor.category,
+    area: vendor.area || "Addis Ababa",
+    startingPrice: Number.parseInt(vendor.priceRange?.replace(/[^0-9]/g, "") || "0", 10) || 15000,
+    services: [vendor.category],
+    status: "Active",
+    description: vendor.description || "",
+    contact: vendor.phone || vendor.email || undefined,
+  };
+}
 
 export function DemoProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<DemoData>(defaults);
@@ -128,34 +176,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     conflictsFor: (booking) => data.bookings.filter((item) => item.id !== booking.id && item.venueId === booking.venueId && item.eventDate === booking.eventDate && item.status === "Requested" && data.bookings.some((held) => held.venueId === item.venueId && held.eventDate === item.eventDate && (held.status === "Reserved" || held.status === "Confirmed"))),
     hydrateCatalogFromServer: ({ venues, vendors }) => setData((s) => ({
       ...s,
-      venues: venues.map((venue: any) => ({
-        id: venue.id,
-        name: venue.name,
-        area: venue.area,
-        type: venue.type,
-        capacity: venue.maxCapacity || 350,
-        price: 2500,
-        description: venue.description || "",
-        amenities: venue.amenities || [],
-        packages: [
-          { name: "Standard Package", price: 2500, description: "Full hall hire, tables & chairs setup" },
-          { name: "Celebration Package", price: 3500, description: "VIP banquet hall, sound system & catering options" },
-        ],
-        rating: 4.8,
-        imageLabel: venue.name,
-        photos: venue.photos || [],
-      })),
-      vendors: vendors.map((vendor: any) => ({
-        id: vendor.id,
-        name: vendor.name,
-        category: vendor.category,
-        area: vendor.area || "Addis Ababa",
-        startingPrice: Number.parseInt(vendor.priceRange?.replace(/[^0-9]/g, "") || "0", 10) || 15000,
-        services: [vendor.category],
-        status: "Active",
-        description: vendor.description || "",
-        contact: vendor.phone || vendor.email || undefined,
-      })),
+      venues: venues.map(mapServerVenue),
+      vendors: vendors.map(mapServerVendor),
       categories: Array.from(new Set(vendors.map((vendor: any) => vendor.category))),
     })),
     hydrateFromServer: ({ account, venues, vendors = [], bookings }) => setData((s) => ({
@@ -165,34 +187,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         { ...s.customers[0], id: account.id, name: account.name, phone: account.phone || "" },
         ...s.customers.filter((item) => item.id !== account.id && item.id !== "customer-1"),
       ],
-      venues: venues.map((venue: any) => ({
-        id: venue.id,
-        name: venue.name,
-        area: venue.area,
-        type: venue.type,
-        capacity: venue.maxCapacity || 350,
-        price: 2500,
-        description: venue.description || "",
-        amenities: venue.amenities || [],
-        packages: [
-          { name: "Standard Package", price: 2500, description: "Full hall hire, tables & chairs setup" },
-          { name: "Celebration Package", price: 3500, description: "VIP banquet hall, sound system & catering options" },
-        ],
-        rating: 4.8,
-        imageLabel: venue.name,
-        photos: venue.photos || [],
-      })),
-      vendors: vendors.map((vendor: any) => ({
-        id: vendor.id,
-        name: vendor.name,
-        category: vendor.category,
-        area: vendor.area || "Addis Ababa",
-        startingPrice: Number.parseInt(vendor.priceRange?.replace(/[^0-9]/g, "") || "0", 10) || 15000,
-        services: [vendor.category],
-        status: "Active",
-        description: vendor.description || "",
-        contact: vendor.phone || vendor.email || undefined,
-      })),
+      venues: venues.map(mapServerVenue),
+      vendors: vendors.map(mapServerVendor),
       categories: Array.from(new Set(vendors.map((vendor: any) => vendor.category))),
       bookings: bookings.map((booking: any) => ({
         id: booking.id,
@@ -200,9 +196,9 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         customer: account.name,
         eventDate: booking.startTime.slice(0, 10),
         guests: booking.guestCount,
-        packageName: "Venue booking",
-        total: 0,
-        deposit: 0,
+        packageName: booking.packageName || "Hall Reservation",
+        total: Number(booking.subtotalEtb ?? 0),
+        deposit: Number(booking.depositRequiredEtb ?? 0),
         status:
           booking.status === "confirmed" ? "Confirmed" : booking.status === "cancelled" ? "Canceled" : "Requested",
         createdAt: booking.createdAt.slice(0, 10),

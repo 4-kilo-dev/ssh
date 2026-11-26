@@ -7,7 +7,7 @@
  * - Supports single-hall checks, multi-hall venue queries, and daily timeline schedules.
  */
 
-import { eq, and, lt, gt } from "drizzle-orm";
+import { eq, and, lt, gt, inArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { slotClaims, type SlotClaim, type Hall } from "../db/schema";
 import { getHallsByVenueId } from "./hall-service";
@@ -95,17 +95,33 @@ export async function findAvailableHalls(
   startTime: Date,
   endTime: Date
 ): Promise<Hall[]> {
-  const halls = await getHallsByVenueId(venueId);
-  const availableHalls: Hall[] = [];
-
-  for (const hall of halls) {
-    const { available } = await checkHallAvailability(hall.id, startTime, endTime);
-    if (available) {
-      availableHalls.push(hall);
-    }
+  if (startTime >= endTime) {
+    throw new Error("Start time must be strictly before end time");
   }
 
-  return availableHalls;
+  const venueHalls = await getHallsByVenueId(venueId);
+  if (venueHalls.length === 0) {
+    return [];
+  }
+
+  const db = getDb();
+  const conflicts = await db
+    .select({ hallId: slotClaims.hallId })
+    .from(slotClaims)
+    .where(
+      and(
+        inArray(
+          slotClaims.hallId,
+          venueHalls.map((h) => h.id)
+        ),
+        eq(slotClaims.status, "active"),
+        lt(slotClaims.startTime, endTime),
+        gt(slotClaims.endTime, startTime)
+      )
+    );
+
+  const busyHallIds = new Set(conflicts.map((c) => c.hallId));
+  return venueHalls.filter((hall) => !busyHallIds.has(hall.id));
 }
 
 /**

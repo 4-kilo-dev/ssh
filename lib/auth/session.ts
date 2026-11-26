@@ -9,12 +9,13 @@
  */
 import { getDb } from "@/lib/db/client";
 import { sessions, accounts, type Session, type Account } from "@/lib/db/schema";
-import { randomBytes, createHmac } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { signTokenPayload, verifyTokenSignature } from "./secret";
 
-const SECRET = process.env.AUTH_SECRET ?? "dev_secret_addisvenue_local_key_only";
 export const SESSION_COOKIE_NAME = "addisvenue_session";
 const DEFAULT_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+const LAST_SEEN_THROTTLE_MS = 60_000; // 60 seconds
 
 export interface CreateSessionOptions {
   expiresInSeconds?: number;
@@ -41,7 +42,7 @@ export async function createSession(
 
   // Generate 32 secure random bytes + HMAC signature
   const rawBytes = randomBytes(32).toString("hex");
-  const signature = createHmac("sha256", SECRET).update(rawBytes).digest("hex").slice(0, 16);
+  const signature = signTokenPayload(rawBytes);
   const sessionToken = `${rawBytes}.${signature}`;
 
   const [session] = await db
@@ -66,9 +67,12 @@ export async function validateSession(sessionToken: string): Promise<ValidateSes
     return { valid: false, reason: "Malformed session token" };
   }
 
-  const [rawBytes, signature] = sessionToken.split(".");
-  const expectedSig = createHmac("sha256", SECRET).update(rawBytes).digest("hex").slice(0, 16);
-  if (signature !== expectedSig) {
+  const parts = sessionToken.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return { valid: false, reason: "Malformed session token" };
+  }
+  const [rawBytes, signature] = parts;
+  if (!verifyTokenSignature(rawBytes, signature)) {
     return { valid: false, reason: "Invalid session signature" };
   }
 
@@ -89,8 +93,11 @@ export async function validateSession(sessionToken: string): Promise<ValidateSes
     return { valid: false, reason: "Session not found" };
   }
 
-  // Check expiration
-  if (new Date() > row.session.expiresAt) {
+  const now = new Date();
+
+  // Check expiration and prune stale row
+  if (now > row.session.expiresAt) {
+    await db.delete(sessions).where(eq(sessions.id, row.session.id));
     return { valid: false, reason: "Session expired" };
   }
 
@@ -99,11 +106,13 @@ export async function validateSession(sessionToken: string): Promise<ValidateSes
     return { valid: false, reason: "Account inactive" };
   }
 
-  // Update lastSeenAt asynchronously
-  await db
-    .update(sessions)
-    .set({ lastSeenAt: new Date() })
-    .where(eq(sessions.id, row.session.id));
+  // Throttle lastSeenAt writes to avoid write amplification on every GET
+  if (now.getTime() - row.session.lastSeenAt.getTime() >= LAST_SEEN_THROTTLE_MS) {
+    await db
+      .update(sessions)
+      .set({ lastSeenAt: now })
+      .where(eq(sessions.id, row.session.id));
+  }
 
   return {
     valid: true,

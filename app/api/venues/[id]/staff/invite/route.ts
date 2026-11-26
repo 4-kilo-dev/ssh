@@ -31,7 +31,12 @@ export async function POST(req: Request, { params }: RouteParams) {
     return NextResponse.json({ status: "ok", ...result });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to generate staff invite link";
-    const status = message.includes("Unauthorized") ? 403 : 400;
+    const status =
+      message.includes("Unauthorized") || message.includes("Forbidden")
+        ? 403
+        : message.includes("not found")
+        ? 404
+        : 400;
     return NextResponse.json({ error: message }, { status });
   }
 }

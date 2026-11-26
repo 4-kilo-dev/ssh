@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { authenticateManager } from "@/lib/auth/require-manager";
+import { authenticateSession } from "@/lib/auth/require-auth";
+import { getHallById } from "@/lib/services/hall-service";
+import { checkVenueAccess } from "@/lib/services/venue-staff-service";
 import {
   createSlotBlock,
   getSlotBlocksByHall,
@@ -11,11 +13,29 @@ type RouteParams = {
 
 /**
  * GET /api/venues/[id]/halls/[hallId]/blocks
- * Lists active slot blocks for a hall.
+ * Lists active slot blocks for a hall (restricted to venue staff and super_admin).
  */
-export async function GET(_req: Request, { params }: RouteParams) {
+export async function GET(req: Request, { params }: RouteParams) {
   try {
-    const { hallId } = await params;
+    const { id, hallId } = await params;
+    const auth = await authenticateSession(req);
+    if (!auth.account) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const hall = await getHallById(hallId);
+    if (!hall || hall.venueId !== id) {
+      return NextResponse.json({ error: "Hall not found" }, { status: 404 });
+    }
+
+    const access = await checkVenueAccess(id, auth.account.id, "receptionist");
+    if (!access.authorized) {
+      return NextResponse.json(
+        { error: "Unauthorized: only venue staff can view slot blocks" },
+        { status: 403 }
+      );
+    }
+
     const blocks = await getSlotBlocksByHall(hallId);
     return NextResponse.json({ status: "ok", blocks });
   } catch (err) {
@@ -27,15 +47,20 @@ export async function GET(_req: Request, { params }: RouteParams) {
 /**
  * POST /api/venues/[id]/halls/[hallId]/blocks
  * Creates a manual off-platform slot block on a hall.
- * Requires authenticated owner manager.
+ * Requires authenticated venue manager/owner or super_admin.
  * Returns 409 Conflict on overlap.
  */
 export async function POST(req: Request, { params }: RouteParams) {
   try {
-    const { hallId } = await params;
-    const auth = await authenticateManager(req);
-    if (auth.status !== 200 || !auth.account) {
+    const { id, hallId } = await params;
+    const auth = await authenticateSession(req);
+    if (!auth.account) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const hall = await getHallById(hallId);
+    if (!hall || hall.venueId !== id) {
+      return NextResponse.json({ error: "Hall not found" }, { status: 404 });
     }
 
     const body = await req.json();

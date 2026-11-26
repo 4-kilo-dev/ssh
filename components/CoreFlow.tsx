@@ -43,7 +43,7 @@ export function VenueCard({ venue }: { venue: Venue }) {
       <div className="card-title-row"><div><p className="eyebrow">{venueTypeLabel(venue.type, locale)}</p><h2><Link href={`/venues/${venue.id}`}>{venue.name}</Link></h2></div></div>
       {rating !== null && <div className="venue-card-rating"><Star size={16} fill="currentColor" aria-hidden="true" /><strong>{rating.toFixed(1)}</strong><span>· {venue.area}</span></div>}
       <p className="muted line-clamp-3">{venue.description}</p>
-      <div className="venue-facts"><span><Users size={15} aria-hidden="true" />{formatNumber(venue.capacity, locale)} {t("guests", locale)}</span><span>{t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong></span></div>
+      <div className="venue-facts"><span><Users size={15} aria-hidden="true" />{formatNumber(venue.capacity, locale)} {t("guests", locale)}</span><span>{venue.price > 0 ? <>{t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong></> : <strong>Price on request</strong>}</span></div>
       <div className="tag-list">{venue.amenities.slice(0, 3).map((amenity) => <span className="tag" key={amenity}>{amenityLabel(amenity, locale)}</span>)}</div>
       <Link className="btn btn-primary full-width venue-card-cta" href={`/venues/${venue.id}`}>{t("viewDetails", locale)} <ArrowRight size={15} aria-hidden="true" /></Link>
     </div>
@@ -127,7 +127,7 @@ export function VenueDetails({ venueId, calendar }: { venueId: string; calendar?
   const packages =
     venue.packages && venue.packages.length > 0
       ? venue.packages
-      : [{ name: "Standard Package", price: venue.price || 2500, description: "Full hall hire, stage, tables & chairs setup" }];
+      : [{ name: "Standard Hall Reservation", price: venue.price || 0, description: "Full hall hire and event access", pricingModel: "flat" as const }];
 
   const heldDates = bookings.filter((b) => b.venueId === venue.id && (b.status === "Reserved" || b.status === "Confirmed")).map((b) => b.eventDate);
   const depositPaid = bookings.some((b) => b.venueId === venue.id && b.customer === customerName && (b.status === "Reserved" || b.status === "Confirmed" || b.status === "Completed"));
@@ -140,9 +140,9 @@ export function VenueDetails({ venueId, calendar }: { venueId: string; calendar?
     </div>
     <div className="detail-columns">
       <div className="page-stack">
-        <section className="card"><h2>{t("description", locale)}</h2><p>{venue.description}</p><div className="key-facts"><span><Users size={17} aria-hidden="true" />{formatNumber(venue.capacity, locale)} {t("capacity", locale)}</span><span>★ {venue.rating.toFixed(1)} / 5</span><span>{t("startingAt", locale)} {formatETB(venue.price, locale)}</span></div></section>
+        <section className="card"><h2>{t("description", locale)}</h2><p>{venue.description}</p><div className="key-facts"><span><Users size={17} aria-hidden="true" />{formatNumber(venue.capacity, locale)} {t("capacity", locale)}</span><span>★ {venue.rating.toFixed(1)} / 5</span><span>{venue.price > 0 ? `${t("startingAt", locale)} ${formatETB(venue.price, locale)}` : "Price on request"}</span></div></section>
         <section className="card"><h2>{t("amenities", locale)}</h2><div className="tag-list">{venue.amenities.map((value) => <span className="tag" key={value}>{amenityLabel(value, locale)}</span>)}</div></section>
-        <section className="card"><h2>{t("packages", locale)}</h2><div className="package-grid">{packages.map((item) => <article className="package-card" key={item.name}><h3>{item.name}</h3><p>{item.description}</p><strong>{formatETB(item.price, locale)}</strong><button className="btn btn-secondary full-width" type="button" onClick={() => { setSelectedDate(""); router.push(`/bookings/new?venue=${venue.id}&package=${encodeURIComponent(item.name)}`); }}>{t("requestBooking", locale)}</button></article>)}</div></section>
+        <section className="card"><h2>{t("packages", locale)}</h2><div className="package-grid">{packages.map((item) => <article className="package-card" key={item.id || item.name}><h3>{item.name}</h3><p>{item.description}</p><strong>{item.price > 0 ? `${formatETB(item.price, locale)}${item.pricingModel === "per_guest" ? " / guest" : ""}` : "Custom Quote"}</strong><button className="btn btn-secondary full-width" type="button" onClick={() => { setSelectedDate(""); const pkgQuery = item.id ? `&packageId=${encodeURIComponent(item.id)}` : ""; router.push(`/bookings/new?venue=${venue.id}&package=${encodeURIComponent(item.name)}${pkgQuery}`); }}>{t("requestBooking", locale)}</button></article>)}</div></section>
         <section className="card"><h2>{t("mapPlaceholder", locale)}</h2><div className="map-placeholder"><MapPin size={24} aria-hidden="true" /><span>{venue.area}, Addis Ababa</span>{venue.mapLink && <a className="text-link" href={venue.mapLink} target="_blank" rel="noreferrer">{t("openMap", locale)}</a>}</div></section>
         <section className="card"><h2>{t("policies", locale)}</h2><p>{venue.policies || t("dateRule", locale)}</p><p>{t("maskedContact", locale)}</p></section><section className="card"><h2>{t("gallery", locale)}</h2>{venue.photos?.length ? <div className="vendor-gallery">{venue.photos.map((photo, index) => <img key={`${photo}-${index}`} src={photo} alt={`${venue.name} gallery ${index + 1}`} loading="lazy" />)}</div> : <p className="muted">{t("sampleGalleryNote", locale)}</p>}{venue.videos?.length ? <ul>{venue.videos.map((video, index) => <li key={`${video}-${index}`}><a href={video} target="_blank" rel="noreferrer">{t("videoLink", locale)} {formatNumber(index + 1, locale)}</a></li>)}</ul> : null}</section><section className="card"><h2>{t("contactInfo", locale)}</h2><p>{canRevealContact ? (venue.contact || t("sampleVenueContact", locale)) : t("contactHiddenVenue", locale)}</p></section>
         <section className="card"><h2>{t("suggestions", locale)}</h2><div className="vendor-suggestions">{vendors.filter((vendor) => vendor.status === "Active").slice(0, 3).map((vendor) => <Link className="suggested-vendor" key={vendor.id} href={`/vendors/${vendor.id}`}><span className="avatar-dot">{vendor.name.charAt(0)}</span><span><strong>{vendor.name}</strong><small>{vendor.category} · {vendor.area}</small></span><ArrowRight size={16} aria-hidden="true" /></Link>)}</div></section>
@@ -178,16 +178,37 @@ export function BookingRequestForm() {
   const packages =
     venue.packages && venue.packages.length > 0
       ? venue.packages
-      : [{ name: "Standard Package", price: venue.price || 2500, description: "Full hall reservation" }];
+      : [{ name: "Standard Hall Reservation", price: venue.price || 0, description: "Full hall reservation", pricingModel: "flat" as const }];
+
+  const initialPackage =
+    packages.find((p) => p.id && p.id === params.get("packageId")) ||
+    packages.find((p) => p.name === params.get("package")) ||
+    packages[0];
 
   const [customerName, setCustomerName] = useState(customers.find((item) => item.id === "customer-1")?.name || "Hana Bekele");
   const [eventDate, setEventDate] = useState(params.get("date") || "");
   const [guests, setGuests] = useState("");
-  const [packageName, setPackageName] = useState(params.get("package") || packages[0].name);
+  const [packageName, setPackageName] = useState(initialPackage.name);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle"); const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+
+  const chosenPackage = packages.find((item) => item.name === packageName) || packages[0];
+  const guestCountNum = Math.max(0, Number(guests) || 0);
+  const estimatedTotal =
+    chosenPackage.pricingModel === "per_guest"
+      ? chosenPackage.price * Math.max(1, guestCountNum)
+      : chosenPackage.price;
+  const depositType = venue.depositType ?? "percentage";
+  const depositValue = venue.depositValue ?? 25;
+  const estimatedDeposit =
+    estimatedTotal <= 0
+      ? 0
+      : depositType === "fixed"
+      ? Math.min(estimatedTotal, Math.max(0, depositValue))
+      : Math.round((estimatedTotal * Math.min(100, Math.max(0, depositValue))) / 100);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); const next: Record<string, string> = {};
     if (!customerName.trim()) next.customer = t("enterName", locale);
     if (!eventDate) next.date = t("dateRequired", locale);
@@ -199,42 +220,64 @@ export function BookingRequestForm() {
     if (Object.keys(next).length) { setStatus("error"); setMessage(t("fixFields", locale)); return; }
     setStatus("loading"); setMessage("");
 
-    // Backend sync: create real booking in PostgreSQL database
-    (async () => {
-      try {
-        const vRes = await fetch(`/api/venues/${venue.id}`);
-        let hallId = "";
-        if (vRes.ok) {
-          const vData = await vRes.json();
-          if (vData.halls && vData.halls.length > 0) {
-            hallId = vData.halls[0].id;
+    let serverSubtotal = estimatedTotal;
+    let serverDeposit = estimatedDeposit;
+
+    try {
+      const vRes = await fetch(`/api/venues/${venue.id}`);
+      let hallId = "";
+      if (vRes.ok) {
+        const vData = await vRes.json();
+        const availableHalls = Array.isArray(vData.halls) ? vData.halls : [];
+        if (chosenPackage.hallId && availableHalls.some((h: any) => h.id === chosenPackage.hallId)) {
+          hallId = chosenPackage.hallId;
+        } else if (availableHalls.length > 0) {
+          hallId = availableHalls[0].id;
+        }
+      }
+      if (hallId) {
+        const bRes = await fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            venueId: venue.id,
+            hallIds: [hallId],
+            startTime: `${eventDate}T10:00:00+03:00`,
+            endTime: `${eventDate}T14:00:00+03:00`,
+            guestCount,
+            packageId: chosenPackage.id ?? null,
+            notes: notes.trim() ? `${packageName}: ${notes.trim()}` : packageName,
+          }),
+        });
+        if (bRes.ok) {
+          const serverBooking = await bRes.json();
+          if (typeof serverBooking.subtotalEtb === "number") serverSubtotal = serverBooking.subtotalEtb;
+          if (typeof serverBooking.depositRequiredEtb === "number") serverDeposit = serverBooking.depositRequiredEtb;
+        } else if (bRes.status !== 401) {
+          const errData = await bRes.json().catch(() => ({}));
+          if (errData?.error) {
+            setStatus("error");
+            setMessage(errData.error);
+            return;
           }
         }
-        if (hallId) {
-          await fetch("/api/bookings", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              venueId: venue.id,
-              hallIds: [hallId],
-              startTime: `${eventDate}T10:00:00+03:00`,
-              endTime: `${eventDate}T14:00:00+03:00`,
-              guestCount,
-              notes: notes.trim() ? `${packageName}: ${notes.trim()}` : packageName,
-            }),
-          });
-        }
-      } catch (err) {
-        console.warn("Backend booking submission:", err);
       }
-    })();
+    } catch (err) {
+      console.warn("Backend booking submission:", err);
+    }
 
-    window.setTimeout(() => {
-      const chosen = packages.find((item) => item.name === packageName) || packages[0];
-      const booking = createBooking({ venueId: venue.id, customer: customerName.trim(), eventDate, guests: guestCount, packageName, notes: notes.trim(), total: chosen.price, deposit: Math.round(chosen.price * 0.25) });
-      setStatus("success"); setMessage(t("bookingSubmitted", locale));
-      window.setTimeout(() => router.push(`/bookings/submitted?booking=${booking.id}`), 350);
-    }, 320);
+    const booking = createBooking({
+      venueId: venue.id,
+      customer: customerName.trim(),
+      eventDate,
+      guests: guestCount,
+      packageName,
+      notes: notes.trim(),
+      total: serverSubtotal,
+      deposit: serverDeposit,
+    });
+    setStatus("success"); setMessage(t("bookingSubmitted", locale));
+    window.setTimeout(() => router.push(`/bookings/submitted?booking=${booking.id}`), 350);
   }
   return <div className="page-stack narrow-form">
     <PageHeading title={t("bookingRequest", locale)} description={venue.name} />
@@ -245,14 +288,14 @@ export function BookingRequestForm() {
             <label className="label" htmlFor="booking-customer">{t("fullName", locale)} <span aria-hidden="true">*</span></label><input id="booking-customer" className={`field ${errors.customer ? "field-error" : ""}`} value={customerName} onChange={(e) => { setCustomerName(e.target.value); setErrors((v) => ({ ...v, customer: "" })); }} aria-invalid={Boolean(errors.customer)} aria-describedby={errors.customer ? "customer-error" : undefined} />{errors.customer && <p id="customer-error" className="field-error-text">{errors.customer}</p>}
             <label className="label" htmlFor="booking-date">{t("eventDateLabel", locale)} <span aria-hidden="true">*</span></label><input id="booking-date" className={`field ${errors.date ? "field-error" : ""}`} type="date" min={new Date().toISOString().slice(0, 10)} value={eventDate} onChange={(e) => { setEventDate(e.target.value); setErrors((v) => ({ ...v, date: "" })); }} aria-invalid={Boolean(errors.date)} aria-describedby={errors.date ? "date-error" : "date-help"} />{errors.date && <p id="date-error" className="field-error-text">{errors.date}</p>}<p id="date-help" className="field-help">{t("dateRule", locale)}</p>
             <label className="label" htmlFor="booking-guests">{t("guestLabel", locale)} <span aria-hidden="true">*</span></label><input id="booking-guests" className={`field ${errors.guests ? "field-error" : ""}`} type="number" min="1" max={venue.capacity} value={guests} onChange={(e) => { setGuests(e.target.value); setErrors((v) => ({ ...v, guests: "" })); }} aria-invalid={Boolean(errors.guests)} aria-describedby={errors.guests ? "guests-error" : undefined} />{errors.guests && <p id="guests-error" className="field-error-text">{errors.guests}</p>}
-            <label className="label" htmlFor="booking-package">{t("package", locale)} <span aria-hidden="true">*</span></label><select id="booking-package" className={`field ${errors.package ? "field-error" : ""}`} value={packageName} onChange={(e) => { setPackageName(e.target.value); setErrors((v) => ({ ...v, package: "" })); }} aria-invalid={Boolean(errors.package)}>{packages.map((item) => <option key={item.name} value={item.name}>{item.name} — {formatETB(item.price, locale)}</option>)}</select>{errors.package && <p className="field-error-text">{errors.package}</p>}
+            <label className="label" htmlFor="booking-package">{t("package", locale)} <span aria-hidden="true">*</span></label><select id="booking-package" className={`field ${errors.package ? "field-error" : ""}`} value={packageName} onChange={(e) => { setPackageName(e.target.value); setErrors((v) => ({ ...v, package: "" })); }} aria-invalid={Boolean(errors.package)}>{packages.map((item) => <option key={item.id || item.name} value={item.name}>{item.name} — {item.price > 0 ? `${formatETB(item.price, locale)}${item.pricingModel === "per_guest" ? " / guest" : ""}` : "Custom Quote"}</option>)}</select>{errors.package && <p className="field-error-text">{errors.package}</p>}
             <label className="label" htmlFor="booking-notes">{t("notes", locale)}</label><textarea id="booking-notes" className="field textarea" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("notesPlaceholder", locale)} />
           </div>
           <div className="form-actions"><Link className="btn btn-secondary" href={`/venues/${venue.id}`}>{t("cancel", locale)}</Link><button className="btn btn-primary" type="submit" data-tg-primary disabled={status === "loading"}>{status === "loading" ? t("saving", locale) : t("submit", locale)} <ArrowRight size={16} aria-hidden="true" /></button></div>
           <p className="small-note">{t("noBackend", locale)}</p>
         </form>
       </FormState>
-      <aside className="card booking-summary"><h2>{t("bookingSummary", locale)}</h2><img className="summary-image" src={venueImage(venue)} alt={`${venue.area} venue`} /><h3>{venue.name}</h3><p><MapPin size={15} aria-hidden="true" />{venue.area}</p><dl><div><dt>{t("package", locale)}</dt><dd>{packageName}</dd></div><div><dt>{t("date", locale)}</dt><dd>{eventDate ? formatDate(eventDate, locale) : "—"}</dd></div><div><dt>{t("guests", locale)}</dt><dd>{guests || "—"}</dd></div><div><dt>{t("amount", locale)}</dt><dd>{formatETB(packages.find((item) => item.name === packageName)?.price || venue.price, locale)}</dd></div></dl><p className="muted">{t("availabilityHint", locale)}</p></aside>
+      <aside className="card booking-summary"><h2>{t("bookingSummary", locale)}</h2><img className="summary-image" src={venueImage(venue)} alt={`${venue.area} venue`} /><h3>{venue.name}</h3><p><MapPin size={15} aria-hidden="true" />{venue.area}</p><dl><div><dt>{t("package", locale)}</dt><dd>{packageName}</dd></div><div><dt>{t("date", locale)}</dt><dd>{eventDate ? formatDate(eventDate, locale) : "—"}</dd></div><div><dt>{t("guests", locale)}</dt><dd>{guests || "—"}</dd></div><div><dt>{t("amount", locale)}</dt><dd>{estimatedTotal > 0 ? formatETB(estimatedTotal, locale) : "Custom Quote"}</dd></div><div><dt>{t("depositDue", locale)}</dt><dd>{estimatedDeposit > 0 ? formatETB(estimatedDeposit, locale) : "—"}</dd></div></dl><p className="muted">{t("availabilityHint", locale)}</p></aside>
     </div>
   </div>;
 }

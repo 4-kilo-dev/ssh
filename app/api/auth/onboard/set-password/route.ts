@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
-import { consumeOnboardingToken } from "@/lib/auth/tokens";
+import { validateOnboardingToken, consumeOnboardingToken } from "@/lib/auth/tokens";
 import { setPassword, getAccountById } from "@/lib/services/account-service";
-import { createSession, serializeSessionCookie, isMobileClient } from "@/lib/auth/session";
+import {
+  createSession,
+  revokeAllAccountSessions,
+  serializeSessionCookie,
+  isMobileClient,
+} from "@/lib/auth/session";
+import { checkRateLimit, getClientIp } from "@/lib/auth/rate-limit";
+
+const ONBOARD_WINDOW_MS = 15 * 60_000;
+const ONBOARD_LIMIT = 10;
 
 /**
  * POST /api/auth/onboard/set-password
@@ -25,21 +34,42 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Atomically consume token (enforces single-use and expiration)
-    const { accountId } = await consumeOnboardingToken(token);
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`onboard:${ip}:${token.slice(0, 16)}`, ONBOARD_LIMIT, ONBOARD_WINDOW_MS);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { status: "error", error: "Too many password setup attempts. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
+      );
+    }
 
-    // 2. Set the password hash
-    await setPassword(accountId, password);
+    // 1. Validate onboarding token and verify target account before consuming
+    const check = await validateOnboardingToken(token);
+    if (!check.valid || !check.accountId) {
+      return NextResponse.json(
+        { status: "error", error: check.reason ?? "Invalid onboarding token" },
+        { status: 400 }
+      );
+    }
 
-    // 3. Resolve account details
-    const account = await getAccountById(accountId);
+    const account = await getAccountById(check.accountId);
     if (!account) {
       return NextResponse.json({ status: "error", error: "Account not found" }, { status: 404 });
     }
+    if (!account.isActive) {
+      return NextResponse.json({ status: "error", error: "Account is inactive" }, { status: 403 });
+    }
+
+    // 2. Atomically consume token (enforces single-use and expiration)
+    await consumeOnboardingToken(token);
+
+    // 3. Set the password hash and revoke any prior sessions
+    await setPassword(account.id, password);
+    await revokeAllAccountSessions(account.id);
 
     // 4. Create resilient server session
     const userAgent = req.headers.get("user-agent") ?? undefined;
-    const session = await createSession(accountId, { userAgent });
+    const session = await createSession(account.id, { userAgent });
 
     // 5. Serialize HTTP-only cookie
     const cookieHeader = serializeSessionCookie(session.sessionToken, session.expiresAt);

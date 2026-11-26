@@ -84,6 +84,17 @@ export async function setupTelegramPassword(chatId: number, userId: number, name
 }
 
 /**
+ * Escapes HTML special characters for safe Telegram `parse_mode: "HTML"` messages.
+ */
+export function escapeTelegramHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
  * Sends a Telegram notification to a chat or user ID.
  * Fails safely without throwing so notifications never crash core transactions.
  */
@@ -116,6 +127,7 @@ export async function sendTelegramNotification(
 /**
  * Notifies all active staff members of a venue via Telegram when an event occurs
  * (e.g. new booking request submitted, new customer inquiry).
+ * Also notifies linked ops_admin / super_admin accounts when the venue is 'concierge_managed'.
  */
 export async function notifyVenueStaff(
   venueId: string,
@@ -129,7 +141,38 @@ export async function notifyVenueStaff(
   try {
     const db = getDb();
 
-    // Find all active staff accounts associated with this venue
+    const [venue] = await db
+      .select({
+        id: venues.id,
+        managerId: venues.managerId,
+        managementMode: venues.managementMode,
+      })
+      .from(venues)
+      .where(eq(venues.id, venueId))
+      .limit(1);
+
+    if (!venue) {
+      return { notifiedCount: 0 };
+    }
+
+    const recipientPredicates = [
+      inArray(
+        accounts.id,
+        db
+          .select({ id: venueMembers.accountId })
+          .from(venueMembers)
+          .where(and(eq(venueMembers.venueId, venueId), eq(venueMembers.isActive, true)))
+      ),
+    ];
+
+    if (venue.managerId) {
+      recipientPredicates.push(eq(accounts.id, venue.managerId));
+    }
+
+    if (venue.managementMode === "concierge_managed") {
+      recipientPredicates.push(inArray(accounts.role, ["ops_admin", "super_admin"]));
+    }
+
     const staffAccounts = await db
       .select({
         id: accounts.id,
@@ -140,33 +183,20 @@ export async function notifyVenueStaff(
       .where(
         and(
           isNotNull(accounts.telegramId),
-          or(
-            // Primary owner
-            inArray(
-              accounts.id,
-              db.select({ id: venues.managerId }).from(venues).where(eq(venues.id, venueId))
-            ),
-            // Venue member
-            inArray(
-              accounts.id,
-              db
-                .select({ id: venueMembers.accountId })
-                .from(venueMembers)
-                .where(and(eq(venueMembers.venueId, venueId), eq(venueMembers.isActive, true)))
-            )
-          )
+          eq(accounts.isActive, true),
+          or(...recipientPredicates)
         )
       );
 
     let count = 0;
-    const formattedMessage = `🔔 <b>${alert.title}</b>\n\n${alert.body}`;
+    const formattedMessage = `🔔 <b>${escapeTelegramHtml(alert.title)}</b>\n\n${escapeTelegramHtml(alert.body)}`;
 
     for (const staff of staffAccounts) {
       if (staff.telegramId) {
         const sent = await sendTelegramNotification(
           staff.telegramId,
           formattedMessage,
-          alert.actionUrl ? { text: alert.actionText || "View on AddisVenue", url: alert.actionUrl } : undefined
+          alert.actionUrl ? { text: alert.actionText || "View on Yabota", url: alert.actionUrl } : undefined
         );
         if (sent) count++;
       }
@@ -176,6 +206,47 @@ export async function notifyVenueStaff(
   } catch (err) {
     console.warn("notifyVenueStaff error:", err instanceof Error ? err.message : err);
     return { notifiedCount: 0 };
+  }
+}
+
+/**
+ * Sends a Telegram notification to a single account (e.g. a customer) if linked and active.
+ * Fails safely without throwing.
+ */
+export async function notifyAccountViaTelegram(
+  accountId: string,
+  alert: {
+    title: string;
+    body: string;
+    actionText?: string;
+    actionUrl?: string;
+  }
+): Promise<boolean> {
+  try {
+    const db = getDb();
+    const [account] = await db
+      .select({
+        id: accounts.id,
+        telegramId: accounts.telegramId,
+        isActive: accounts.isActive,
+      })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+      .limit(1);
+
+    if (!account || !account.isActive || !account.telegramId) {
+      return false;
+    }
+
+    const formattedMessage = `🔔 <b>${escapeTelegramHtml(alert.title)}</b>\n\n${escapeTelegramHtml(alert.body)}`;
+    return await sendTelegramNotification(
+      account.telegramId,
+      formattedMessage,
+      alert.actionUrl ? { text: alert.actionText || "Open Yabota", url: alert.actionUrl } : undefined
+    );
+  } catch (err) {
+    console.warn("notifyAccountViaTelegram error:", err instanceof Error ? err.message : err);
+    return false;
   }
 }
 

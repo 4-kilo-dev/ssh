@@ -6,10 +6,10 @@
  */
 import { getDb } from "@/lib/db/client";
 import { onboardingTokens, type OnboardingToken } from "@/lib/db/schema";
-import { randomBytes, createHmac } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { eq, and, isNull } from "drizzle-orm";
+import { signTokenPayload, verifyTokenSignature } from "./secret";
 
-const SECRET = process.env.AUTH_SECRET ?? "dev_secret_addisvenue_local_key_only";
 const DEFAULT_TTL_SECONDS = 900; // 15 minutes
 
 export interface IssueTokenOptions {
@@ -35,7 +35,7 @@ export async function issueOnboardingToken(
 
   // Generate random bytes and an HMAC signature
   const rawBytes = randomBytes(24).toString("hex");
-  const signature = createHmac("sha256", SECRET).update(rawBytes).digest("hex").slice(0, 16);
+  const signature = signTokenPayload(rawBytes);
   const token = `${rawBytes}_${signature}`;
 
   const [record] = await db
@@ -59,9 +59,12 @@ export async function validateOnboardingToken(token: string): Promise<ValidateTo
     return { valid: false, reason: "Malformed token" };
   }
 
-  const [rawBytes, signature] = token.split("_");
-  const expectedSig = createHmac("sha256", SECRET).update(rawBytes).digest("hex").slice(0, 16);
-  if (signature !== expectedSig) {
+  const parts = token.split("_");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return { valid: false, reason: "Invalid or malformed token" };
+  }
+  const [rawBytes, signature] = parts;
+  if (!verifyTokenSignature(rawBytes, signature)) {
     return { valid: false, reason: "Invalid signature" };
   }
 

@@ -1,9 +1,30 @@
 import { NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getVenueById, addVenuePhoto, removeVenuePhoto } from "@/lib/services/venue-service";
+import { checkVenueAccess } from "@/lib/services/venue-staff-service";
 import { uploadToS3, deleteFromS3 } from "@/lib/storage/s3";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
+
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB
+const ALLOWED_IMAGE_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+]);
+
+function isSafePhotoUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("/images/")) return !trimmed.includes("..");
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 type RouteParams = {
   params: Promise<{ id: string }>;
@@ -68,10 +89,12 @@ export async function POST(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
 
-    const isOwner = venue.managerId === auth.account.id;
-    const isAdmin = auth.account.role === "super_admin";
-    if (!isOwner && !isAdmin) {
-      return NextResponse.json({ error: "Unauthorized: only the venue manager or super_admin can add photos" }, { status: 403 });
+    const access = await checkVenueAccess(id, auth.account.id, "manager");
+    if (!access.authorized) {
+      return NextResponse.json(
+        { error: "Unauthorized: only venue managers or super_admin can add photos" },
+        { status: 403 }
+      );
     }
 
     let photoUrl = "";
@@ -84,13 +107,30 @@ export async function POST(req: Request, { params }: RouteParams) {
         return NextResponse.json({ error: "No file provided in form data" }, { status: 400 });
       }
 
-      const mimeType = file.type || "image/jpeg";
-      if (!mimeType.startsWith("image/")) {
-        return NextResponse.json({ error: "Uploaded file must be an image" }, { status: 400 });
+      const mimeType = (file.type || "image/jpeg").toLowerCase();
+      if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+        return NextResponse.json(
+          { error: "Only JPEG, PNG, WebP, or AVIF images are allowed" },
+          { status: 400 }
+        );
+      }
+
+      if (file.size > MAX_PHOTO_BYTES) {
+        return NextResponse.json(
+          { error: "Uploaded image exceeds the 10MB size limit" },
+          { status: 413 }
+        );
       }
 
       const arrayBuffer = await file.arrayBuffer();
       const buffer = Buffer.from(arrayBuffer);
+      if (buffer.byteLength > MAX_PHOTO_BYTES) {
+        return NextResponse.json(
+          { error: "Uploaded image exceeds the 10MB size limit" },
+          { status: 413 }
+        );
+      }
+
       const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
       const key = `venues/${id}/${Date.now()}-${safeName}`;
 
@@ -115,12 +155,18 @@ export async function POST(req: Request, { params }: RouteParams) {
 
         const buffer = readFileSync(absPath);
         const ext = path.extname(relPath).slice(1) || "jpg";
-        const mimeType = ext === "png" ? "image/png" : ext === "svg" ? "image/svg+xml" : "image/jpeg";
+        const mimeType = ext === "png" ? "image/png" : "image/jpeg";
         const key = `venues/${id}/${normalized}-${Date.now()}.${ext}`;
 
         photoUrl = await uploadToS3({ buffer, key, contentType: mimeType });
       } else if (directUrl && typeof directUrl === "string") {
-        photoUrl = directUrl;
+        if (!isSafePhotoUrl(directUrl)) {
+          return NextResponse.json(
+            { error: "Invalid photoUrl: must be an http(s) URL or local /images/ path" },
+            { status: 400 }
+          );
+        }
+        photoUrl = directUrl.trim();
       } else {
         return NextResponse.json({
           error: "Either multipart form-data 'file', JSON 'preset' (e.g. 'bellevue'), or 'photoUrl' is required",
@@ -160,10 +206,12 @@ export async function DELETE(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
 
-    const isOwner = venue.managerId === auth.account.id;
-    const isAdmin = auth.account.role === "super_admin";
-    if (!isOwner && !isAdmin) {
-      return NextResponse.json({ error: "Unauthorized: only the venue manager or super_admin can delete photos" }, { status: 403 });
+    const access = await checkVenueAccess(id, auth.account.id, "manager");
+    if (!access.authorized) {
+      return NextResponse.json(
+        { error: "Unauthorized: only venue managers or super_admin can delete photos" },
+        { status: 403 }
+      );
     }
 
     const { searchParams } = new URL(req.url);
@@ -174,19 +222,23 @@ export async function DELETE(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "photoUrl parameter is required" }, { status: 400 });
     }
 
+    const existingPhotos = Array.isArray(venue.photos) ? venue.photos : [];
+    if (!existingPhotos.includes(photoUrl)) {
+      return NextResponse.json({ error: "Photo not found on this venue" }, { status: 404 });
+    }
+
     const updated = await removeVenuePhoto(id, auth.account.id, photoUrl, auth.account.role);
 
-    // If it's an S3 URL stored in our bucket, delete the object
+    // Only delete objects owned under this venue's S3 prefix (`venues/{id}/...`).
     try {
       const parsed = new URL(photoUrl);
       const parts = parsed.pathname.split("/").filter(Boolean);
-      // pathname is /venues/venues/{venueId}/...
-      if (parts.length >= 2) {
-        const key = parts.slice(1).join("/");
+      const key = parts.length >= 2 ? parts.slice(1).join("/") : "";
+      if (key.startsWith(`venues/${id}/`)) {
         await deleteFromS3(key);
       }
     } catch {
-      // Ignore S3 deletion error on external URLs
+      // Ignore S3 deletion error on external or relative URLs
     }
 
     return NextResponse.json({ status: "ok", photos: updated.photos, venue: updated });

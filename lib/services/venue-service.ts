@@ -8,13 +8,41 @@
  * - Public queries for listings and detail.
  */
 
-import { eq, and, or, ilike } from "drizzle-orm";
+import { count, eq, and, or, ilike } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { venues, accounts, venueMembers, type Venue, type NewVenue } from "../db/schema";
+import {
+  venues,
+  halls,
+  accounts,
+  venueMembers,
+  type Venue,
+  type NewVenue,
+  type VenueManagementMode,
+  type VenueListingStatus,
+  type VenueDepositType,
+} from "../db/schema";
 import { getAccountById } from "./account-service";
 import { checkVenueAccess, getVenueForAccount } from "./venue-staff-service";
+import { logConciergeActionIfPlatformStaff } from "./audit-service";
 
 export { getVenueForAccount };
+
+const ALLOWED_MANAGEMENT_MODES = new Set<VenueManagementMode>([
+  "concierge_managed",
+  "co_managed",
+  "self_managed",
+]);
+
+const ALLOWED_LISTING_STATUSES = new Set<VenueListingStatus>([
+  "draft",
+  "published",
+  "archived",
+]);
+
+const ALLOWED_DEPOSIT_TYPES = new Set<VenueDepositType>([
+  "percentage",
+  "fixed",
+]);
 
 export interface CreateVenueInput {
   managerId: string;
@@ -28,6 +56,11 @@ export interface CreateVenueInput {
   amenities?: string[];
   photos?: string[];
   allowMultiple?: boolean;
+  managementMode?: VenueManagementMode;
+  listingStatus?: VenueListingStatus;
+  startingPriceEtb?: number;
+  depositType?: VenueDepositType;
+  depositValue?: number;
 }
 
 export interface UpdateVenueInput {
@@ -40,19 +73,32 @@ export interface UpdateVenueInput {
   policies?: string;
   amenities?: string[];
   photos?: string[];
+  managementMode?: VenueManagementMode;
+  listingStatus?: VenueListingStatus;
+  startingPriceEtb?: number;
+  depositType?: VenueDepositType;
+  depositValue?: number;
 }
 
 export interface ListVenuesFilters {
   area?: string;
   type?: string;
   query?: string;
+  includeAllStatuses?: boolean;
+}
+
+function validateEtbNonNegativeInt(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error(`${field} must be a non-negative integer (ETB)`);
+  }
+  return value;
 }
 
 /**
  * Creates a new venue.
  * Enforces:
  * 1. Owning account must exist and have the 'venue_manager' role.
- * 2. An account cannot own more than one venue (1:1 constraint).
+ * 2. An account cannot own more than one venue (unless allowMultiple is true).
  */
 export async function createVenue(input: CreateVenueInput): Promise<Venue> {
   const manager = await getAccountById(input.managerId);
@@ -72,34 +118,72 @@ export async function createVenue(input: CreateVenueInput): Promise<Venue> {
     }
   }
 
-  const db = getDb();
-  const [created] = await db
-    .insert(venues)
-    .values({
-      managerId: input.managerId,
-      name: input.name,
-      area: input.area,
-      type: input.type,
-      description: input.description ?? null,
-      contactPhone: input.contactPhone ?? null,
-      contactEmail: input.contactEmail ?? null,
-      policies: input.policies ?? null,
-      amenities: input.amenities ?? [],
-      photos: input.photos ?? [],
-    })
-    .returning();
+  const managementMode = input.managementMode ?? "co_managed";
+  if (!ALLOWED_MANAGEMENT_MODES.has(managementMode)) {
+    throw new Error("Invalid venue management mode");
+  }
 
-  // Automatically register creator as venue owner in venue_members
-  await db
-    .insert(venueMembers)
-    .values({
-      venueId: created.id,
-      accountId: input.managerId,
-      role: "owner",
-      title: "Primary Owner",
-      isActive: true,
-    })
-    .onConflictDoNothing();
+  const listingStatus = input.listingStatus ?? "published";
+  if (!ALLOWED_LISTING_STATUSES.has(listingStatus)) {
+    throw new Error("Invalid listing status");
+  }
+
+  const startingPriceEtb =
+    input.startingPriceEtb !== undefined
+      ? validateEtbNonNegativeInt(input.startingPriceEtb, "startingPriceEtb")
+      : 0;
+
+  const depositType = input.depositType ?? "percentage";
+  if (!ALLOWED_DEPOSIT_TYPES.has(depositType)) {
+    throw new Error("Invalid deposit type");
+  }
+
+  const depositValue =
+    input.depositValue !== undefined
+      ? validateEtbNonNegativeInt(input.depositValue, "depositValue")
+      : 25;
+
+  if (depositType === "percentage" && depositValue > 100) {
+    throw new Error("Percentage deposit value cannot exceed 100");
+  }
+
+  const db = getDb();
+  const created = await db.transaction(async (tx) => {
+    const [venue] = await tx
+      .insert(venues)
+      .values({
+        managerId: input.managerId,
+        name: input.name,
+        area: input.area,
+        type: input.type,
+        description: input.description ?? null,
+        contactPhone: input.contactPhone ?? null,
+        contactEmail: input.contactEmail ?? null,
+        policies: input.policies ?? null,
+        amenities: input.amenities ?? [],
+        photos: input.photos ?? [],
+        managementMode,
+        listingStatus,
+        startingPriceEtb,
+        depositType,
+        depositValue,
+      })
+      .returning();
+
+    // Automatically register creator as venue owner in venue_members
+    await tx
+      .insert(venueMembers)
+      .values({
+        venueId: venue.id,
+        accountId: input.managerId,
+        role: "owner",
+        title: "Primary Owner",
+        isActive: true,
+      })
+      .onConflictDoNothing();
+
+    return venue;
+  });
 
   return created;
 }
@@ -141,28 +225,138 @@ export async function updateVenue(
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
 
+  const updatePayload: Partial<typeof venues.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+
+  if (typeof updates.name === "string") {
+    const trimmed = updates.name.trim();
+    if (!trimmed) throw new Error("Venue name cannot be empty");
+    updatePayload.name = trimmed;
+  }
+  if (typeof updates.area === "string") {
+    const trimmed = updates.area.trim();
+    if (!trimmed) throw new Error("Venue area cannot be empty");
+    updatePayload.area = trimmed;
+  }
+  if (typeof updates.type === "string") {
+    const trimmed = updates.type.trim();
+    if (!trimmed) throw new Error("Venue type cannot be empty");
+    updatePayload.type = trimmed;
+  }
+  if (updates.description !== undefined) {
+    updatePayload.description =
+      typeof updates.description === "string" ? updates.description.trim() : null;
+  }
+  if (updates.contactPhone !== undefined) {
+    updatePayload.contactPhone =
+      typeof updates.contactPhone === "string" ? updates.contactPhone.trim() : null;
+  }
+  if (updates.contactEmail !== undefined) {
+    updatePayload.contactEmail =
+      typeof updates.contactEmail === "string" ? updates.contactEmail.trim() : null;
+  }
+  if (updates.policies !== undefined) {
+    updatePayload.policies =
+      typeof updates.policies === "string" ? updates.policies.trim() : null;
+  }
+  if (Array.isArray(updates.amenities)) {
+    updatePayload.amenities = updates.amenities.filter((item): item is string => typeof item === "string");
+  }
+  if (Array.isArray(updates.photos)) {
+    updatePayload.photos = updates.photos.filter((item): item is string => typeof item === "string");
+  }
+
+  if (updates.managementMode !== undefined || updates.listingStatus !== undefined) {
+    const ownerAccess = await checkVenueAccess(venueId, managerId, "owner");
+    if (!ownerAccess.authorized) {
+      throw new Error(
+        "Unauthorized: only venue owners or concierge staff can change management mode or listing status"
+      );
+    }
+    if (updates.managementMode !== undefined) {
+      if (!ALLOWED_MANAGEMENT_MODES.has(updates.managementMode)) {
+        throw new Error("Invalid venue management mode");
+      }
+      updatePayload.managementMode = updates.managementMode;
+    }
+    if (updates.listingStatus !== undefined) {
+      if (!ALLOWED_LISTING_STATUSES.has(updates.listingStatus)) {
+        throw new Error("Invalid listing status");
+      }
+      if (updates.listingStatus === "published" && venue.listingStatus !== "published") {
+        const [{ value: hallCount }] = await getDb()
+          .select({ value: count() })
+          .from(halls)
+          .where(eq(halls.venueId, venueId));
+        if (Number(hallCount) < 1) {
+          throw new Error("Add at least one bookable hall before publishing this venue");
+        }
+      }
+      updatePayload.listingStatus = updates.listingStatus;
+    }
+  }
+
+  if (updates.startingPriceEtb !== undefined) {
+    updatePayload.startingPriceEtb = validateEtbNonNegativeInt(
+      updates.startingPriceEtb,
+      "startingPriceEtb"
+    );
+  }
+
+  if (updates.depositType !== undefined) {
+    if (!ALLOWED_DEPOSIT_TYPES.has(updates.depositType)) {
+      throw new Error("Invalid deposit type");
+    }
+    updatePayload.depositType = updates.depositType;
+  }
+
+  if (updates.depositValue !== undefined) {
+    updatePayload.depositValue = validateEtbNonNegativeInt(
+      updates.depositValue,
+      "depositValue"
+    );
+  }
+
+  const effectiveDepositType = updatePayload.depositType ?? venue.depositType;
+  const effectiveDepositValue = updatePayload.depositValue ?? venue.depositValue;
+  if (effectiveDepositType === "percentage" && effectiveDepositValue > 100) {
+    throw new Error("Percentage deposit value cannot exceed 100");
+  }
+
   const db = getDb();
   const [updated] = await db
     .update(venues)
-    .set({
-      ...updates,
-      updatedAt: new Date(),
-    })
+    .set(updatePayload)
     .where(eq(venues.id, venueId))
     .returning();
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId,
+    action: "venue.concierge_updated",
+    targetType: "venue",
+    targetId: venueId,
+    metadata: { fields: Object.keys(updates) },
+  });
 
   return updated;
 }
 
 /**
  * Deletes a venue.
- * Enforces ownership boundary: caller must be owner in venue_members or primary manager.
- * Database cascade will delete associated halls automatically.
+ * Enforces ownership boundary: caller must be owner in venue_members, primary manager, or super_admin.
+ * ops_admin cannot permanently delete venues (use listingStatus: 'archived').
  */
 export async function deleteVenue(venueId: string, managerId: string): Promise<void> {
   const venue = await getVenueById(venueId);
   if (!venue) {
     throw new Error("Venue not found");
+  }
+
+  const caller = await getAccountById(managerId);
+  if (caller?.role === "ops_admin") {
+    throw new Error("Unauthorized: ops_admin cannot permanently delete venues");
   }
 
   const access = await checkVenueAccess(venueId, managerId, "owner");
@@ -176,10 +370,15 @@ export async function deleteVenue(venueId: string, managerId: string): Promise<v
 
 /**
  * Lists venues with optional filters for directory / search browsing.
+ * Public directory excludes non-published venues unless includeAllStatuses is true.
  */
 export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue[]> {
   const db = getDb();
   const conditions = [];
+
+  if (!filters.includeAllStatuses) {
+    conditions.push(eq(venues.listingStatus, "published"));
+  }
 
   if (filters.area) {
     conditions.push(ilike(venues.area, filters.area));
@@ -210,7 +409,7 @@ export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue
 
 /**
  * Appends a photo URL to the venue's photos array.
- * Caller must be the venue manager who owns the venue or super_admin.
+ * Caller must be the venue manager who owns the venue or authorized concierge staff.
  */
 export async function addVenuePhoto(
   venueId: string,
@@ -243,6 +442,15 @@ export async function addVenuePhoto(
     })
     .where(eq(venues.id, venueId))
     .returning();
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId,
+    action: "venue.photo_concierge_added",
+    targetType: "venue",
+    targetId: venueId,
+    metadata: { photoUrl },
+  });
 
   return updated;
 }
@@ -278,6 +486,15 @@ export async function removeVenuePhoto(
     })
     .where(eq(venues.id, venueId))
     .returning();
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId,
+    action: "venue.photo_concierge_removed",
+    targetType: "venue",
+    targetId: venueId,
+    metadata: { photoUrl },
+  });
 
   return updated;
 }

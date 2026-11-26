@@ -7,7 +7,7 @@ export interface SessionAccount {
   id: string;
   name: string;
   phone: string;
-  role: "super_admin" | "venue_manager" | "vendor" | "user" | string;
+  role: "super_admin" | "ops_admin" | "venue_manager" | "vendor" | "user" | string;
   telegramId?: string | null;
 }
 

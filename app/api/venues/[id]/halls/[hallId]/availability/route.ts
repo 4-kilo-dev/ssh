@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getHallById } from "@/lib/services/hall-service";
 import {
   checkHallAvailability,
   getHallAvailabilityTimeline,
@@ -17,7 +18,12 @@ type RouteParams = {
  */
 export async function GET(req: Request, { params }: RouteParams) {
   try {
-    const { hallId } = await params;
+    const { id, hallId } = await params;
+    const hall = await getHallById(hallId);
+    if (!hall || hall.venueId !== id) {
+      return NextResponse.json({ error: "Hall not found" }, { status: 404 });
+    }
+
     const { searchParams } = new URL(req.url);
 
     const dateParam = searchParams.get("date");

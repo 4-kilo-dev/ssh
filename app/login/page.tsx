@@ -25,6 +25,7 @@ function getRoleRedirectPath(role?: string): string {
 
   switch (role) {
     case "super_admin":
+    case "ops_admin":
       return "/admin";
     case "venue_manager":
       return "/manager/venue";
@@ -126,7 +127,7 @@ export default function LoginPage() {
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "10px" }}>
             <Link href={getRoleRedirectPath(account.role)} className="btn btn-primary">
-              Continue to {account.role === "super_admin" ? "Admin Dashboard" : account.role === "venue_manager" ? "Venue Workspace" : account.role === "vendor" ? "Vendors Directory" : "Venues"} &rarr;
+              Continue to {account.role === "super_admin" || account.role === "ops_admin" ? "Admin Console" : account.role === "venue_manager" ? "Venue Workspace" : account.role === "vendor" ? "Vendors Directory" : "Venues"} &rarr;
             </Link>
             <button type="button" onClick={handleLogout} className="btn btn-secondary">
               <LogOut size={16} aria-hidden="true" />

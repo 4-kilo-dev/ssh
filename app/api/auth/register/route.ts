@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
-import { createAccount, getAccountByPhone, setPassword } from "@/lib/services/account-service";
+import { createAccountWithPassword, getAccountByPhone } from "@/lib/services/account-service";
 import { createSession, serializeSessionCookie, isMobileClient } from "@/lib/auth/session";
+import { checkRateLimit, getClientIp } from "@/lib/auth/rate-limit";
 import { normalizeEthiopianPhone } from "@/lib/phone";
+
+const REGISTER_WINDOW_MS = 15 * 60_000;
+const REGISTER_PHONE_LIMIT = 10;
+const REGISTER_IP_LIMIT = 30;
 
 /**
  * POST /api/auth/register
@@ -38,6 +43,21 @@ export async function POST(req: Request) {
       );
     }
 
+    const ip = getClientIp(req);
+    const phoneRate = checkRateLimit(
+      `register:${ip}:${normalizedPhone}`,
+      REGISTER_PHONE_LIMIT,
+      REGISTER_WINDOW_MS
+    );
+    const ipRate = checkRateLimit(`register-ip:${ip}`, REGISTER_IP_LIMIT, REGISTER_WINDOW_MS);
+    if (!phoneRate.allowed || !ipRate.allowed) {
+      const retryAfter = Math.max(phoneRate.retryAfterSeconds, ipRate.retryAfterSeconds);
+      return NextResponse.json(
+        { status: "error", error: "Too many sign-up attempts. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(retryAfter) } }
+      );
+    }
+
     const existing = await getAccountByPhone(normalizedPhone);
     if (existing) {
       return NextResponse.json(
@@ -48,7 +68,12 @@ export async function POST(req: Request) {
 
     let account;
     try {
-      account = await createAccount({ name: trimmedName, phone: normalizedPhone, role: "user" });
+      account = await createAccountWithPassword({
+        name: trimmedName,
+        phone: normalizedPhone,
+        role: "user",
+        password,
+      });
     } catch (err: any) {
       // Unique violation if two sign-ups race for the same phone
       if (err?.code === "23505") {
@@ -59,8 +84,6 @@ export async function POST(req: Request) {
       }
       throw err;
     }
-
-    await setPassword(account.id, password);
 
     const userAgent = req.headers.get("user-agent") ?? undefined;
     const session = await createSession(account.id, { userAgent });

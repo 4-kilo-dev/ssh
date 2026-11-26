@@ -20,26 +20,33 @@ export type DbHandle = {
 
 /** Create a fresh pool + Drizzle instance for a given connection string. */
 export function createDb(connectionString: string): DbHandle {
-  const pool = new Pool({ connectionString });
+  const pool = new Pool({
+    connectionString,
+    max: 20,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
   const db = drizzle(pool, { schema });
   return { db, pool, close: () => pool.end() };
 }
 
-let singleton: DbHandle | null = null;
+const globalForDb = globalThis as unknown as {
+  __addisvenueDbHandle?: DbHandle | null;
+};
 
 /** Override or clear the singleton handle (used by tests to inject an isolated test DB). */
 export function setDb(handle: DbHandle | null): void {
-  singleton = handle;
+  globalForDb.__addisvenueDbHandle = handle;
 }
 
 /** App-wide database handle, created lazily from DATABASE_URL. */
 export function getDb(): Database {
-  if (!singleton) {
+  if (!globalForDb.__addisvenueDbHandle) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) {
       throw new Error("DATABASE_URL is not set");
     }
-    singleton = createDb(connectionString);
+    globalForDb.__addisvenueDbHandle = createDb(connectionString);
   }
-  return singleton.db;
+  return globalForDb.__addisvenueDbHandle.db;
 }

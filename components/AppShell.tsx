@@ -63,6 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const isSuperAdmin = account?.role === "super_admin";
+  const isPlatformOps = isSuperAdmin || account?.role === "ops_admin";
   const isManagerView = account?.role === "venue_manager" || pathname.startsWith("/manager");
   const isVendorView = account?.role === "vendor" || pathname.startsWith("/vendor");
   const isCustomerView = account?.role === "user";
@@ -78,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="container header-inner">
           <Link
             className="brand-lockup"
-            href={isSuperAdmin ? "/admin" : isManagerView ? "/manager/venue" : isVendorView ? "/vendors" : "/"}
+            href={isPlatformOps ? "/admin" : isManagerView ? "/manager/venue" : isVendorView ? "/vendors" : "/"}
             aria-label={`${t("brand", locale)} — ${t("home", locale)}`}
           >
             <span className="brand-mark" aria-hidden="true">
@@ -233,7 +234,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Bell size={18} />
                 </Link>
 
-                {isSuperAdmin && (
+                {isPlatformOps && (
                   <Link
                     href="/admin"
                     className="btn btn-secondary"
@@ -260,7 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }}
                   title="View Profile"
                 >
-                  {isSuperAdmin ? (
+                  {isPlatformOps ? (
                     <ShieldCheck size={14} style={{ color: "var(--teal)" }} />
                   ) : isManagerView ? (
                     <Building2 size={14} style={{ color: "var(--teal)" }} />

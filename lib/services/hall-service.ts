@@ -13,6 +13,7 @@ import { getDb } from "../db/client";
 import { halls, venues, type Hall, type HallSetting } from "../db/schema";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
+import { logConciergeActionIfPlatformStaff } from "./audit-service";
 
 export interface CreateHallInput {
   venueId: string;
@@ -20,13 +21,32 @@ export interface CreateHallInput {
   capacity: number;
   setting?: HallSetting;
   notes?: string;
+  pricePerDayEtb?: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
 }
+
+const ALLOWED_HALL_SETTINGS = new Set<HallSetting>([
+  "indoor",
+  "covered-outdoor",
+  "uncovered-outdoor",
+]);
 
 export interface UpdateHallInput {
   name?: string;
   capacity?: number;
   setting?: HallSetting;
-  notes?: string;
+  notes?: string | null;
+  pricePerDayEtb?: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
+}
+
+function validateEtbPrice(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error(`${field} must be a non-negative integer (ETB)`);
+  }
+  return value;
 }
 
 /**
@@ -54,6 +74,19 @@ export async function createHall(
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
 
+  const pricePerDayEtb =
+    input.pricePerDayEtb !== undefined
+      ? validateEtbPrice(input.pricePerDayEtb, "pricePerDayEtb")
+      : 0;
+  const morningPriceEtb =
+    input.morningPriceEtb !== undefined && input.morningPriceEtb !== null
+      ? validateEtbPrice(input.morningPriceEtb, "morningPriceEtb")
+      : null;
+  const eveningPriceEtb =
+    input.eveningPriceEtb !== undefined && input.eveningPriceEtb !== null
+      ? validateEtbPrice(input.eveningPriceEtb, "eveningPriceEtb")
+      : null;
+
   const db = getDb();
 
   // Check unique hall name within venue
@@ -76,8 +109,20 @@ export async function createHall(
       capacity: input.capacity,
       setting: input.setting ?? "indoor",
       notes: input.notes?.trim() ?? null,
+      pricePerDayEtb,
+      morningPriceEtb,
+      eveningPriceEtb,
     })
     .returning();
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId: input.venueId,
+    action: "hall.concierge_created",
+    targetType: "hall",
+    targetId: created.id,
+    metadata: { name: created.name, capacity: created.capacity, pricePerDayEtb },
+  });
 
   return created;
 }
@@ -114,6 +159,20 @@ export async function updateHall(
 ): Promise<Hall> {
   if (updates.capacity !== undefined && updates.capacity <= 0) {
     throw new Error("Capacity must be greater than zero");
+  }
+
+  if (updates.setting !== undefined && !ALLOWED_HALL_SETTINGS.has(updates.setting)) {
+    throw new Error("Invalid hall setting");
+  }
+
+  if (updates.pricePerDayEtb !== undefined) {
+    validateEtbPrice(updates.pricePerDayEtb, "pricePerDayEtb");
+  }
+  if (updates.morningPriceEtb !== undefined && updates.morningPriceEtb !== null) {
+    validateEtbPrice(updates.morningPriceEtb, "morningPriceEtb");
+  }
+  if (updates.eveningPriceEtb !== undefined && updates.eveningPriceEtb !== null) {
+    validateEtbPrice(updates.eveningPriceEtb, "eveningPriceEtb");
   }
 
   const hall = await getHallById(hallId);
@@ -154,11 +213,31 @@ export async function updateHall(
       ...(updates.name ? { name: updates.name.trim() } : {}),
       ...(updates.capacity !== undefined ? { capacity: updates.capacity } : {}),
       ...(updates.setting ? { setting: updates.setting } : {}),
-      ...(updates.notes !== undefined ? { notes: updates.notes.trim() } : {}),
+      ...(updates.notes !== undefined
+        ? { notes: typeof updates.notes === "string" ? updates.notes.trim() : null }
+        : {}),
+      ...(updates.pricePerDayEtb !== undefined
+        ? { pricePerDayEtb: updates.pricePerDayEtb }
+        : {}),
+      ...(updates.morningPriceEtb !== undefined
+        ? { morningPriceEtb: updates.morningPriceEtb }
+        : {}),
+      ...(updates.eveningPriceEtb !== undefined
+        ? { eveningPriceEtb: updates.eveningPriceEtb }
+        : {}),
       updatedAt: new Date(),
     })
     .where(eq(halls.id, hallId))
     .returning();
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId: venue.id,
+    action: "hall.concierge_updated",
+    targetType: "hall",
+    targetId: hallId,
+    metadata: { fields: Object.keys(updates) },
+  });
 
   return updated;
 }
@@ -181,4 +260,13 @@ export async function deleteHall(hallId: string, managerId: string): Promise<voi
 
   const db = getDb();
   await db.delete(halls).where(eq(halls.id, hallId));
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId: venue.id,
+    action: "hall.concierge_deleted",
+    targetType: "hall",
+    targetId: hallId,
+    metadata: { name: hall.name },
+  });
 }

@@ -73,7 +73,32 @@ interface SupportTicketItem {
   updatedAt: string;
 }
 
-type TabKey = "overview" | "onboard" | "tickets" | "audit" | "simulator";
+type TabKey = "overview" | "onboard" | "ops" | "tickets" | "audit" | "simulator";
+
+interface VenueDirectoryItem {
+  id: string;
+  managerId: string | null;
+  name: string;
+  area: string;
+  type: string;
+  managementMode: "concierge_managed" | "co_managed" | "self_managed";
+  listingStatus: "draft" | "published" | "archived";
+  startingPriceEtb: number;
+  depositType: "percentage" | "fixed";
+  depositValue: number;
+  hallCount?: number;
+  minPriceEtb?: number;
+}
+
+interface OpsStaffItem {
+  id: string;
+  name: string;
+  phone: string;
+  role: string;
+  telegramId?: string | null;
+  isActive: boolean;
+  needsPasswordSetup?: boolean;
+}
 
 function SuperAdminContent() {
   const searchParams = useSearchParams();
@@ -88,6 +113,23 @@ function SuperAdminContent() {
   // Overview stats
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
+
+  // Venues Directory (includes draft + concierge venues)
+  const [venuesDirectory, setVenuesDirectory] = useState<VenueDirectoryItem[]>([]);
+  const [venuesLoading, setVenuesLoading] = useState(false);
+
+  // Platform Ops Staff (super_admin only)
+  const [opsStaff, setOpsStaff] = useState<OpsStaffItem[]>([]);
+  const [opsStaffLoading, setOpsStaffLoading] = useState(false);
+  const [opsName, setOpsName] = useState("");
+  const [opsPhone, setOpsPhone] = useState("");
+  const [opsTelegramId, setOpsTelegramId] = useState("");
+  const [opsSubmitting, setOpsSubmitting] = useState(false);
+  const [opsInviteResult, setOpsInviteResult] = useState<{
+    name: string;
+    phone: string;
+    inviteUrl?: string;
+  } | null>(null);
 
   // Audit logs state
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
@@ -110,23 +152,35 @@ function SuperAdminContent() {
   const [editingNotes, setEditingNotes] = useState<Record<string, string>>({});
   const [updatingTicketId, setUpdatingTicketId] = useState<string | null>(null);
 
-  // Partner Onboarding state (Workflow A)
+  // Partner Onboarding state (Workflow A + Concierge Onboarding)
   const [partnerVenueName, setPartnerVenueName] = useState("");
   const [partnerArea, setPartnerArea] = useState("22 Mazoria");
   const [partnerType, setPartnerType] = useState("Hotel ballroom");
   const [partnerDesc, setPartnerDesc] = useState("");
   const [partnerContactPhone, setPartnerContactPhone] = useState("");
+  const [partnerManagementMode, setPartnerManagementMode] = useState<"concierge_managed" | "co_managed" | "self_managed">("concierge_managed");
+  const [partnerListingStatus, setPartnerListingStatus] = useState<"draft" | "published">("draft");
+  const [partnerStartingPrice, setPartnerStartingPrice] = useState("0");
+  const [partnerDepositType, setPartnerDepositType] = useState<"percentage" | "fixed">("percentage");
+  const [partnerDepositValue, setPartnerDepositValue] = useState("25");
   const [partnerManagerName, setPartnerManagerName] = useState("");
   const [partnerManagerPhone, setPartnerManagerPhone] = useState("");
   const [partnerManagerTitle, setPartnerManagerTitle] = useState("Director of Banquets & Events");
   const [onboardingPartner, setOnboardingPartner] = useState(false);
   const [onboardResult, setOnboardResult] = useState<{
+    venueId: string;
     venueName: string;
-    managerName: string;
-    managerPhone: string;
-    inviteUrl: string;
+    managementMode: string;
+    listingStatus: string;
+    workspaceUrl: string;
+    managerName?: string | null;
+    managerPhone?: string | null;
+    inviteUrl?: string;
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const isSuperAdmin = account?.role === "super_admin";
+  const isPlatformOps = isSuperAdmin || account?.role === "ops_admin";
 
   // 1. Initial Load: check session
   useEffect(() => {
@@ -135,24 +189,29 @@ function SuperAdminContent() {
 
   // 2. Sync tab state reactively with URL ?tab= query parameter or legacy #hash
   useEffect(() => {
+    const validTabs: TabKey[] = ["overview", "onboard", "ops", "tickets", "audit", "simulator"];
     const tabParam = searchParams.get("tab") as TabKey | null;
-    if (tabParam && ["overview", "onboard", "tickets", "audit", "simulator"].includes(tabParam)) {
+    if (tabParam && validTabs.includes(tabParam)) {
       setActiveTab(tabParam);
       return;
     }
 
     const hash = window.location.hash.replace("#", "") as TabKey;
-    if (["overview", "onboard", "tickets", "audit", "simulator"].includes(hash)) {
+    if (validTabs.includes(hash)) {
       setActiveTab(hash);
     }
   }, [searchParams]);
 
-  // When account changes to super_admin, load dashboard data
+  // When account changes to super_admin or ops_admin, load allowed dashboard data
   useEffect(() => {
-    if (account && account.role === "super_admin") {
+    if (account && (account.role === "super_admin" || account.role === "ops_admin")) {
       loadOverview();
-      loadAuditLogs();
-      loadTickets();
+      loadVenuesDirectory();
+      if (account.role === "super_admin") {
+        loadAuditLogs();
+        loadTickets();
+        loadOpsStaff();
+      }
     }
   }, [account]);
 
@@ -190,6 +249,100 @@ function SuperAdminContent() {
       console.error("Failed to load admin overview:", err);
     } finally {
       setOverviewLoading(false);
+    }
+  };
+
+  const loadVenuesDirectory = async () => {
+    setVenuesLoading(true);
+    try {
+      const res = await fetch("/api/venues?includeDrafts=true");
+      if (res.ok) {
+        const data = await res.json();
+        setVenuesDirectory(data.venues || []);
+      }
+    } catch (err: any) {
+      console.error("Failed to load venues directory:", err);
+    } finally {
+      setVenuesLoading(false);
+    }
+  };
+
+  const loadOpsStaff = async () => {
+    setOpsStaffLoading(true);
+    try {
+      const res = await fetch("/api/admin/staff");
+      if (res.ok) {
+        const data = await res.json();
+        setOpsStaff(data.staff || []);
+      }
+    } catch (err: any) {
+      console.error("Failed to load ops staff:", err);
+    } finally {
+      setOpsStaffLoading(false);
+    }
+  };
+
+  const handleProvisionOpsStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!opsPhone.trim()) return;
+    setOpsSubmitting(true);
+    setStatusMessage(null);
+    setOpsInviteResult(null);
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: opsName.trim() || "Operations Concierge",
+          phone: opsPhone.trim(),
+          telegramId: opsTelegramId.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to provision ops staff");
+      }
+      setOpsInviteResult({
+        name: data.staff.name,
+        phone: data.staff.phone,
+        inviteUrl: data.inviteUrl ? `${window.location.origin}${data.inviteUrl}` : undefined,
+      });
+      setStatusMessage({
+        type: "success",
+        text: `Operations Concierge '${data.staff.name}' (${data.staff.phone}) provisioned.`,
+      });
+      setOpsName("");
+      setOpsPhone("");
+      setOpsTelegramId("");
+      loadOpsStaff();
+      loadAuditLogs();
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err.message });
+    } finally {
+      setOpsSubmitting(false);
+    }
+  };
+
+  const handleToggleOpsActive = async (accountId: string, currentActive: boolean) => {
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/admin/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId, isActive: !currentActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update account status");
+      }
+      setStatusMessage({
+        type: "success",
+        text: `Staff status updated to ${!currentActive ? "Active" : "Deactivated"}.`,
+      });
+      loadOpsStaff();
+      loadAuditLogs();
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err.message });
     }
   };
 
@@ -308,7 +461,8 @@ function SuperAdminContent() {
 
   const handleOnboardPartner = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!partnerVenueName || !partnerManagerPhone) return;
+    if (!partnerVenueName) return;
+    if (partnerManagementMode !== "concierge_managed" && !partnerManagerPhone) return;
 
     setOnboardingPartner(true);
     setStatusMessage(null);
@@ -323,9 +477,14 @@ function SuperAdminContent() {
           area: partnerArea,
           type: partnerType,
           description: partnerDesc,
-          contactPhone: partnerContactPhone || partnerManagerPhone,
+          contactPhone: partnerContactPhone || partnerManagerPhone || undefined,
+          managementMode: partnerManagementMode,
+          listingStatus: partnerListingStatus,
+          startingPriceEtb: Number(partnerStartingPrice) || 0,
+          depositType: partnerDepositType,
+          depositValue: Number(partnerDepositValue) || 0,
           managerName: partnerManagerName || "Lead Venue Manager",
-          managerPhone: partnerManagerPhone,
+          managerPhone: partnerManagerPhone || undefined,
           managerTitle: partnerManagerTitle,
         }),
       });
@@ -335,17 +494,23 @@ function SuperAdminContent() {
         throw new Error(data.error || "Failed to onboard partner venue");
       }
 
-      const fullInvite = `${window.location.origin}${data.inviteUrl || `/login`}`;
+      const fullInvite = data.inviteUrl ? `${window.location.origin}${data.inviteUrl}` : undefined;
       setOnboardResult({
+        venueId: data.venue.id,
         venueName: data.venue.name,
-        managerName: data.manager.name,
-        managerPhone: data.manager.phone,
+        managementMode: data.venue.managementMode,
+        listingStatus: data.venue.listingStatus,
+        workspaceUrl: data.workspaceUrl || `/manager/venue?venueId=${data.venue.id}`,
+        managerName: data.manager?.name || null,
+        managerPhone: data.manager?.phone || null,
         inviteUrl: fullInvite,
       });
 
       setStatusMessage({
         type: "success",
-        text: `Partner venue '${data.venue.name}' successfully onboarded! Share the setup link with ${data.manager.name}.`,
+        text: data.manager
+          ? `Partner venue '${data.venue.name}' onboarded! Setup link ready for ${data.manager.name}.`
+          : `Concierge venue '${data.venue.name}' created as ${data.venue.listingStatus}. Open its Venue Workspace to add halls & pricing.`,
       });
 
       // Clear form
@@ -354,10 +519,12 @@ function SuperAdminContent() {
       setPartnerContactPhone("");
       setPartnerManagerName("");
       setPartnerManagerPhone("");
+      setPartnerStartingPrice("0");
 
-      // Refresh overview counts
+      // Refresh overview counts and directory
       loadOverview();
-      loadAuditLogs();
+      loadVenuesDirectory();
+      if (isSuperAdmin) loadAuditLogs();
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message });
     } finally {
@@ -375,7 +542,7 @@ function SuperAdminContent() {
   const inProgressTicketsCount = overview?.ticketsByStatus?.in_progress ?? 0;
 
   // Unauthenticated / Non-Admin Access Gate
-  if (!loading && (!account || account.role !== "super_admin")) {
+  if (!loading && (!account || !isPlatformOps)) {
     return (
       <div style={{ maxWidth: 640, margin: "4rem auto", padding: "0 1.5rem" }}>
         <div className="card" style={{ textAlign: "center", padding: "3rem 2rem", background: "#fff", border: "1px solid var(--line)", borderRadius: 16, boxShadow: "0 10px 28px rgba(13,93,86,0.06)" }}>
@@ -398,14 +565,14 @@ function SuperAdminContent() {
             Access Restricted
           </span>
           <h1 style={{ fontSize: "1.5rem", fontWeight: 700, margin: "0.5rem 0" }}>
-            Super Admin Access Required
+            Operations or Super Admin Access Required
           </h1>
           <p style={{ color: "var(--muted)", maxWidth: 460, margin: "0 auto 1.75rem", fontSize: "0.95rem", lineHeight: 1.5 }}>
-            Partner onboarding, support tickets, and platform settings are restricted to platform administrators.
+            Partner onboarding, concierge setup, and platform controls are restricted to Yabota operations staff and administrators.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
             <Link href="/login?redirect=/admin" className="btn btn-primary" style={{ padding: "0.75rem 1.5rem" }}>
-              Sign In as Super Admin
+              Sign In
             </Link>
             <Link href="/" className="btn btn-secondary" style={{ padding: "0.75rem 1.5rem" }}>
               Return to Public Site
@@ -437,7 +604,9 @@ function SuperAdminContent() {
             </span>
             <span>
               <strong>Addis Gathering</strong>
-              <small style={{ color: "var(--muted)", fontWeight: 500, fontSize: "12px" }}>Admin</small>
+              <small style={{ color: "var(--muted)", fontWeight: 500, fontSize: "12px" }}>
+                {isSuperAdmin ? "Admin" : "Ops"}
+              </small>
             </span>
           </Link>
         </div>
@@ -461,43 +630,57 @@ function SuperAdminContent() {
             className={`admin-frame-nav-link ${activeTab === "onboard" ? "active" : ""}`}
           >
             <UserPlus size={16} />
-            <span>Onboard partner</span>
+            <span>Onboard venue</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => { switchTab("tickets"); setMobileSidebarOpen(false); }}
-            className={`admin-frame-nav-link ${activeTab === "tickets" ? "active" : ""}`}
-          >
-            <Ticket size={16} />
-            <span>Support tickets</span>
-            {openTicketsCount > 0 && (
-              <span className="admin-nav-badge">
-                {openTicketsCount}
-              </span>
-            )}
-          </button>
+          {isSuperAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => { switchTab("ops"); setMobileSidebarOpen(false); }}
+                className={`admin-frame-nav-link ${activeTab === "ops" ? "active" : ""}`}
+              >
+                <ShieldCheck size={16} />
+                <span>Ops staff</span>
+                <span className="admin-nav-badge">{opsStaff.filter((s) => s.role === "ops_admin").length}</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => { switchTab("audit"); setMobileSidebarOpen(false); }}
-            className={`admin-frame-nav-link ${activeTab === "audit" ? "active" : ""}`}
-          >
-            <FileText size={16} />
-            <span>Activity log</span>
-            <span className="admin-nav-badge">
-              {overview?.auditLogsCount ?? 0}
-            </span>
-          </button>
+              <button
+                type="button"
+                onClick={() => { switchTab("tickets"); setMobileSidebarOpen(false); }}
+                className={`admin-frame-nav-link ${activeTab === "tickets" ? "active" : ""}`}
+              >
+                <Ticket size={16} />
+                <span>Support tickets</span>
+                {openTicketsCount > 0 && (
+                  <span className="admin-nav-badge">
+                    {openTicketsCount}
+                  </span>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => { switchTab("simulator"); setMobileSidebarOpen(false); }}
-            className={`admin-frame-nav-link ${activeTab === "simulator" ? "active" : ""}`}
-          >
-            <Send size={16} />
-            <span>Ticket simulator</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => { switchTab("audit"); setMobileSidebarOpen(false); }}
+                className={`admin-frame-nav-link ${activeTab === "audit" ? "active" : ""}`}
+              >
+                <FileText size={16} />
+                <span>Activity log</span>
+                <span className="admin-nav-badge">
+                  {overview?.auditLogsCount ?? 0}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { switchTab("simulator"); setMobileSidebarOpen(false); }}
+                className={`admin-frame-nav-link ${activeTab === "simulator" ? "active" : ""}`}
+              >
+                <Send size={16} />
+                <span>Ticket simulator</span>
+              </button>
+            </>
+          )}
         </nav>
 
         {/* Sidebar Footer with Identity */}
@@ -511,7 +694,7 @@ function SuperAdminContent() {
                 {account?.name || "Administrator"}
               </div>
               <div className="admin-user-role">
-                Platform admin
+                {isSuperAdmin ? "Super Admin" : "Operations Concierge"}
               </div>
             </div>
             <button
@@ -550,7 +733,8 @@ function SuperAdminContent() {
           </button>
           <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--ink)" }}>
             {activeTab === "overview" && "Dashboard"}
-            {activeTab === "onboard" && "Partner onboarding"}
+            {activeTab === "onboard" && "Venue & Concierge Onboarding"}
+            {activeTab === "ops" && "Operations Concierge Staff"}
             {activeTab === "tickets" && "Support tickets"}
             {activeTab === "audit" && "Activity log"}
             {activeTab === "simulator" && "Ticket simulator"}
@@ -562,10 +746,14 @@ function SuperAdminContent() {
             type="button"
             onClick={() => {
               loadOverview();
-              loadAuditLogs();
-              loadTickets();
+              loadVenuesDirectory();
+              if (isSuperAdmin) {
+                loadAuditLogs();
+                loadTickets();
+                loadOpsStaff();
+              }
             }}
-            disabled={overviewLoading || auditLoading || ticketsLoading}
+            disabled={overviewLoading || auditLoading || ticketsLoading || venuesLoading}
             className="btn btn-secondary"
             style={{ fontSize: "12px", padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
           >
@@ -768,31 +956,33 @@ function SuperAdminContent() {
               </div>
 
               {/* Activity Log Card */}
-              <div
-                className="card"
-                onClick={() => switchTab("audit")}
-                style={{
-                  padding: "16px",
-                  border: "1px solid var(--line)",
-                  background: "#fff",
-                  borderRadius: "10px",
-                  cursor: "pointer",
-                  transition: "border-color 0.12s ease",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                  <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted)" }}>
-                    Activity log
-                  </span>
-                  <FileText size={16} style={{ color: "var(--teal)" }} />
+              {isSuperAdmin && (
+                <div
+                  className="card"
+                  onClick={() => switchTab("audit")}
+                  style={{
+                    padding: "16px",
+                    border: "1px solid var(--line)",
+                    background: "#fff",
+                    borderRadius: "10px",
+                    cursor: "pointer",
+                    transition: "border-color 0.12s ease",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted)" }}>
+                      Activity log
+                    </span>
+                    <FileText size={16} style={{ color: "var(--teal)" }} />
+                  </div>
+                  <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1 }}>
+                    {overview?.auditLogsCount ?? 0}
+                  </div>
+                  <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
+                    Recorded actions
+                  </div>
                 </div>
-                <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1 }}>
-                  {overview?.auditLogsCount ?? 0}
-                </div>
-                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
-                  Recorded actions
-                </div>
-              </div>
+              )}
             </section>
 
             {/* Layer 3: Quick Action Buttons Strip */}
@@ -804,28 +994,42 @@ function SuperAdminContent() {
                 style={{ fontSize: "13px", padding: "8px 14px", display: "inline-flex", alignItems: "center", gap: "6px" }}
               >
                 <UserPlus size={15} />
-                <span>+ Onboard partner venue</span>
+                <span>+ Onboard partner / concierge venue</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => switchTab("tickets")}
-                className="btn btn-secondary"
-                style={{ fontSize: "13px", padding: "8px 14px", display: "inline-flex", alignItems: "center", gap: "6px" }}
-              >
-                <Ticket size={15} />
-                <span>Support queue</span>
-              </button>
+              {isSuperAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => switchTab("ops")}
+                    className="btn btn-secondary"
+                    style={{ fontSize: "13px", padding: "8px 14px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  >
+                    <ShieldCheck size={15} />
+                    <span>Provision Ops Staff</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => switchTab("audit")}
-                className="btn btn-secondary"
-                style={{ fontSize: "13px", padding: "8px 14px", display: "inline-flex", alignItems: "center", gap: "6px" }}
-              >
-                <FileText size={15} />
-                <span>Activity log</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab("tickets")}
+                    className="btn btn-secondary"
+                    style={{ fontSize: "13px", padding: "8px 14px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  >
+                    <Ticket size={15} />
+                    <span>Support queue</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => switchTab("audit")}
+                    className="btn btn-secondary"
+                    style={{ fontSize: "13px", padding: "8px 14px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  >
+                    <FileText size={15} />
+                    <span>Activity log</span>
+                  </button>
+                </>
+              )}
 
               <Link
                 href="/venues"
@@ -836,6 +1040,120 @@ function SuperAdminContent() {
                 <ExternalLink size={15} />
                 <span>Public catalog ↗</span>
               </Link>
+            </div>
+
+            {/* Concierge & Partner Venues Directory */}
+            <div className="card" style={{ padding: "18px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "14px" }}>
+                <div>
+                  <h2 style={{ fontSize: "15px", fontWeight: 600, margin: 0 }}>
+                    Partner &amp; Concierge Venues ({venuesDirectory.length})
+                  </h2>
+                  <p style={{ fontSize: "12px", color: "var(--muted)", margin: "2px 0 0" }}>
+                    Open any Concierge or Co-Managed venue directly in Venue Workspace to enter halls, photos, packages, and handle bookings.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => switchTab("onboard")}
+                  className="btn btn-secondary"
+                  style={{ fontSize: "11px", padding: "5px 10px" }}
+                >
+                  + Add Venue
+                </button>
+              </div>
+
+              {venuesLoading ? (
+                <div style={{ padding: "1.5rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
+                  Loading venues...
+                </div>
+              ) : venuesDirectory.length === 0 ? (
+                <div style={{ padding: "1.75rem", textAlign: "center", color: "var(--muted)", fontSize: "13px", background: "#fafbf9", borderRadius: "8px", border: "1px dashed var(--line)" }}>
+                  No venues onboarded yet. Start with Concierge or Partner onboarding.
+                </div>
+              ) : (
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "left" }}>
+                    <thead>
+                      <tr style={{ background: "#f8faf9", borderBottom: "1px solid var(--line)", color: "var(--muted)" }}>
+                        <th style={{ padding: "8px 10px", fontSize: "10px", textTransform: "uppercase" }}>Venue</th>
+                        <th style={{ padding: "8px 10px", fontSize: "10px", textTransform: "uppercase" }}>Management</th>
+                        <th style={{ padding: "8px 10px", fontSize: "10px", textTransform: "uppercase" }}>Status</th>
+                        <th style={{ padding: "8px 10px", fontSize: "10px", textTransform: "uppercase" }}>Halls / From</th>
+                        <th style={{ padding: "8px 10px", fontSize: "10px", textTransform: "uppercase", textAlign: "right" }}>Workspace</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {venuesDirectory.map((v) => {
+                        const modeLabel =
+                          v.managementMode === "concierge_managed"
+                            ? "Concierge (Yabota)"
+                            : v.managementMode === "self_managed"
+                            ? "Self-Managed"
+                            : "Co-Managed";
+                        const blockedForOps = account?.role === "ops_admin" && v.managementMode === "self_managed";
+                        return (
+                          <tr key={v.id} style={{ borderBottom: "1px solid #eef2ee" }}>
+                            <td style={{ padding: "9px 10px" }}>
+                              <strong style={{ color: "var(--ink)" }}>{v.name}</strong>
+                              <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+                                {v.area} · {v.type} {!v.managerId ? "· Unassigned Owner" : ""}
+                              </div>
+                            </td>
+                            <td style={{ padding: "9px 10px" }}>
+                              <span className="pill" style={{ fontSize: "10px", fontWeight: 600, background: v.managementMode === "concierge_managed" ? "rgba(13, 93, 86, 0.1)" : "#f1f5f9", color: v.managementMode === "concierge_managed" ? "var(--teal-dark)" : "#475569" }}>
+                                {modeLabel}
+                              </span>
+                            </td>
+                            <td style={{ padding: "9px 10px" }}>
+                              <span
+                                className="pill"
+                                style={{
+                                  fontSize: "10px",
+                                  fontWeight: 600,
+                                  background:
+                                    v.listingStatus === "published"
+                                      ? "rgba(16, 185, 129, 0.12)"
+                                      : v.listingStatus === "draft"
+                                      ? "rgba(245, 158, 11, 0.14)"
+                                      : "#f1f5f9",
+                                  color:
+                                    v.listingStatus === "published"
+                                      ? "#065f46"
+                                      : v.listingStatus === "draft"
+                                      ? "#b45309"
+                                      : "#475569",
+                                  textTransform: "capitalize",
+                                }}
+                              >
+                                {v.listingStatus}
+                              </span>
+                            </td>
+                            <td style={{ padding: "9px 10px" }}>
+                              <strong>{v.hallCount ?? 0}</strong> halls ·{" "}
+                              {(v.minPriceEtb ?? 0) > 0 ? `ETB ${Number(v.minPriceEtb).toLocaleString()}` : "Not priced"}
+                            </td>
+                            <td style={{ padding: "9px 10px", textAlign: "right" }}>
+                              {blockedForOps ? (
+                                <span style={{ fontSize: "11px", color: "var(--muted)" }}>Self-Managed Locked</span>
+                              ) : (
+                                <Link
+                                  href={`/manager/venue?venueId=${v.id}`}
+                                  className="btn btn-secondary"
+                                  style={{ fontSize: "11px", padding: "4px 10px", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                                >
+                                  <span>Open Workspace</span>
+                                  <ArrowRight size={12} />
+                                </Link>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
             {/* Layer 4: Live Booking Pipeline */}
@@ -1144,23 +1462,23 @@ function SuperAdminContent() {
           </div>
         )}
 
-          {/* TAB 2: PARTNER ONBOARDING */}
+          {/* TAB 2: PARTNER & CONCIERGE ONBOARDING */}
           {activeTab === "onboard" && (
             <div className="card" style={{ padding: "20px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}>
               <div style={{ marginBottom: "18px", borderBottom: "1px solid var(--line)", paddingBottom: "14px" }}>
                 <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--teal)", marginBottom: "3px" }}>
-                  Partner expansion
+                  Partner expansion &amp; concierge setup
                 </div>
                 <h2 style={{ fontSize: "16px", fontWeight: 600, margin: "0 0 4px", display: "flex", alignItems: "center", gap: "8px" }}>
                   <Building2 size={18} style={{ color: "var(--teal)" }} />
-                  Register partner venue
+                  Register venue
                 </h2>
                 <p style={{ margin: 0, color: "var(--muted)", fontSize: "13px" }}>
-                  Create a partner venue profile and generate a setup link for the lead manager.
+                  Choose Concierge Setup to enter their halls, pricing, and photos yourself (manager phone optional), or invite the lead manager directly.
                 </p>
               </div>
 
-              {/* Success Box: Copyable Invite Link */}
+              {/* Success Box: Workspace + Optional Invite Link */}
               {onboardResult && (
                 <div
                   style={{
@@ -1171,52 +1489,129 @@ function SuperAdminContent() {
                     marginBottom: "20px",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                    <CheckCircle2 size={18} style={{ color: "#059669" }} />
-                    <strong style={{ color: "#065f46", fontSize: "14px" }}>
-                      Partner venue registered
-                    </strong>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "6px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <CheckCircle2 size={18} style={{ color: "#059669" }} />
+                      <strong style={{ color: "#065f46", fontSize: "14px" }}>
+                        Venue registered ({onboardResult.listingStatus} · {onboardResult.managementMode.replace("_", " ")})
+                      </strong>
+                    </div>
+                    <Link
+                      href={onboardResult.workspaceUrl}
+                      className="btn btn-primary"
+                      style={{ fontSize: "12px", padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                    >
+                      <Building2 size={14} />
+                      <span>Open in Venue Workspace →</span>
+                    </Link>
                   </div>
                   <p style={{ fontSize: "13px", color: "#047857", margin: "0 0 10px" }}>
-                    <strong>{onboardResult.venueName}</strong> registered for manager{" "}
-                    <strong>{onboardResult.managerName}</strong> ({onboardResult.managerPhone}).
+                    {onboardResult.managerName ? (
+                      <>
+                        <strong>{onboardResult.venueName}</strong> registered for manager{" "}
+                        <strong>{onboardResult.managerName}</strong> ({onboardResult.managerPhone}).
+                      </>
+                    ) : (
+                      <>
+                        <strong>{onboardResult.venueName}</strong> created in Concierge Mode with no manager assigned yet. Open Venue Workspace above to enter halls, pricing, and photos before publishing.
+                      </>
+                    )}
                   </p>
 
-                  <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-                    <input
-                      type="text"
-                      readOnly
-                      className="field"
-                      style={{ flex: 1, minWidth: 280, padding: "8px 12px", background: "#fff", fontSize: "13px", fontFamily: "monospace" }}
-                      value={onboardResult.inviteUrl}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}
-                      onClick={() => {
-                        navigator.clipboard.writeText(onboardResult.inviteUrl);
-                        setCopiedLink(true);
-                        setTimeout(() => setCopiedLink(false), 3000);
-                      }}
-                    >
-                      {copiedLink ? <Check size={14} /> : <Copy size={14} />}
-                      <span>{copiedLink ? "Link copied" : "Copy invite link"}</span>
-                    </button>
-                  </div>
-                  <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#065f46" }}>
-                    Send this URL directly to the manager via Telegram or SMS. When clicked, it activates their account and lands them in the Venue Workspace.
-                  </p>
+                  {onboardResult.inviteUrl && (
+                    <>
+                      <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                        <input
+                          type="text"
+                          readOnly
+                          className="field"
+                          style={{ flex: 1, minWidth: 280, padding: "8px 12px", background: "#fff", fontSize: "13px", fontFamily: "monospace" }}
+                          value={onboardResult.inviteUrl}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}
+                          onClick={() => {
+                            if (onboardResult.inviteUrl) {
+                              navigator.clipboard.writeText(onboardResult.inviteUrl);
+                              setCopiedLink(true);
+                              setTimeout(() => setCopiedLink(false), 3000);
+                            }
+                          }}
+                        >
+                          {copiedLink ? <Check size={14} /> : <Copy size={14} />}
+                          <span>{copiedLink ? "Link copied" : "Copy invite link"}</span>
+                        </button>
+                      </div>
+                      <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#065f46" }}>
+                        Send this URL directly to the manager via Telegram or SMS to activate their account.
+                      </p>
+                    </>
+                  )}
                 </div>
               )}
+
+              {/* Setup Mode Selector */}
+              <div style={{ marginBottom: "18px", padding: "14px", background: "#f8faf9", borderRadius: "8px", border: "1px solid var(--line)" }}>
+                <div style={{ fontSize: "12px", fontWeight: 600, marginBottom: "8px", color: "var(--ink)" }}>
+                  Onboarding &amp; Management Mode
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "10px" }}>
+                  {[
+                    {
+                      id: "concierge_managed" as const,
+                      title: "Concierge (We manage it)",
+                      desc: "Enter halls, photos & pricing for them; handle bookings & inquiries.",
+                    },
+                    {
+                      id: "co_managed" as const,
+                      title: "Co-Managed (Shared)",
+                      desc: "Invite the venue manager now while our team can still assist.",
+                    },
+                    {
+                      id: "self_managed" as const,
+                      title: "Self-Managed (Partner)",
+                      desc: "Venue team enters their own info and handles operations exclusively.",
+                    },
+                  ].map((modeOption) => {
+                    const active = partnerManagementMode === modeOption.id;
+                    return (
+                      <button
+                        key={modeOption.id}
+                        type="button"
+                        onClick={() => {
+                          setPartnerManagementMode(modeOption.id);
+                          setPartnerListingStatus(modeOption.id === "concierge_managed" ? "draft" : "published");
+                        }}
+                        style={{
+                          textAlign: "left",
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          border: `2px solid ${active ? "var(--teal)" : "var(--line)"}`,
+                          background: active ? "var(--teal-soft)" : "#fff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontSize: "13px", fontWeight: 700, color: active ? "var(--teal-dark)" : "var(--ink)" }}>
+                          {modeOption.title}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "3px", lineHeight: 1.35 }}>
+                          {modeOption.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               {/* 2-Column Responsive Desktop Form */}
               <form onSubmit={handleOnboardPartner}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
-                  {/* Left Column: Venue Details */}
+                  {/* Left Column: Venue Details & Pricing Policy */}
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "16px", background: "#fafbf9", borderRadius: "8px", border: "1px solid #eef2ee" }}>
                     <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ink)", borderBottom: "1px solid var(--line)", paddingBottom: "6px" }}>
-                      1. Venue details
+                      1. Venue details &amp; initial pricing
                     </div>
 
                     <div>
@@ -1268,18 +1663,78 @@ function SuperAdminContent() {
                       </div>
                     </div>
 
-                    <div>
-                      <label htmlFor="pv-contact" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                        Front desk phone
-                      </label>
-                      <input
-                        id="pv-contact"
-                        type="tel"
-                        className="field"
-                        placeholder="e.g. 0116672100"
-                        value={partnerContactPhone}
-                        onChange={(e) => setPartnerContactPhone(e.target.value)}
-                      />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+                      <div>
+                        <label htmlFor="pv-start-price" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                          Starting Price (ETB)
+                        </label>
+                        <input
+                          id="pv-start-price"
+                          type="number"
+                          min={0}
+                          className="field"
+                          value={partnerStartingPrice}
+                          onChange={(e) => setPartnerStartingPrice(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="pv-dep-type" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                          Deposit Type
+                        </label>
+                        <select
+                          id="pv-dep-type"
+                          className="field"
+                          value={partnerDepositType}
+                          onChange={(e) => setPartnerDepositType(e.target.value as "percentage" | "fixed")}
+                        >
+                          <option value="percentage">Percentage (%)</option>
+                          <option value="fixed">Fixed (ETB)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="pv-dep-val" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                          Deposit {partnerDepositType === "percentage" ? "(%)" : "(ETB)"}
+                        </label>
+                        <input
+                          id="pv-dep-val"
+                          type="number"
+                          min={0}
+                          max={partnerDepositType === "percentage" ? 100 : undefined}
+                          className="field"
+                          value={partnerDepositValue}
+                          onChange={(e) => setPartnerDepositValue(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                      <div>
+                        <label htmlFor="pv-contact" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                          Front desk phone
+                        </label>
+                        <input
+                          id="pv-contact"
+                          type="tel"
+                          className="field"
+                          placeholder="e.g. 0116672100"
+                          value={partnerContactPhone}
+                          onChange={(e) => setPartnerContactPhone(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="pv-status" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                          Initial visibility
+                        </label>
+                        <select
+                          id="pv-status"
+                          className="field"
+                          value={partnerListingStatus}
+                          onChange={(e) => setPartnerListingStatus(e.target.value as "draft" | "published")}
+                        >
+                          <option value="draft">Draft (Hidden until ready)</option>
+                          <option value="published">Published (Live immediately)</option>
+                        </select>
+                      </div>
                     </div>
 
                     <div>
@@ -1301,12 +1756,12 @@ function SuperAdminContent() {
                   {/* Right Column: Lead Manager Identity */}
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "16px", background: "#fafbf9", borderRadius: "8px", border: "1px solid #eef2ee" }}>
                     <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ink)", borderBottom: "1px solid var(--line)", paddingBottom: "6px" }}>
-                      2. Manager details
+                      2. Manager details {partnerManagementMode === "concierge_managed" ? "(Optional for Concierge)" : "(Required)"}
                     </div>
 
                     <div>
                       <label htmlFor="pm-name" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                        Manager full name *
+                        Manager full name {partnerManagementMode !== "concierge_managed" && "*"}
                       </label>
                       <input
                         id="pm-name"
@@ -1315,13 +1770,13 @@ function SuperAdminContent() {
                         placeholder="e.g. Daniel Banquet Director"
                         value={partnerManagerName}
                         onChange={(e) => setPartnerManagerName(e.target.value)}
-                        required
+                        required={partnerManagementMode !== "concierge_managed"}
                       />
                     </div>
 
                     <div>
                       <label htmlFor="pm-phone" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                        Manager phone (login) *
+                        Manager phone (login) {partnerManagementMode !== "concierge_managed" && "*"}
                       </label>
                       <input
                         id="pm-phone"
@@ -1330,10 +1785,12 @@ function SuperAdminContent() {
                         placeholder="e.g. 0911223344 or +251911223344"
                         value={partnerManagerPhone}
                         onChange={(e) => setPartnerManagerPhone(e.target.value)}
-                        required
+                        required={partnerManagementMode !== "concierge_managed"}
                       />
                       <span style={{ fontSize: "11px", color: "var(--muted)", marginTop: "4px", display: "block" }}>
-                        Used as the manager&apos;s sign-in phone number.
+                        {partnerManagementMode === "concierge_managed"
+                          ? "Leave blank if the hotel has not nominated a login user yet — you can assign an owner later."
+                          : "Used as the manager's sign-in phone number."}
                       </span>
                     </div>
 
@@ -1353,7 +1810,9 @@ function SuperAdminContent() {
 
                     <div style={{ marginTop: "auto", padding: "10px 12px", borderRadius: "8px", background: "var(--teal-soft)", fontSize: "12px", color: "var(--teal-dark)", lineHeight: 1.4 }}>
                       <HelpCircle size={14} style={{ display: "inline", verticalAlign: "text-bottom", marginRight: "5px" }} />
-                      Submitting creates the venue profile and generates an invite link for the manager.
+                      {partnerManagementMode === "concierge_managed"
+                        ? "In Concierge Mode, your team enters their info and handles bookings & inquiries on their behalf."
+                        : "Submitting creates the venue profile and generates an invite link for the manager."}
                     </div>
                   </div>
                 </div>
@@ -1362,14 +1821,142 @@ function SuperAdminContent() {
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={onboardingPartner || !partnerVenueName || !partnerManagerPhone}
+                    disabled={
+                      onboardingPartner ||
+                      !partnerVenueName ||
+                      (partnerManagementMode !== "concierge_managed" && !partnerManagerPhone)
+                    }
                     style={{ fontSize: "12px", padding: "8px 16px", display: "inline-flex", alignItems: "center", gap: "6px" }}
                   >
                     <UserPlus size={15} />
-                    <span>{onboardingPartner ? "Registering..." : "Register venue & create invite link"}</span>
+                    <span>
+                      {onboardingPartner
+                        ? "Registering..."
+                        : partnerManagementMode === "concierge_managed"
+                        ? "Create concierge venue"
+                        : "Register venue & create invite link"}
+                    </span>
                   </button>
                 </div>
               </form>
+            </div>
+          )}
+
+          {/* TAB 2B: OPERATIONS CONCIERGE STAFF (super_admin only) */}
+          {activeTab === "ops" && isSuperAdmin && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+              <div className="card" style={{ padding: "20px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}>
+                <div style={{ marginBottom: "16px", borderBottom: "1px solid var(--line)", paddingBottom: "12px" }}>
+                  <h2 style={{ fontSize: "16px", fontWeight: 600, margin: "0 0 4px", display: "flex", alignItems: "center", gap: "8px" }}>
+                    <ShieldCheck size={18} style={{ color: "var(--teal)" }} />
+                    Provision Operations Concierge Staff (ops_admin)
+                  </h2>
+                  <p style={{ margin: 0, color: "var(--muted)", fontSize: "13px" }}>
+                    Concierge staff can onboard venues, enter hall/pricing info, and manage bookings &amp; inquiries on behalf of concierge venues, without access to platform audit logs or vendor verification.
+                  </p>
+                </div>
+
+                {opsInviteResult?.inviteUrl && (
+                  <div style={{ padding: "12px 14px", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "8px", marginBottom: "14px" }}>
+                    <strong style={{ fontSize: "13px", color: "#065f46" }}>
+                      Password Setup Link for {opsInviteResult.name} ({opsInviteResult.phone}):
+                    </strong>
+                    <div style={{ display: "flex", gap: "8px", marginTop: "6px" }}>
+                      <input type="text" readOnly className="field" value={opsInviteResult.inviteUrl} style={{ flex: 1, background: "#fff", fontSize: "12px", fontFamily: "monospace" }} />
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleProvisionOpsStaff} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "10px", alignItems: "end" }}>
+                  <div>
+                    <label htmlFor="ops-name" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Full Name
+                    </label>
+                    <input
+                      id="ops-name"
+                      type="text"
+                      className="field"
+                      placeholder="e.g. Selam Onboarding Lead"
+                      value={opsName}
+                      onChange={(e) => setOpsName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="ops-phone" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Mobile Phone *
+                    </label>
+                    <input
+                      id="ops-phone"
+                      type="tel"
+                      className="field"
+                      placeholder="0911223344"
+                      value={opsPhone}
+                      onChange={(e) => setOpsPhone(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="ops-tg" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
+                      Telegram Chat ID (Optional)
+                    </label>
+                    <input
+                      id="ops-tg"
+                      type="text"
+                      className="field"
+                      placeholder="Optional for alerts"
+                      value={opsTelegramId}
+                      onChange={(e) => setOpsTelegramId(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary" disabled={opsSubmitting || !opsPhone.trim()} style={{ fontSize: "12px", padding: "9px 14px" }}>
+                    {opsSubmitting ? "Adding..." : "Add Ops Staff"}
+                  </button>
+                </form>
+              </div>
+
+              <div className="card" style={{ padding: "20px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}>
+                <h3 style={{ fontSize: "15px", fontWeight: 600, margin: "0 0 12px" }}>
+                  Platform Staff Directory ({opsStaff.length})
+                </h3>
+                {opsStaffLoading ? (
+                  <div style={{ padding: "1.5rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
+                    Loading staff directory...
+                  </div>
+                ) : (
+                  <div style={{ display: "grid", gap: "8px" }}>
+                    {opsStaff.map((member) => (
+                      <div key={member.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "#fafbf9", border: "1px solid var(--line)", borderRadius: "8px" }}>
+                        <div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <strong style={{ fontSize: "13px" }}>{member.name}</strong>
+                            <span className="pill" style={{ fontSize: "10px", fontWeight: 700, background: member.role === "super_admin" ? "rgba(13, 93, 86, 0.14)" : "#e0f2fe", color: member.role === "super_admin" ? "var(--teal-dark)" : "#0369a1" }}>
+                              {member.role}
+                            </span>
+                            {!member.isActive && (
+                              <span className="pill" style={{ fontSize: "10px", background: "#fee2e2", color: "#991b1b" }}>
+                                Deactivated
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+                            {member.phone} {member.telegramId ? `· TG ${member.telegramId}` : ""}
+                          </div>
+                        </div>
+                        {member.role === "ops_admin" && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleOpsActive(member.id, member.isActive)}
+                            className="btn btn-secondary"
+                            style={{ fontSize: "11px", padding: "5px 10px" }}
+                          >
+                            {member.isActive ? "Deactivate" : "Reactivate"}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

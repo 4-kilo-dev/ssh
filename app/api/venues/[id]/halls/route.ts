@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticateManager } from "@/lib/auth/require-manager";
+import { authenticateSession } from "@/lib/auth/require-auth";
 import { createHall, getHallsByVenueId } from "@/lib/services/hall-service";
 
 type RouteParams = {
@@ -28,13 +28,21 @@ export async function GET(_req: Request, { params }: RouteParams) {
 export async function POST(req: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
-    const auth = await authenticateManager(req);
-    if (auth.status !== 200 || !auth.account) {
+    const auth = await authenticateSession(req);
+    if (!auth.account) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const body = await req.json();
-    const { name, capacity, setting, notes } = body;
+    const {
+      name,
+      capacity,
+      setting,
+      notes,
+      pricePerDayEtb,
+      morningPriceEtb,
+      eveningPriceEtb,
+    } = body;
 
     if (!name || capacity === undefined) {
       return NextResponse.json(
@@ -49,6 +57,18 @@ export async function POST(req: Request, { params }: RouteParams) {
       capacity: Number(capacity),
       setting,
       notes,
+      pricePerDayEtb:
+        pricePerDayEtb !== undefined && pricePerDayEtb !== "" && pricePerDayEtb !== null
+          ? Number(pricePerDayEtb)
+          : undefined,
+      morningPriceEtb:
+        morningPriceEtb !== undefined && morningPriceEtb !== "" && morningPriceEtb !== null
+          ? Number(morningPriceEtb)
+          : null,
+      eveningPriceEtb:
+        eveningPriceEtb !== undefined && eveningPriceEtb !== "" && eveningPriceEtb !== null
+          ? Number(eveningPriceEtb)
+          : null,
     });
 
     return NextResponse.json({ status: "ok", hall }, { status: 201 });

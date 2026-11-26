@@ -7,9 +7,21 @@ export type Customer = { id: string; name: string; phone: string; email?: string
 export type AdminStaffRole = "Super Admin" | "Venue Manager" | "Vendor Manager" | "Finance";
 export type AdminStaff = { id: string; name: string; email: string; role: AdminStaffRole; permissions: string[] };
 
+export type VenuePackageItem = {
+  id?: string;
+  hallId?: string | null;
+  name: string;
+  price: number;
+  description: string;
+  pricingModel?: "flat" | "per_guest";
+  minGuests?: number | null;
+  maxGuests?: number | null;
+};
+
 export type Venue = {
   id: string; name: string; area: string; type: string; capacity: number; price: number;
-  description: string; amenities: string[]; packages: { name: string; price: number; description: string }[];
+  description: string; amenities: string[]; packages: VenuePackageItem[];
+  depositType?: "percentage" | "fixed"; depositValue?: number;
   rating: number; imageLabel: string; mapLink?: string; policies?: string; photos?: string[]; videos?: string[]; contact?: string;
   setting?: "indoor" | "covered-outdoor" | "uncovered-outdoor"; amenityTags?: string[]; guestBuckets?: string[]; respondsWithin24h?: boolean; popular?: boolean; recommended?: boolean; featured?: boolean; photoCount?: number;
 };

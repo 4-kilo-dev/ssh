@@ -23,6 +23,7 @@ import {
   slotClaims,
   halls,
   venues,
+  venuePackages,
   accounts,
   type Booking,
   type BookingStatus,
@@ -30,8 +31,12 @@ import {
 } from "../db/schema";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
-import { logAuditEvent } from "./audit-service";
-import { notifyVenueStaff } from "@/lib/telegram-bot";
+import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
+import { notifyVenueStaff, notifyAccountViaTelegram } from "@/lib/telegram-bot";
+
+function getBaseAppUrl(): string {
+  return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
+}
 
 export interface BookingWithHalls extends Booking {
   halls: BookingHall[];
@@ -44,6 +49,7 @@ export interface CreateBookingInput {
   startTime: Date;
   endTime: Date;
   guestCount?: number;
+  packageId?: string | null;
   notes?: string;
 }
 
@@ -83,10 +89,14 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
     throw new Error("Customer account not found");
   }
 
-  // Validate venue existence
+  // Validate venue existence & listing status
   const venue = await getVenueById(input.venueId);
   if (!venue) {
     throw new Error("Venue not found");
+  }
+
+  if (venue.listingStatus !== "published") {
+    throw new Error("Venue is not currently open for bookings");
   }
 
   // Validate all halls belong to this venue
@@ -105,6 +115,82 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
     }
   }
 
+  const guests = Math.max(0, Math.trunc(input.guestCount ?? 0));
+  let resolvedPackageId: string | null = null;
+  let resolvedPackageName: string | null = null;
+  let unitPriceEtb = 0;
+  let subtotalEtb = 0;
+
+  if (input.packageId && typeof input.packageId === "string" && input.packageId.trim()) {
+    const [pkg] = await db
+      .select()
+      .from(venuePackages)
+      .where(eq(venuePackages.id, input.packageId.trim()))
+      .limit(1);
+
+    if (!pkg || pkg.venueId !== input.venueId || !pkg.isActive) {
+      throw new Error("Selected package is not available for this venue");
+    }
+
+    if (pkg.hallId && !input.hallIds.includes(pkg.hallId)) {
+      throw new Error("Selected package requires booking its designated hall");
+    }
+
+    if (pkg.minGuests !== null && guests < pkg.minGuests) {
+      throw new Error(`Guest count is below package minimum (${pkg.minGuests})`);
+    }
+
+    if (pkg.maxGuests !== null && guests > pkg.maxGuests) {
+      throw new Error(`Guest count exceeds package maximum (${pkg.maxGuests})`);
+    }
+
+    resolvedPackageId = pkg.id;
+    resolvedPackageName = pkg.name;
+    unitPriceEtb = pkg.priceEtb;
+    subtotalEtb =
+      pkg.pricingModel === "per_guest" ? pkg.priceEtb * Math.max(1, guests) : pkg.priceEtb;
+  } else {
+    const EAT_MS = 3 * 3600 * 1000;
+    const startEat = new Date(input.startTime.getTime() + EAT_MS);
+    const endEat = new Date(input.endTime.getTime() + EAT_MS);
+    const sameEatDay = startEat.toISOString().slice(0, 10) === endEat.toISOString().slice(0, 10);
+    const startHour = startEat.getUTCHours() + startEat.getUTCMinutes() / 60;
+    const endHour = endEat.getUTCHours() + endEat.getUTCMinutes() / 60;
+    const daysSpanned = Math.max(
+      1,
+      Math.ceil((input.endTime.getTime() - input.startTime.getTime()) / (24 * 3600 * 1000))
+    );
+
+    let hallsSubtotal = 0;
+    for (const hall of selectedHalls) {
+      if (sameEatDay && endHour <= 14 && hall.morningPriceEtb !== null) {
+        hallsSubtotal += hall.morningPriceEtb;
+      } else if (sameEatDay && startHour >= 15 && hall.eveningPriceEtb !== null) {
+        hallsSubtotal += hall.eveningPriceEtb;
+      } else {
+        hallsSubtotal += (hall.pricePerDayEtb ?? 0) * daysSpanned;
+      }
+    }
+
+    if (hallsSubtotal === 0 && (venue.startingPriceEtb ?? 0) > 0) {
+      hallsSubtotal = venue.startingPriceEtb * daysSpanned;
+    }
+
+    unitPriceEtb = hallsSubtotal;
+    subtotalEtb = hallsSubtotal;
+  }
+
+  let depositRequiredEtb = 0;
+  if (subtotalEtb > 0) {
+    if (venue.depositType === "fixed") {
+      depositRequiredEtb = Math.min(subtotalEtb, Math.max(0, venue.depositValue));
+    } else {
+      depositRequiredEtb = Math.round(
+        (subtotalEtb * Math.min(100, Math.max(0, venue.depositValue))) / 100
+      );
+    }
+  }
+
   // Atomic multi-hall booking in transaction
   const created = await db.transaction(async (tx) => {
     // 1. Insert parent booking record
@@ -113,10 +199,16 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
       .values({
         venueId: input.venueId,
         customerId: input.customerId,
+        packageId: resolvedPackageId,
+        packageName: resolvedPackageName,
+        unitPriceEtb,
+        subtotalEtb,
+        depositRequiredEtb,
+        currency: "ETB",
         status: "requested",
         startTime: input.startTime,
         endTime: input.endTime,
-        guestCount: input.guestCount ?? 0,
+        guestCount: guests,
         notes: input.notes?.trim() ?? null,
       })
       .returning();
@@ -134,7 +226,7 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
             endTime: input.endTime,
             claimType: "booking",
             status: "active",
-            reason: input.notes?.trim() ?? `Booking ${booking.id}`,
+            reason: "Reserved",
             createdById: input.customerId,
             referenceId: booking.id,
           })
@@ -174,9 +266,13 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
     metadata: {
       venueId: input.venueId,
       hallIds: input.hallIds,
+      packageId: resolvedPackageId,
+      packageName: resolvedPackageName,
+      subtotalEtb,
+      depositRequiredEtb,
       startTime: input.startTime.toISOString(),
       endTime: input.endTime.toISOString(),
-      guestCount: input.guestCount ?? 0,
+      guestCount: guests,
       notes: input.notes?.trim() ?? null,
     },
   });
@@ -184,9 +280,9 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
   // Instant notification to venue staff via Telegram
   notifyVenueStaff(input.venueId, {
     title: "New Booking Request Received!",
-    body: `A customer requested a booking for ${input.guestCount ?? "guests"} from ${input.startTime.toISOString().slice(0, 16)} to ${input.endTime.toISOString().slice(0, 16)}. Notes: ${input.notes || "None"}.`,
+    body: `A customer requested a booking for ${guests || "guests"} from ${input.startTime.toISOString().slice(0, 16)} to ${input.endTime.toISOString().slice(0, 16)}. Total: ETB ${subtotalEtb.toLocaleString()}.`,
     actionText: "Open Manager Dashboard",
-    actionUrl: `${process.env.TELEGRAM_WEBAPP_URL || "https://addisvenue.com"}/manager/venue`,
+    actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
   }).catch(() => {});
 
   return created;
@@ -219,6 +315,27 @@ export async function getBookingById(bookingId: string): Promise<BookingWithHall
   };
 }
 
+async function attachHallsToBookings(rows: Booking[]): Promise<BookingWithHalls[]> {
+  if (rows.length === 0) return [];
+  const db = getDb();
+  const hallRows = await db
+    .select()
+    .from(bookingHalls)
+    .where(inArray(bookingHalls.bookingId, rows.map((r) => r.id)));
+
+  const hallMap = new Map<string, BookingHall[]>();
+  for (const bh of hallRows) {
+    const list = hallMap.get(bh.bookingId) ?? [];
+    list.push(bh);
+    hallMap.set(bh.bookingId, list);
+  }
+
+  return rows.map((b) => ({
+    ...b,
+    halls: hallMap.get(b.id) ?? [],
+  }));
+}
+
 /**
  * Lists all bookings for a customer.
  */
@@ -231,19 +348,7 @@ export async function listBookingsByCustomer(customerId: string): Promise<Bookin
     .where(eq(bookings.customerId, customerId))
     .orderBy(desc(bookings.createdAt));
 
-  const result: BookingWithHalls[] = [];
-  for (const b of customerBookings) {
-    const attachedHalls = await db
-      .select()
-      .from(bookingHalls)
-      .where(eq(bookingHalls.bookingId, b.id));
-    result.push({
-      ...b,
-      halls: attachedHalls,
-    });
-  }
-
-  return result;
+  return await attachHallsToBookings(customerBookings);
 }
 
 /**
@@ -258,19 +363,23 @@ export async function listBookingsByVenue(venueId: string): Promise<BookingWithH
     .where(eq(bookings.venueId, venueId))
     .orderBy(desc(bookings.createdAt));
 
-  const result: BookingWithHalls[] = [];
-  for (const b of venueBookings) {
-    const attachedHalls = await db
-      .select()
-      .from(bookingHalls)
-      .where(eq(bookingHalls.bookingId, b.id));
-    result.push({
-      ...b,
-      halls: attachedHalls,
-    });
-  }
+  return await attachHallsToBookings(venueBookings);
+}
 
-  return result;
+/**
+ * Lists all bookings across multiple venues (multi-venue hospitality groups).
+ */
+export async function listBookingsByVenueIds(venueIds: string[]): Promise<BookingWithHalls[]> {
+  if (venueIds.length === 0) return [];
+  const db = getDb();
+
+  const venueBookings = await db
+    .select()
+    .from(bookings)
+    .where(inArray(bookings.venueId, venueIds))
+    .orderBy(desc(bookings.createdAt));
+
+  return await attachHallsToBookings(venueBookings);
 }
 
 /**
@@ -320,6 +429,21 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
       venueId: booking.venueId,
     },
   });
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: input.callerId,
+    venueId: booking.venueId,
+    action: "booking.concierge_confirmed",
+    targetType: "booking",
+    targetId: input.bookingId,
+  });
+
+  notifyAccountViaTelegram(booking.customerId, {
+    title: "Booking Confirmed",
+    body: `Your booking at ${venue.name} has been confirmed.`,
+    actionText: "View Booking",
+    actionUrl: `${getBaseAppUrl()}/my-bookings/${booking.id}`,
+  }).catch(() => {});
 
   return {
     ...updated,
@@ -400,6 +524,36 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
       venueId: booking.venueId,
     },
   });
+
+  if (isManager && !isCustomer) {
+    await logConciergeActionIfPlatformStaff({
+      actorId: input.callerId,
+      venueId: booking.venueId,
+      action: "booking.concierge_cancelled",
+      targetType: "booking",
+      targetId: input.bookingId,
+      metadata: {
+        reason: input.reason?.trim() ?? null,
+      },
+    });
+  }
+
+  const reasonText = input.reason?.trim() ? ` Reason: ${input.reason.trim()}` : "";
+  if (isManager && !isCustomer) {
+    notifyAccountViaTelegram(booking.customerId, {
+      title: "Booking Cancelled",
+      body: `Your booking at ${venue.name} was cancelled by the venue.${reasonText}`,
+      actionText: "View Details",
+      actionUrl: `${getBaseAppUrl()}/my-bookings/${booking.id}`,
+    }).catch(() => {});
+  } else if (isCustomer) {
+    notifyVenueStaff(booking.venueId, {
+      title: "Customer Cancelled Booking",
+      body: `A customer cancelled their booking at ${venue.name}.${reasonText}`,
+      actionText: "Open Manager Dashboard",
+      actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${booking.venueId}`,
+    }).catch(() => {});
+  }
 
   return cancelled;
 }

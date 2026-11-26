@@ -14,6 +14,7 @@ import {
   type Credential,
 } from "@/lib/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { normalizeEthiopianPhone } from "@/lib/phone";
 import { eq } from "drizzle-orm";
 
 export interface CreateAccountInput {
@@ -43,6 +44,37 @@ export async function createAccount(input: CreateAccountInput): Promise<Account>
     .returning();
 
   return created;
+}
+
+/**
+ * Atomically creates a new account and its password credential in one DB transaction.
+ */
+export async function createAccountWithPassword(
+  input: CreateAccountInput & { password: string }
+): Promise<Account> {
+  const db = getDb();
+  const normalizedPhone = input.phone.trim();
+  const normalizedTg = input.telegramId?.trim() ?? null;
+  const passwordHash = await hashPassword(input.password);
+
+  return await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(accounts)
+      .values({
+        name: input.name.trim(),
+        phone: normalizedPhone,
+        role: input.role,
+        telegramId: normalizedTg,
+      })
+      .returning();
+
+    await tx.insert(credentials).values({
+      accountId: created.id,
+      passwordHash,
+    });
+
+    return created;
+  });
 }
 
 /**
@@ -101,7 +133,7 @@ export async function verifyCredentials(
   rawPassword: string
 ): Promise<Account | null> {
   const db = getDb();
-  const normalizedPhone = phone.trim();
+  const normalizedPhone = normalizeEthiopianPhone(phone) ?? phone.trim();
 
   // Find active account by phone
   const [account] = await db
@@ -147,10 +179,11 @@ export async function getAccountById(id: string): Promise<Account | null> {
  */
 export async function getAccountByPhone(phone: string): Promise<Account | null> {
   const db = getDb();
+  const normalizedPhone = normalizeEthiopianPhone(phone) ?? phone.trim();
   const [account] = await db
     .select()
     .from(accounts)
-    .where(eq(accounts.phone, phone.trim()))
+    .where(eq(accounts.phone, normalizedPhone))
     .limit(1);
   return account ?? null;
 }

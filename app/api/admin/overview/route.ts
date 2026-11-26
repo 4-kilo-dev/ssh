@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { isPlatformOpsRole } from "@/lib/services/venue-staff-service";
 import { getDb } from "@/lib/db/client";
 import {
   venues,
@@ -16,9 +17,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  if (auth.account.role !== "super_admin") {
+  if (!isPlatformOpsRole(auth.account.role)) {
     return NextResponse.json(
-      { error: "Forbidden: Super Admin access required" },
+      { error: "Forbidden: Operations or Super Admin access required" },
       { status: 403 }
     );
   }

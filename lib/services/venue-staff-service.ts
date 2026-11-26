@@ -8,7 +8,7 @@
  * - Supports smooth ownership transfer to a successor manager.
  */
 
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, getTableColumns } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import {
   venues,
@@ -17,11 +17,27 @@ import {
   type Venue,
   type VenueMember,
   type VenueMemberRole,
+  type VenueManagementMode,
+  type VenueListingStatus,
+  type VenueDepositType,
   type Account,
 } from "@/lib/db/schema";
 import { getAccountById, getAccountByPhone, createAccount, hasCredentials } from "@/lib/services/account-service";
 import { issueOnboardingToken } from "@/lib/auth/tokens";
 import { normalizeEthiopianPhone } from "@/lib/phone";
+import { logAuditEvent, logConciergeActionIfPlatformStaff } from "@/lib/services/audit-service";
+
+export function isPlatformOpsRole(role?: string | null): boolean {
+  return role === "super_admin" || role === "ops_admin";
+}
+
+function normalizeRequiredMobilePhone(raw: string): string | null {
+  if (typeof raw !== "string") return null;
+  const eth = normalizeEthiopianPhone(raw);
+  if (eth) return eth;
+  const compact = raw.replace(/[\s\-().]/g, "");
+  return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
+}
 
 export interface VenueStaffMember {
   id: string;
@@ -85,24 +101,49 @@ export async function checkVenueAccess(
   accountId: string,
   requiredRole: VenueMemberRole = "manager",
   allowSuperAdmin: boolean = true
-): Promise<{ authorized: boolean; member?: VenueMember; isPrimaryOwner: boolean; role?: VenueMemberRole }> {
+): Promise<{
+  authorized: boolean;
+  member?: VenueMember;
+  isPrimaryOwner: boolean;
+  role?: VenueMemberRole;
+  isConciergeOperator?: boolean;
+}> {
   const db = getDb();
 
-  // 1. Check if caller is super_admin (if allowed for this action)
+  // 1. Fetch venue
+  const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
+
+  // 2. Check if caller is platform ops staff (super_admin or ops_admin)
   if (allowSuperAdmin) {
     const caller = await getAccountById(accountId);
     if (caller?.role === "super_admin") {
-      return { authorized: true, isPrimaryOwner: true, role: "owner" };
+      return {
+        authorized: true,
+        isPrimaryOwner: true,
+        role: "owner",
+        isConciergeOperator: true,
+      };
+    }
+    if (caller?.role === "ops_admin") {
+      if (!venue) {
+        return { authorized: false, isPrimaryOwner: false, isConciergeOperator: true };
+      }
+      const allowedByMode =
+        venue.managementMode === "concierge_managed" || venue.managementMode === "co_managed";
+      return {
+        authorized: allowedByMode,
+        isPrimaryOwner: false,
+        role: allowedByMode ? "owner" : undefined,
+        isConciergeOperator: true,
+      };
     }
   }
 
-  // 2. Fetch venue
-  const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
   if (!venue) {
     return { authorized: false, isPrimaryOwner: false };
   }
 
-  const isPrimary = venue.managerId === accountId;
+  const isPrimary = Boolean(venue.managerId) && venue.managerId === accountId;
 
   // 3. Check venue_members table
   const [member] = await db
@@ -164,12 +205,12 @@ export async function listVenueStaff(venueId: string): Promise<VenueStaffMember[
 
   const result: VenueStaffMember[] = rows.map((r) => ({
     ...r,
-    isPrimaryOwner: r.accountId === venue.managerId,
+    isPrimaryOwner: Boolean(venue.managerId) && r.accountId === venue.managerId,
   }));
 
-  // If primary manager account is not yet in venue_members (legacy row), inject them
-  const hasPrimary = result.some((m) => m.accountId === venue.managerId);
-  if (!hasPrimary) {
+  // If primary manager account exists and is not yet in venue_members (legacy row), inject them
+  const hasPrimary = Boolean(venue.managerId) && result.some((m) => m.accountId === venue.managerId);
+  if (!hasPrimary && venue.managerId) {
     const primaryAccount = await getAccountById(venue.managerId);
     if (primaryAccount) {
       result.unshift({
@@ -194,24 +235,34 @@ export async function listVenueStaff(venueId: string): Promise<VenueStaffMember[
 /**
  * Adds or invites a new staff member to a venue.
  * If the phone number doesn't exist yet, provisions a new venue_manager account.
+ * When a concierge venue has no primary owner yet and role === 'owner', sets venues.managerId.
  */
 export async function addStaffMember(input: AddStaffInput): Promise<VenueStaffMember> {
   const { venueId, phone, name, role = "manager", title, callerId, callerRole } = input;
 
-  const access = await checkVenueAccess(venueId, callerId, "owner");
-  if (!access.authorized && callerRole !== "super_admin") {
-    throw new Error("Unauthorized: only venue owners or super_admin can add staff");
-  }
-
-  const normalizedPhone = normalizeEthiopianPhone(phone) || phone.trim();
-  if (!normalizedPhone) {
-    throw new Error("Valid phone number is required");
-  }
-
   const db = getDb();
+  const [existingVenue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
+  if (!existingVenue) {
+    throw new Error("Venue not found");
+  }
+
+  const access = await checkVenueAccess(venueId, callerId, "owner");
+  const opsAllowed = callerRole === "ops_admin" && existingVenue.managementMode !== "self_managed";
+  if (!access.authorized && callerRole !== "super_admin" && !opsAllowed) {
+    throw new Error("Unauthorized: only venue owners or authorized concierge staff can add staff");
+  }
+
+  const normalizedPhone = normalizeRequiredMobilePhone(phone);
+  if (!normalizedPhone) {
+    throw new Error("Valid mobile phone number is required");
+  }
 
   // Find or create account
   let targetAccount = await getAccountByPhone(normalizedPhone);
+  if (targetAccount && (targetAccount.role === "super_admin" || targetAccount.role === "ops_admin")) {
+    throw new Error("Forbidden: platform admin accounts cannot be added as venue staff");
+  }
+
   if (!targetAccount) {
     targetAccount = await createAccount({
       name: name.trim() || "Staff Member",
@@ -249,7 +300,17 @@ export async function addStaffMember(input: AddStaffInput): Promise<VenueStaffMe
     })
     .returning();
 
-  const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
+  let currentVenue = existingVenue;
+  if (!existingVenue.managerId && role === "owner") {
+    const [updatedVenue] = await db
+      .update(venues)
+      .set({ managerId: targetAccount.id, updatedAt: new Date() })
+      .where(eq(venues.id, venueId))
+      .returning();
+    if (updatedVenue) {
+      currentVenue = updatedVenue;
+    }
+  }
 
   // Check if staff member needs to set their initial password
   const hasCreds = await hasCredentials(targetAccount.id);
@@ -262,6 +323,15 @@ export async function addStaffMember(input: AddStaffInput): Promise<VenueStaffMe
     inviteUrl = `/onboard?token=${tokenRecord.token}`;
   }
 
+  await logConciergeActionIfPlatformStaff({
+    actorId: callerId,
+    venueId,
+    action: "venue.staff_concierge_added",
+    targetType: "venue",
+    targetId: venueId,
+    metadata: { staffAccountId: targetAccount.id, role },
+  });
+
   return {
     id: saved.id,
     venueId: saved.venueId,
@@ -271,7 +341,7 @@ export async function addStaffMember(input: AddStaffInput): Promise<VenueStaffMe
     role: saved.role,
     title: saved.title,
     isActive: saved.isActive,
-    isPrimaryOwner: venue ? venue.managerId === targetAccount.id : false,
+    isPrimaryOwner: Boolean(currentVenue.managerId) && currentVenue.managerId === targetAccount.id,
     needsPasswordSetup: !hasCreds,
     inviteUrl,
     onboardingToken,
@@ -286,19 +356,20 @@ export async function addStaffMember(input: AddStaffInput): Promise<VenueStaffMe
 export async function updateStaffMember(input: UpdateStaffInput): Promise<VenueMember> {
   const { venueId, staffAccountId, role, title, isActive, callerId, callerRole } = input;
 
-  const access = await checkVenueAccess(venueId, callerId, "owner");
-  if (!access.authorized && callerRole !== "super_admin") {
-    throw new Error("Unauthorized: only venue owners or super_admin can update staff");
-  }
-
   const db = getDb();
   const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
   if (!venue) {
     throw new Error("Venue not found");
   }
 
+  const access = await checkVenueAccess(venueId, callerId, "owner");
+  const opsAllowed = callerRole === "ops_admin" && venue.managementMode !== "self_managed";
+  if (!access.authorized && callerRole !== "super_admin" && !opsAllowed) {
+    throw new Error("Unauthorized: only venue owners or authorized concierge staff can update staff");
+  }
+
   // Cannot deactivate the primary owner without transferring ownership first
-  if (venue.managerId === staffAccountId && isActive === false) {
+  if (venue.managerId && venue.managerId === staffAccountId && isActive === false) {
     throw new Error("Cannot deactivate the primary owner. Transfer venue ownership first.");
   }
 
@@ -329,18 +400,19 @@ export async function updateStaffMember(input: UpdateStaffInput): Promise<VenueM
 export async function removeStaffMember(input: RemoveStaffInput): Promise<void> {
   const { venueId, staffAccountId, callerId, callerRole } = input;
 
-  const access = await checkVenueAccess(venueId, callerId, "owner");
-  if (!access.authorized && callerRole !== "super_admin") {
-    throw new Error("Unauthorized: only venue owners or super_admin can remove staff");
-  }
-
   const db = getDb();
   const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
   if (!venue) {
     throw new Error("Venue not found");
   }
 
-  if (venue.managerId === staffAccountId) {
+  const access = await checkVenueAccess(venueId, callerId, "owner");
+  const opsAllowed = callerRole === "ops_admin" && venue.managementMode !== "self_managed";
+  if (!access.authorized && callerRole !== "super_admin" && !opsAllowed) {
+    throw new Error("Unauthorized: only venue owners or authorized concierge staff can remove staff");
+  }
+
+  if (venue.managerId && venue.managerId === staffAccountId) {
     throw new Error("Cannot remove the primary owner. Transfer venue ownership first.");
   }
 
@@ -356,15 +428,16 @@ export async function removeStaffMember(input: RemoveStaffInput): Promise<void> 
 export async function transferVenueOwnership(input: TransferOwnershipInput): Promise<Venue> {
   const { venueId, newOwnerPhoneOrId, callerId, callerRole } = input;
 
-  const access = await checkVenueAccess(venueId, callerId, "owner");
-  if (!access.authorized && callerRole !== "super_admin") {
-    throw new Error("Unauthorized: only the current venue owner or super_admin can transfer ownership");
-  }
-
   const db = getDb();
   const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
   if (!venue) {
     throw new Error("Venue not found");
+  }
+
+  const access = await checkVenueAccess(venueId, callerId, "owner");
+  const opsAllowed = callerRole === "ops_admin" && venue.managementMode !== "self_managed";
+  if (!access.authorized && callerRole !== "super_admin" && !opsAllowed) {
+    throw new Error("Unauthorized: only the current venue owner or authorized concierge staff can transfer ownership");
   }
 
   // Find target account by ID (if UUID) or phone
@@ -379,64 +452,73 @@ export async function transferVenueOwnership(input: TransferOwnershipInput): Pro
     throw new Error("New owner account not found. Please create or invite the account first.");
   }
 
-  if (targetAccount.id === venue.managerId) {
+  if (targetAccount.role === "super_admin" || targetAccount.role === "ops_admin") {
+    throw new Error("Forbidden: platform admin accounts cannot own a venue");
+  }
+
+  if (venue.managerId && targetAccount.id === venue.managerId) {
     return venue; // Already the owner
   }
 
-  // Ensure new owner has role venue_manager
-  if (targetAccount.role === "user") {
-    await db
-      .update(accounts)
-      .set({ role: "venue_manager", updatedAt: new Date() })
-      .where(eq(accounts.id, targetAccount.id));
-  }
-
   // Transactionally update venues.managerId and member roles
-  const [updatedVenue] = await db
-    .update(venues)
-    .set({
-      managerId: targetAccount.id,
-      updatedAt: new Date(),
-    })
-    .where(eq(venues.id, venueId))
-    .returning();
+  const updatedVenue = await db.transaction(async (tx) => {
+    if (targetAccount.role === "user") {
+      await tx
+        .update(accounts)
+        .set({ role: "venue_manager", updatedAt: new Date() })
+        .where(eq(accounts.id, targetAccount.id));
+    }
 
-  // Ensure new owner is in venue_members as 'owner'
-  await db
-    .insert(venueMembers)
-    .values({
-      venueId,
-      accountId: targetAccount.id,
-      role: "owner",
-      title: "Primary Owner",
-      isActive: true,
-    })
-    .onConflictDoUpdate({
-      target: [venueMembers.venueId, venueMembers.accountId],
-      set: {
+    const [updated] = await tx
+      .update(venues)
+      .set({
+        managerId: targetAccount.id,
+        updatedAt: new Date(),
+      })
+      .where(eq(venues.id, venueId))
+      .returning();
+
+    // Ensure new owner is in venue_members as 'owner'
+    await tx
+      .insert(venueMembers)
+      .values({
+        venueId,
+        accountId: targetAccount.id,
         role: "owner",
+        title: "Primary Owner",
         isActive: true,
-        updatedAt: new Date(),
-      },
-    });
+      })
+      .onConflictDoUpdate({
+        target: [venueMembers.venueId, venueMembers.accountId],
+        set: {
+          role: "owner",
+          isActive: true,
+          updatedAt: new Date(),
+        },
+      });
 
-  // Demote previous owner to 'manager' in venue_members so they retain staff access unless explicitly removed
-  await db
-    .insert(venueMembers)
-    .values({
-      venueId,
-      accountId: venue.managerId,
-      role: "manager",
-      title: "Former Owner / Staff",
-      isActive: true,
-    })
-    .onConflictDoUpdate({
-      target: [venueMembers.venueId, venueMembers.accountId],
-      set: {
-        role: "manager",
-        updatedAt: new Date(),
-      },
-    });
+    // Demote previous owner (if one existed) to 'manager' in venue_members so they retain staff access unless explicitly removed
+    if (venue.managerId) {
+      await tx
+        .insert(venueMembers)
+        .values({
+          venueId,
+          accountId: venue.managerId,
+          role: "manager",
+          title: "Former Owner / Staff",
+          isActive: true,
+        })
+        .onConflictDoUpdate({
+          target: [venueMembers.venueId, venueMembers.accountId],
+          set: {
+            role: "manager",
+            updatedAt: new Date(),
+          },
+        });
+    }
+
+    return updated;
+  });
 
   return updatedVenue;
 }
@@ -456,21 +538,7 @@ export async function getVenueForAccount(accountId: string): Promise<Venue | nul
 
   // 2. Active member check
   const [member] = await db
-    .select({
-      id: venues.id,
-      managerId: venues.managerId,
-      name: venues.name,
-      area: venues.area,
-      type: venues.type,
-      description: venues.description,
-      contactPhone: venues.contactPhone,
-      contactEmail: venues.contactEmail,
-      policies: venues.policies,
-      amenities: venues.amenities,
-      photos: venues.photos,
-      createdAt: venues.createdAt,
-      updatedAt: venues.updatedAt,
-    })
+    .select(getTableColumns(venues))
     .from(venueMembers)
     .innerJoin(venues, eq(venueMembers.venueId, venues.id))
     .where(and(eq(venueMembers.accountId, accountId), eq(venueMembers.isActive, true)))
@@ -488,9 +556,42 @@ export async function issueStaffInviteToken(
   callerId: string,
   callerRole?: string
 ): Promise<{ inviteUrl: string; token: string }> {
+  const db = getDb();
+  const [venue] = await db.select().from(venues).where(eq(venues.id, venueId)).limit(1);
+  if (!venue) {
+    throw new Error("Venue not found");
+  }
+
   const access = await checkVenueAccess(venueId, callerId, "owner");
-  if (!access.authorized && callerRole !== "super_admin") {
-    throw new Error("Unauthorized: only venue owners or super_admin can generate staff invite links");
+  const opsAllowed = callerRole === "ops_admin" && venue.managementMode !== "self_managed";
+  if (!access.authorized && callerRole !== "super_admin" && !opsAllowed) {
+    throw new Error("Unauthorized: only venue owners or authorized concierge staff can generate staff invite links");
+  }
+
+  const isPrimary = Boolean(venue.managerId) && venue.managerId === staffAccountId;
+  const [member] = await db
+    .select()
+    .from(venueMembers)
+    .where(
+      and(
+        eq(venueMembers.venueId, venueId),
+        eq(venueMembers.accountId, staffAccountId),
+        eq(venueMembers.isActive, true)
+      )
+    )
+    .limit(1);
+
+  if (!isPrimary && !member) {
+    throw new Error("Forbidden: target account is not an active staff member of this venue");
+  }
+
+  const targetAccount = await getAccountById(staffAccountId);
+  if (!targetAccount || !targetAccount.isActive) {
+    throw new Error("Target staff account is inactive or not found");
+  }
+
+  if (targetAccount.role === "super_admin" || targetAccount.role === "ops_admin") {
+    throw new Error("Forbidden: cannot issue venue staff invite token for platform admin accounts");
   }
 
   const tokenRecord = await issueOnboardingToken(staffAccountId);
@@ -514,21 +615,7 @@ export async function listVenuesForAccount(accountId: string): Promise<Venue[]> 
 
   // 2. Venues where account is an active member in venue_members
   const memberVenues = await db
-    .select({
-      id: venues.id,
-      managerId: venues.managerId,
-      name: venues.name,
-      area: venues.area,
-      type: venues.type,
-      description: venues.description,
-      contactPhone: venues.contactPhone,
-      contactEmail: venues.contactEmail,
-      policies: venues.policies,
-      amenities: venues.amenities,
-      photos: venues.photos,
-      createdAt: venues.createdAt,
-      updatedAt: venues.updatedAt,
-    })
+    .select(getTableColumns(venues))
     .from(venueMembers)
     .innerJoin(venues, eq(venueMembers.venueId, venues.id))
     .where(and(eq(venueMembers.accountId, accountId), eq(venueMembers.isActive, true)));
@@ -541,6 +628,14 @@ export async function listVenuesForAccount(accountId: string): Promise<Venue[]> 
   return Array.from(map.values());
 }
 
+/**
+ * Lists all venues across the platform for ops_admin / super_admin workspace switcher.
+ */
+export async function listAllVenuesForOps(): Promise<Venue[]> {
+  const db = getDb();
+  return await db.select().from(venues).orderBy(desc(venues.createdAt));
+}
+
 export interface OnboardPartnerVenueInput {
   venueName: string;
   area: string;
@@ -549,8 +644,13 @@ export interface OnboardPartnerVenueInput {
   contactPhone?: string;
   contactEmail?: string;
   policies?: string;
-  managerName: string;
-  managerPhone: string;
+  managementMode?: VenueManagementMode;
+  listingStatus?: VenueListingStatus;
+  startingPriceEtb?: number;
+  depositType?: VenueDepositType;
+  depositValue?: number;
+  managerName?: string;
+  managerPhone?: string;
   managerTitle?: string;
   callerId: string;
   callerRole?: string;
@@ -558,16 +658,35 @@ export interface OnboardPartnerVenueInput {
 
 export interface OnboardPartnerVenueResult {
   venue: Venue;
-  manager: Account;
+  manager: Account | null;
   onboardingToken?: string;
   inviteUrl?: string;
+  workspaceUrl: string;
   isExistingAccount: boolean;
 }
 
+const ALLOWED_ONBOARD_MODES = new Set<VenueManagementMode>([
+  "concierge_managed",
+  "co_managed",
+  "self_managed",
+]);
+
+const ALLOWED_ONBOARD_STATUSES = new Set<VenueListingStatus>([
+  "draft",
+  "published",
+  "archived",
+]);
+
+const ALLOWED_ONBOARD_DEPOSITS = new Set<VenueDepositType>([
+  "percentage",
+  "fixed",
+]);
+
 /**
- * Admin Workflow A: Super Admin onboards a new partner venue (e.g. Capital Hotel & Spa).
- * Creates venue, provisions manager account with 'venue_manager' role,
- * and issues a one-time onboarding token link.
+ * Admin Workflow A & Concierge Onboarding:
+ * Super Admin or Ops Admin onboards a new partner venue.
+ * - In 'concierge_managed' mode, managerPhone/managerName are optional (venue starts with managerId: null and draft status).
+ * - When managerPhone is provided, provisions manager account, registers them in venue_members, and issues an onboarding link.
  */
 export async function onboardPartnerVenue(input: OnboardPartnerVenueInput): Promise<OnboardPartnerVenueResult> {
   const {
@@ -578,72 +697,186 @@ export async function onboardPartnerVenue(input: OnboardPartnerVenueInput): Prom
     contactPhone,
     contactEmail,
     policies,
-    managerName,
+    managerName = "Lead Venue Manager",
     managerPhone,
     managerTitle = "Director of Banquets & Events",
     callerId,
     callerRole,
   } = input;
 
-  if (callerRole !== "super_admin") {
-    throw new Error("Unauthorized: only super_admin can onboard partner venues");
+  if (callerRole !== "super_admin" && callerRole !== "ops_admin") {
+    throw new Error("Unauthorized: only super_admin or ops_admin can onboard partner venues");
   }
 
-  const normalizedPhone = normalizeEthiopianPhone(managerPhone) || managerPhone.trim();
-  if (!normalizedPhone) {
-    throw new Error("Valid manager mobile phone number is required");
+  const trimmedManagerPhone = typeof managerPhone === "string" ? managerPhone.trim() : "";
+  const mode: VenueManagementMode =
+    input.managementMode ?? (trimmedManagerPhone ? "co_managed" : "concierge_managed");
+
+  if (!ALLOWED_ONBOARD_MODES.has(mode)) {
+    throw new Error("Invalid venue management mode");
+  }
+
+  const startingPriceEtb =
+    input.startingPriceEtb !== undefined ? Math.trunc(Number(input.startingPriceEtb)) : 0;
+  if (!Number.isFinite(startingPriceEtb) || startingPriceEtb < 0) {
+    throw new Error("startingPriceEtb must be a non-negative integer (ETB)");
+  }
+
+  const depositType: VenueDepositType = input.depositType ?? "percentage";
+  if (!ALLOWED_ONBOARD_DEPOSITS.has(depositType)) {
+    throw new Error("Invalid deposit type");
+  }
+
+  const depositValue =
+    input.depositValue !== undefined ? Math.trunc(Number(input.depositValue)) : 25;
+  if (!Number.isFinite(depositValue) || depositValue < 0) {
+    throw new Error("depositValue must be a non-negative integer");
+  }
+  if (depositType === "percentage" && depositValue > 100) {
+    throw new Error("Percentage deposit value cannot exceed 100");
   }
 
   const db = getDb();
 
-  // 1. Find or create the manager's account
-  let manager = await getAccountByPhone(normalizedPhone);
-  let isExisting = true;
+  // Branch A: Concierge-managed venue with no hotel manager phone yet
+  if (!trimmedManagerPhone) {
+    if (mode !== "concierge_managed") {
+      throw new Error(
+        "Valid manager mobile phone number is required unless onboarding in concierge_managed mode"
+      );
+    }
 
-  if (!manager) {
-    isExisting = false;
-    manager = await createAccount({
-      name: managerName.trim() || "Venue Manager",
-      phone: normalizedPhone,
-      role: "venue_manager",
-    });
-  } else if (manager.role === "user") {
-    const [promoted] = await db
-      .update(accounts)
-      .set({ role: "venue_manager", updatedAt: new Date() })
-      .where(eq(accounts.id, manager.id))
+    const status: VenueListingStatus = input.listingStatus ?? "draft";
+    if (!ALLOWED_ONBOARD_STATUSES.has(status)) {
+      throw new Error("Invalid listing status");
+    }
+
+    const [createdVenue] = await db
+      .insert(venues)
+      .values({
+        managerId: null,
+        name: venueName.trim(),
+        area: area.trim(),
+        type: type.trim(),
+        description: description?.trim() || null,
+        contactPhone: contactPhone?.trim() || null,
+        contactEmail: contactEmail?.trim() || null,
+        policies: policies?.trim() || null,
+        amenities: [],
+        photos: [],
+        managementMode: "concierge_managed",
+        listingStatus: status,
+        startingPriceEtb,
+        depositType,
+        depositValue,
+      })
       .returning();
-    manager = promoted;
+
+    await logAuditEvent({
+      actorId: callerId,
+      action: "venue.onboarded_concierge",
+      targetType: "venue",
+      targetId: createdVenue.id,
+      metadata: {
+        venueName: createdVenue.name,
+        managementMode: "concierge_managed",
+        listingStatus: status,
+        conciergeAction: true,
+        actorRole: callerRole,
+      },
+    });
+
+    return {
+      venue: createdVenue,
+      manager: null,
+      workspaceUrl: `/manager/venue?venueId=${createdVenue.id}`,
+      isExistingAccount: false,
+    };
   }
 
-  // 2. Create the Venue
-  const [createdVenue] = await db
-    .insert(venues)
-    .values({
-      managerId: manager.id,
-      name: venueName.trim(),
-      area: area.trim(),
-      type: type.trim(),
-      description: description?.trim() || null,
-      contactPhone: contactPhone?.trim() || normalizedPhone,
-      contactEmail: contactEmail?.trim() || null,
-      policies: policies?.trim() || null,
-      amenities: [],
-      photos: [],
-    })
-    .returning();
+  // Branch B: Partner onboarding with assigned manager phone
+  const normalizedPhone = normalizeRequiredMobilePhone(trimmedManagerPhone);
+  if (!normalizedPhone) {
+    throw new Error("Valid manager mobile phone number is required");
+  }
 
-  // 3. Register as Primary Owner in venue_members
-  await db
-    .insert(venueMembers)
-    .values({
-      venueId: createdVenue.id,
-      accountId: manager.id,
-      role: "owner",
-      title: managerTitle.trim() || "Primary Owner",
-      isActive: true,
-    })
-    .onConflictDoNothing();
+  const status: VenueListingStatus =
+    input.listingStatus ?? (mode === "concierge_managed" ? "draft" : "published");
+  if (!ALLOWED_ONBOARD_STATUSES.has(status)) {
+    throw new Error("Invalid listing status");
+  }
+
+  const { manager, createdVenue, isExisting } = await db.transaction(async (tx) => {
+    // 1. Find or create the manager's account
+    const [existingMgr] = await tx
+      .select()
+      .from(accounts)
+      .where(eq(accounts.phone, normalizedPhone))
+      .limit(1);
+
+    if (
+      existingMgr &&
+      (existingMgr.role === "super_admin" || existingMgr.role === "ops_admin")
+    ) {
+      throw new Error("Forbidden: platform admin accounts cannot be assigned as venue manager");
+    }
+
+    const isExistingAccount = Boolean(existingMgr);
+    let mgr = existingMgr;
+
+    if (!mgr) {
+      [mgr] = await tx
+        .insert(accounts)
+        .values({
+          name: managerName.trim() || "Venue Manager",
+          phone: normalizedPhone,
+          role: "venue_manager",
+        })
+        .returning();
+    } else if (mgr.role === "user") {
+      [mgr] = await tx
+        .update(accounts)
+        .set({ role: "venue_manager", updatedAt: new Date() })
+        .where(eq(accounts.id, mgr.id))
+        .returning();
+    }
+
+    // 2. Create the Venue
+    const [venue] = await tx
+      .insert(venues)
+      .values({
+        managerId: mgr.id,
+        name: venueName.trim(),
+        area: area.trim(),
+        type: type.trim(),
+        description: description?.trim() || null,
+        contactPhone: contactPhone?.trim() || normalizedPhone,
+        contactEmail: contactEmail?.trim() || null,
+        policies: policies?.trim() || null,
+        amenities: [],
+        photos: [],
+        managementMode: mode,
+        listingStatus: status,
+        startingPriceEtb,
+        depositType,
+        depositValue,
+      })
+      .returning();
+
+    // 3. Register as Primary Owner in venue_members
+    await tx
+      .insert(venueMembers)
+      .values({
+        venueId: venue.id,
+        accountId: mgr.id,
+        role: "owner",
+        title: managerTitle.trim() || "Primary Owner",
+        isActive: true,
+      })
+      .onConflictDoNothing();
+
+    return { manager: mgr, createdVenue: venue, isExisting: isExistingAccount };
+  });
 
   // 4. Check if manager has a password set; if not, issue an onboarding token
   const credsExist = await hasCredentials(manager.id);
@@ -656,11 +889,27 @@ export async function onboardPartnerVenue(input: OnboardPartnerVenueInput): Prom
     inviteUrl = `/onboard?token=${tokenRecord.token}`;
   }
 
+  await logAuditEvent({
+    actorId: callerId,
+    action: "venue.onboarded_partner",
+    targetType: "venue",
+    targetId: createdVenue.id,
+    metadata: {
+      venueName: createdVenue.name,
+      managerId: manager.id,
+      managementMode: mode,
+      listingStatus: status,
+      conciergeAction: true,
+      actorRole: callerRole,
+    },
+  });
+
   return {
     venue: createdVenue,
     manager,
     onboardingToken,
     inviteUrl,
+    workspaceUrl: `/manager/venue?venueId=${createdVenue.id}`,
     isExistingAccount: isExisting,
   };
 }

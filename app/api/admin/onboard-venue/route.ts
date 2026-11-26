@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
-import { onboardPartnerVenue } from "@/lib/services/venue-staff-service";
+import { isPlatformOpsRole, onboardPartnerVenue } from "@/lib/services/venue-staff-service";
 
 /**
  * POST /api/admin/onboard-venue
- * Workflow A: Super Admin onboards a new partner venue (e.g. Capital Hotel & Spa).
- * Creates venue, manager account, registers in venue_members, and generates an onboarding link.
- * Caller must be super_admin.
+ * Workflow A & Concierge Onboarding:
+ * Super Admin or Ops Admin onboards a new partner venue.
+ * In 'concierge_managed' mode, managerPhone is optional and venue defaults to 'draft'.
  */
 export async function POST(req: Request) {
   try {
@@ -15,8 +15,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: auth.error || "Authentication required" }, { status: auth.status });
     }
 
-    if (auth.account.role !== "super_admin") {
-      return NextResponse.json({ error: "Forbidden: Super Admin access required" }, { status: 403 });
+    if (!isPlatformOpsRole(auth.account.role)) {
+      return NextResponse.json(
+        { error: "Forbidden: Operations or Super Admin access required" },
+        { status: 403 }
+      );
     }
 
     const body = await req.json().catch(() => ({}));
@@ -28,6 +31,11 @@ export async function POST(req: Request) {
       contactPhone,
       contactEmail,
       policies,
+      managementMode,
+      listingStatus,
+      startingPriceEtb,
+      depositType,
+      depositValue,
       managerName,
       managerPhone,
       managerTitle,
@@ -40,9 +48,12 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!managerPhone || typeof managerPhone !== "string") {
+    if (
+      managementMode !== "concierge_managed" &&
+      (!managerPhone || typeof managerPhone !== "string" || !managerPhone.trim())
+    ) {
       return NextResponse.json(
-        { error: "Manager mobile phone number is required" },
+        { error: "Manager mobile phone number is required unless managementMode is concierge_managed" },
         { status: 400 }
       );
     }
@@ -55,8 +66,13 @@ export async function POST(req: Request) {
       contactPhone,
       contactEmail,
       policies,
+      managementMode,
+      listingStatus,
+      startingPriceEtb: startingPriceEtb !== undefined ? Number(startingPriceEtb) : undefined,
+      depositType,
+      depositValue: depositValue !== undefined ? Number(depositValue) : undefined,
       managerName: managerName || "Lead Venue Manager",
-      managerPhone,
+      managerPhone: typeof managerPhone === "string" ? managerPhone : undefined,
       managerTitle,
       callerId: auth.account.id,
       callerRole: auth.account.role,
@@ -65,7 +81,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ status: "ok", ...result }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to onboard partner venue";
-    const status = message.includes("Unauthorized") ? 403 : 400;
+    const status = message.includes("Unauthorized") || message.includes("Forbidden") ? 403 : 400;
     return NextResponse.json({ error: message }, { status });
   }
 }

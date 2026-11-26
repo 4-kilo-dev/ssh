@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { verifyCredentials } from "@/lib/services/account-service";
 import { createSession, serializeSessionCookie, isMobileClient } from "@/lib/auth/session";
+import { checkRateLimit, getClientIp } from "@/lib/auth/rate-limit";
+import { normalizeEthiopianPhone } from "@/lib/phone";
+
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const LOGIN_LIMIT = 10;
 
 /**
  * POST /api/auth/login
@@ -17,6 +22,16 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { status: "error", error: "Phone and password are required" },
         { status: 400 }
+      );
+    }
+
+    const ip = getClientIp(req);
+    const phoneKey = normalizeEthiopianPhone(phone) ?? phone.trim();
+    const rate = checkRateLimit(`login:${ip}:${phoneKey}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { status: "error", error: "Too many sign-in attempts. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
       );
     }
 

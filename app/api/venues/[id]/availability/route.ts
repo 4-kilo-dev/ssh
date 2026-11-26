@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getVenueById } from "@/lib/services/venue-service";
+import { checkVenueAccess } from "@/lib/services/venue-staff-service";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import {
@@ -35,7 +36,14 @@ export async function GET(req: Request, { params }: RouteParams) {
     let includeClaims = false;
     if (getSessionTokenFromRequest(req)) {
       const auth = await authenticateSession(req);
-      includeClaims = auth.account?.id === venue.managerId;
+      if (auth.account) {
+        const access = await checkVenueAccess(id, auth.account.id, "receptionist");
+        includeClaims = access.authorized;
+      }
+    }
+
+    if (venue.listingStatus !== "published" && !includeClaims) {
+      return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
 
     try {

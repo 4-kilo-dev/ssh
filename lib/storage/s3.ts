@@ -13,14 +13,25 @@ export interface UploadOptions {
 }
 
 function getEnvConfig() {
-  const endpoint = process.env.S3_ENDPOINT || "http://178.105.14.11:29000";
-  const bucket = process.env.S3_BUCKET_NAME || "venues";
-  const accessKey = process.env.S3_ACCESS_KEY || "addisvenue_admin";
-  const secretKey = process.env.S3_SECRET_KEY || "AddisVenue_Storage_Secret_2026!";
-  const region = process.env.S3_REGION || "us-east-1";
-  const publicUrl = process.env.S3_PUBLIC_URL || `${endpoint.replace(/\/+$/, "")}/${bucket}`;
+  const endpoint = process.env.S3_ENDPOINT?.trim();
+  const bucket = process.env.S3_BUCKET_NAME?.trim() || "venues";
+  const accessKey = process.env.S3_ACCESS_KEY?.trim();
+  const secretKey = process.env.S3_SECRET_KEY?.trim();
+  const region = process.env.S3_REGION?.trim() || "us-east-1";
 
-  return { endpoint: endpoint.replace(/\/+$/, ""), bucket, accessKey, secretKey, region, publicUrl: publicUrl.replace(/\/+$/, "") };
+  if (!endpoint || !accessKey || !secretKey) {
+    throw new Error(
+      "S3 storage is not configured: S3_ENDPOINT, S3_ACCESS_KEY, and S3_SECRET_KEY are required"
+    );
+  }
+
+  const normalizedEndpoint = endpoint.replace(/\/+$/, "");
+  const publicUrl = (process.env.S3_PUBLIC_URL?.trim() || `${normalizedEndpoint}/${bucket}`).replace(
+    /\/+$/,
+    ""
+  );
+
+  return { endpoint: normalizedEndpoint, bucket, accessKey, secretKey, region, publicUrl };
 }
 
 function hmacSha256(key: Buffer | string, data: string): Buffer {

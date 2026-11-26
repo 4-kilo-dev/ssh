@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
+import { authenticateSession } from "@/lib/auth/require-auth";
 import { authenticateManager } from "@/lib/auth/require-manager";
 import { createVenue, listVenues } from "@/lib/services/venue-service";
 import { attachVenueStats } from "@/lib/services/list-details-service";
+import { isPlatformOpsRole } from "@/lib/services/venue-staff-service";
 
 /**
  * GET /api/venues
  * Public directory listing with optional query filters (area, type, search query).
- * Each venue also carries hallCount and maxCapacity (largest hall).
+ * Each venue also carries hallCount, maxCapacity, minPriceEtb, and active packages.
  * Optional ?guests=N keeps only venues with a hall that fits N guests.
+ * Optional ?includeDrafts=true (restricted to super_admin / ops_admin) includes non-published venues.
  */
 export async function GET(req: Request) {
   try {
@@ -16,8 +19,21 @@ export async function GET(req: Request) {
     const type = searchParams.get("type") ?? undefined;
     const query = searchParams.get("query") ?? undefined;
     const guests = Number(searchParams.get("guests") ?? 0);
+    const includeDrafts = searchParams.get("includeDrafts") === "true";
 
-    const list = await attachVenueStats(await listVenues({ area, type, query }));
+    if (includeDrafts) {
+      const auth = await authenticateSession(req);
+      if (!auth.account) {
+        return NextResponse.json({ error: auth.error || "Authentication required" }, { status: auth.status });
+      }
+      if (!isPlatformOpsRole(auth.account.role)) {
+        return NextResponse.json({ error: "Forbidden: Operations admin access required" }, { status: 403 });
+      }
+    }
+
+    const list = await attachVenueStats(
+      await listVenues({ area, type, query, includeAllStatuses: includeDrafts })
+    );
     const venues =
       Number.isFinite(guests) && guests > 0 ? list.filter((v) => v.maxCapacity >= guests) : list;
     return NextResponse.json({ status: "ok", venues });
@@ -39,7 +55,22 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name, area, type, description, contactPhone, contactEmail, policies, amenities, photos } = body;
+    const {
+      name,
+      area,
+      type,
+      description,
+      contactPhone,
+      contactEmail,
+      policies,
+      amenities,
+      photos,
+      managementMode,
+      listingStatus,
+      startingPriceEtb,
+      depositType,
+      depositValue,
+    } = body;
 
     if (!name || !area || !type) {
       return NextResponse.json(
@@ -59,6 +90,11 @@ export async function POST(req: Request) {
       policies,
       amenities,
       photos,
+      managementMode,
+      listingStatus,
+      startingPriceEtb: startingPriceEtb !== undefined ? Number(startingPriceEtb) : undefined,
+      depositType,
+      depositValue: depositValue !== undefined ? Number(depositValue) : undefined,
     });
 
     return NextResponse.json({ status: "ok", venue }, { status: 201 });
