@@ -35,6 +35,7 @@ import {
   Copy,
   Link2,
 } from "lucide-react";
+import { VenueSettlementPanel } from "@/components/VenueSettlementPanel";
 
 interface Account {
   id: string;
@@ -1734,6 +1735,14 @@ export default function ManagerVenuePage() {
               </button>
             </div>
           </form>
+
+          {/* Payout Accounts, Settlements, Commission History & Annual Subscription */}
+          <VenueSettlementPanel
+            venueId={venue.id}
+            venueName={venue.name}
+            onStatusMessage={setStatusMessage}
+            onBookingsChanged={loadBookings}
+          />
 
           {/* Venue Photos Section */}
           <div className="card" style={{ padding: "24px" }}>

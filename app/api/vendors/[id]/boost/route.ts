@@ -12,11 +12,21 @@ export async function POST(
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
+  if (auth.account.role !== "super_admin") {
+    return NextResponse.json(
+      {
+        error:
+          "Forbidden: direct boost changes require super_admin approval; submit a premium_boost payment via /api/payments",
+      },
+      { status: 403 }
+    );
+  }
+
   const { id } = await context.params;
 
   try {
     const body = await req.json();
-    const { boostStatus, boostScore } = body;
+    const { boostStatus, boostScore, durationDays } = body;
 
     if (!boostStatus || (boostStatus !== "standard" && boostStatus !== "boosted")) {
       return NextResponse.json(
@@ -25,11 +35,17 @@ export async function POST(
       );
     }
 
+    const boostExpiresAt =
+      boostStatus === "boosted" && typeof durationDays === "number" && durationDays > 0
+        ? new Date(Date.now() + durationDays * 24 * 3600 * 1000)
+        : null;
+
     const updated = await setVendorBoost({
       vendorId: id,
       callerId: auth.account.id,
       boostStatus: boostStatus as VendorBoostStatus,
       boostScore: typeof boostScore === "number" ? boostScore : undefined,
+      boostExpiresAt,
     });
 
     return NextResponse.json({ vendor: updated });

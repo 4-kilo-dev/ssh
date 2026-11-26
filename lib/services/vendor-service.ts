@@ -16,11 +16,12 @@
  *    - Every mutating action logs an immutable audit event.
  */
 
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, notExists, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   vendors,
   accounts,
+  subscriptions,
   type Vendor,
   type VendorBoostStatus,
 } from "../db/schema";
@@ -61,6 +62,7 @@ export interface SetVendorBoostInput {
   callerId: string;
   boostStatus: VendorBoostStatus;
   boostScore?: number;
+  boostExpiresAt?: Date | null;
 }
 
 export interface SetVendorVerifiedInput {
@@ -147,7 +149,20 @@ export async function listVendorsByOwner(ownerId: string): Promise<Vendor[]> {
  */
 export async function listVendors(options?: ListVendorsOptions): Promise<Vendor[]> {
   const db = getDb();
-  const conditions = [];
+  const conditions = [
+    notExists(
+      db
+        .select({ id: subscriptions.id })
+        .from(subscriptions)
+        .where(
+          and(
+            eq(subscriptions.partnerType, "vendor"),
+            eq(subscriptions.partnerId, vendors.id),
+            eq(subscriptions.status, "suspended")
+          )
+        )
+    ),
+  ];
 
   if (options?.category) {
     conditions.push(eq(vendors.category, options.category));
@@ -159,21 +174,17 @@ export async function listVendors(options?: ListVendorsOptions): Promise<Vendor[
     conditions.push(eq(vendors.verified, true));
   }
 
-  const query = db
+  return await db
     .select()
     .from(vendors)
+    .where(and(...conditions))
     .orderBy(
-      sql`CASE WHEN ${vendors.boostStatus} = 'boosted' THEN 1 ELSE 0 END DESC`,
-      desc(vendors.boostScore),
+      sql`CASE WHEN ${vendors.boostStatus} = 'boosted' AND (${vendors.boostExpiresAt} IS NULL OR ${vendors.boostExpiresAt} > NOW()) THEN 1 ELSE 0 END DESC`,
+      sql`CASE WHEN ${vendors.boostStatus} = 'boosted' AND (${vendors.boostExpiresAt} IS NULL OR ${vendors.boostExpiresAt} > NOW()) THEN ${vendors.boostScore} ELSE 0 END DESC`,
       sql`CASE WHEN ${vendors.verified} = true THEN 1 ELSE 0 END DESC`,
       desc(vendors.createdAt)
-    );
-
-  if (conditions.length > 0) {
-    return await query.where(and(...conditions)).limit(options?.limit ?? 100);
-  }
-
-  return await query.limit(options?.limit ?? 100);
+    )
+    .limit(options?.limit ?? 100);
 }
 
 /**
@@ -280,11 +291,15 @@ export async function setVendorBoost(input: SetVendorBoostInput): Promise<Vendor
       ? 10
       : 0;
 
+  const newBoostExpiresAt =
+    input.boostStatus === "boosted" ? input.boostExpiresAt ?? null : null;
+
   const [updated] = await db
     .update(vendors)
     .set({
       boostStatus: input.boostStatus,
       boostScore: newBoostScore,
+      boostExpiresAt: newBoostExpiresAt,
       updatedAt: new Date(),
     })
     .where(eq(vendors.id, input.vendorId))
@@ -298,6 +313,7 @@ export async function setVendorBoost(input: SetVendorBoostInput): Promise<Vendor
     metadata: {
       boostStatus: input.boostStatus,
       boostScore: newBoostScore,
+      boostExpiresAt: newBoostExpiresAt?.toISOString() ?? null,
     },
   });
 

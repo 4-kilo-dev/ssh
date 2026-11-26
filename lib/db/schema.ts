@@ -126,6 +126,130 @@ export const packagePricingModelEnum = pgEnum("package_pricing_model", [
 
 export type PackagePricingModel = (typeof packagePricingModelEnum.enumValues)[number];
 
+// Phase C: Settlement, Payment, Commission, Payout, Fee Statement & Subscription Enums
+export const settlementModeEnum = pgEnum("settlement_mode", [
+  "platform_collected",
+  "direct_to_venue",
+  "gateway_split",
+]);
+
+export type SettlementMode = (typeof settlementModeEnum.enumValues)[number];
+
+export const commissionTypeEnum = pgEnum("commission_type", [
+  "percentage",
+  "fixed",
+]);
+
+export type CommissionType = (typeof commissionTypeEnum.enumValues)[number];
+
+export const commissionBasisEnum = pgEnum("commission_basis", [
+  "payment",
+  "subtotal",
+]);
+
+export type CommissionBasis = (typeof commissionBasisEnum.enumValues)[number];
+
+export const paymentCollectorEnum = pgEnum("payment_collector", [
+  "platform",
+  "venue",
+  "gateway",
+]);
+
+export type PaymentCollector = (typeof paymentCollectorEnum.enumValues)[number];
+
+export const paymentPurposeEnum = pgEnum("payment_purpose", [
+  "booking_deposit",
+  "booking_balance",
+  "annual_subscription",
+  "fee_statement",
+  "premium_boost",
+]);
+
+export type PaymentPurpose = (typeof paymentPurposeEnum.enumValues)[number];
+
+export const paymentProviderEnum = pgEnum("payment_provider", [
+  "telebirr",
+  "cbe",
+  "bank_transfer",
+  "gateway_split",
+]);
+
+export type PaymentProvider = (typeof paymentProviderEnum.enumValues)[number];
+
+export const paymentStatusEnum = pgEnum("payment_status", [
+  "pending_verification",
+  "succeeded",
+  "rejected",
+  "refunded",
+]);
+
+export type PaymentStatus = (typeof paymentStatusEnum.enumValues)[number];
+
+export const payoutAccountProviderEnum = pgEnum("payout_account_provider", [
+  "cbe",
+  "telebirr",
+]);
+
+export type PayoutAccountProvider = (typeof payoutAccountProviderEnum.enumValues)[number];
+
+export const commissionCollectionMethodEnum = pgEnum("commission_collection_method", [
+  "withheld_from_payout",
+  "invoiced_to_venue",
+  "split_at_gateway",
+]);
+
+export type CommissionCollectionMethod =
+  (typeof commissionCollectionMethodEnum.enumValues)[number];
+
+export const commissionStatusEnum = pgEnum("commission_status", [
+  "unbilled",
+  "invoiced",
+  "settled",
+  "waived",
+]);
+
+export type CommissionStatus = (typeof commissionStatusEnum.enumValues)[number];
+
+export const venuePayoutStatusEnum = pgEnum("venue_payout_status", [
+  "pending_payout",
+  "processing",
+  "paid",
+  "settled_at_gateway",
+  "cancelled",
+]);
+
+export type VenuePayoutStatus = (typeof venuePayoutStatusEnum.enumValues)[number];
+
+export const partnerTypeEnum = pgEnum("partner_type", ["venue", "vendor"]);
+
+export type PartnerType = (typeof partnerTypeEnum.enumValues)[number];
+
+export const subscriptionStatusEnum = pgEnum("subscription_status", [
+  "onboarding_grace",
+  "active",
+  "past_due",
+  "suspended",
+]);
+
+export type SubscriptionStatus = (typeof subscriptionStatusEnum.enumValues)[number];
+
+export const feeStatementStatusEnum = pgEnum("fee_statement_status", [
+  "open",
+  "paid",
+  "overdue",
+  "waived",
+]);
+
+export type FeeStatementStatus = (typeof feeStatementStatusEnum.enumValues)[number];
+
+// Phase 8/C: Shared Boost Status Enum (used on both vendors and venues)
+export const vendorBoostStatusEnum = pgEnum("vendor_boost_status", [
+  "standard",
+  "boosted",
+]);
+
+export type VendorBoostStatus = (typeof vendorBoostStatusEnum.enumValues)[number];
+
 // Phase 3: Venues table — owned by venue_manager / hospitality group, or platform-managed via concierge
 export const venues = pgTable(
   "venues",
@@ -146,6 +270,13 @@ export const venues = pgTable(
     startingPriceEtb: integer("starting_price_etb").notNull().default(0),
     depositType: venueDepositTypeEnum("deposit_type").notNull().default("percentage"),
     depositValue: integer("deposit_value").notNull().default(25),
+    settlementMode: settlementModeEnum("settlement_mode"),
+    commissionTypeOverride: commissionTypeEnum("commission_type_override"),
+    commissionValueOverride: integer("commission_value_override"),
+    verified: boolean("verified").notNull().default(false),
+    boostStatus: vendorBoostStatusEnum("boost_status").notNull().default("standard"),
+    boostScore: integer("boost_score").notNull().default(0),
+    boostExpiresAt: timestamp("boost_expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -323,6 +454,9 @@ export const bookings = pgTable(
     subtotalEtb: integer("subtotal_etb").notNull().default(0),
     depositRequiredEtb: integer("deposit_required_etb").notNull().default(0),
     currency: text("currency").notNull().default("ETB"),
+    settlementModeSnapshot: settlementModeEnum("settlement_mode_snapshot"),
+    amountPaidEtb: integer("amount_paid_etb").notNull().default(0),
+    holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
     status: bookingStatusEnum("status").notNull().default("requested"),
     startTime: timestamp("start_time", { withTimezone: true }).notNull(),
     endTime: timestamp("end_time", { withTimezone: true }).notNull(),
@@ -470,14 +604,6 @@ export const supportTickets = pgTable(
 export type SupportTicket = typeof supportTickets.$inferSelect;
 export type NewSupportTicket = typeof supportTickets.$inferInsert;
 
-// Phase 8: Vendor Boost Status Enum
-export const vendorBoostStatusEnum = pgEnum("vendor_boost_status", [
-  "standard",
-  "boosted",
-]);
-
-export type VendorBoostStatus = (typeof vendorBoostStatusEnum.enumValues)[number];
-
 // Phase 8: Vendors Table (Strictly Isolated from Booking/Venue Core)
 export const vendors = pgTable("vendors", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -494,9 +620,236 @@ export const vendors = pgTable("vendors", {
   verified: boolean("verified").notNull().default(false),
   boostStatus: vendorBoostStatusEnum("boost_status").notNull().default("standard"),
   boostScore: integer("boost_score").notNull().default(0),
+  boostExpiresAt: timestamp("boost_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type Vendor = typeof vendors.$inferSelect;
 export type NewVendor = typeof vendors.$inferInsert;
+
+// Phase C: Platform Settlement & Monetization Settings (Singleton id = 'default')
+export const platformSettings = pgTable("platform_settings", {
+  id: text("id").primaryKey().default("default"),
+  defaultSettlementMode: settlementModeEnum("default_settlement_mode")
+    .notNull()
+    .default("platform_collected"),
+  defaultCommissionType: commissionTypeEnum("default_commission_type")
+    .notNull()
+    .default("percentage"),
+  defaultCommissionValue: integer("default_commission_value").notNull().default(5),
+  defaultCommissionBasis: commissionBasisEnum("default_commission_basis")
+    .notNull()
+    .default("payment"),
+  annualVenueSubscriptionEtb: integer("annual_venue_subscription_etb").notNull().default(12000),
+  annualVendorSubscriptionEtb: integer("annual_vendor_subscription_etb").notNull().default(6000),
+  premiumBoostPriceEtb: integer("premium_boost_price_etb").notNull().default(2500),
+  premiumBoostDurationDays: integer("premium_boost_duration_days").notNull().default(30),
+  platformTelebirrMerchantCode: text("platform_telebirr_merchant_code")
+    .notNull()
+    .default("YABOTA-MERCHANT"),
+  platformTelebirrPhone: text("platform_telebirr_phone")
+    .notNull()
+    .default("+251911000000"),
+  platformCbeAccountNumber: text("platform_cbe_account_number")
+    .notNull()
+    .default("1000000000000"),
+  platformCbeAccountHolder: text("platform_cbe_account_holder")
+    .notNull()
+    .default("Yabota Events PLC"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type PlatformSettings = typeof platformSettings.$inferSelect;
+export type NewPlatformSettings = typeof platformSettings.$inferInsert;
+
+// Phase C: Venue Payout & Direct-Collection Accounts
+export const venuePayoutAccounts = pgTable(
+  "venue_payout_accounts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    venueId: uuid("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    provider: payoutAccountProviderEnum("provider").notNull(),
+    accountHolderName: text("account_holder_name").notNull(),
+    accountNumber: text("account_number").notNull(),
+    merchantCode: text("merchant_code"),
+    gatewayProvider: text("gateway_provider"),
+    gatewaySubaccountId: text("gateway_subaccount_id"),
+    isPrimary: boolean("is_primary").notNull().default(true),
+    verified: boolean("verified").notNull().default(false),
+    verifiedById: uuid("verified_by_id").references(() => accounts.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("venue_payout_accounts_venue_primary_idx").on(table.venueId, table.isPrimary)]
+);
+
+export type VenuePayoutAccount = typeof venuePayoutAccounts.$inferSelect;
+export type NewVenuePayoutAccount = typeof venuePayoutAccounts.$inferInsert;
+
+// Phase C: Payment Transactions (Polymorphic partnerId avoids any FK referencing vendors)
+export const paymentTransactions = pgTable(
+  "payment_transactions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    payerAccountId: uuid("payer_account_id").references(() => accounts.id, { onDelete: "set null" }),
+    bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "set null" }),
+    venueId: uuid("venue_id").references(() => venues.id, { onDelete: "set null" }),
+    partnerType: partnerTypeEnum("partner_type"),
+    partnerId: uuid("partner_id"),
+    purpose: paymentPurposeEnum("purpose").notNull(),
+    settlementMode: settlementModeEnum("settlement_mode").notNull(),
+    collector: paymentCollectorEnum("collector").notNull(),
+    provider: paymentProviderEnum("provider").notNull(),
+    amountEtb: integer("amount_etb").notNull(),
+    platformFeeEtb: integer("platform_fee_etb").notNull().default(0),
+    netVenueAmountEtb: integer("net_venue_amount_etb").notNull().default(0),
+    gatewaySubaccountId: text("gateway_subaccount_id"),
+    targetReferenceId: uuid("target_reference_id"),
+    referenceCode: text("reference_code").notNull(),
+    providerTxnId: text("provider_txn_id").unique(),
+    receiptNote: text("receipt_note"),
+    rejectionReason: text("rejection_reason"),
+    status: paymentStatusEnum("status").notNull().default("pending_verification"),
+    verifiedById: uuid("verified_by_id").references(() => accounts.id, { onDelete: "set null" }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    rawWebhookPayload: jsonb("raw_webhook_payload").$type<Record<string, any>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("payment_tx_booking_created_idx").on(table.bookingId, table.createdAt),
+    index("payment_tx_venue_created_idx").on(table.venueId, table.createdAt),
+    index("payment_tx_status_created_idx").on(table.status, table.createdAt),
+  ]
+);
+
+export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
+export type NewPaymentTransaction = typeof paymentTransactions.$inferInsert;
+
+// Phase C: Commission Ledger (Tracks platform commission across all 3 settlement modes)
+export const commissionLedger = pgTable(
+  "commission_ledger",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    venueId: uuid("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    paymentTransactionId: uuid("payment_transaction_id").references(() => paymentTransactions.id, {
+      onDelete: "set null",
+    }),
+    grossBaseEtb: integer("gross_base_etb").notNull(),
+    commissionType: commissionTypeEnum("commission_type").notNull(),
+    commissionValue: integer("commission_value").notNull(),
+    commissionEtb: integer("commission_etb").notNull(),
+    collectionMethod: commissionCollectionMethodEnum("collection_method").notNull(),
+    status: commissionStatusEnum("status").notNull().default("unbilled"),
+    statementId: uuid("statement_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("commission_ledger_venue_status_idx").on(table.venueId, table.status),
+    index("commission_ledger_booking_idx").on(table.bookingId),
+  ]
+);
+
+export type CommissionLedgerRow = typeof commissionLedger.$inferSelect;
+export type NewCommissionLedgerRow = typeof commissionLedger.$inferInsert;
+
+// Phase C: Venue Payouts Queue (Disbursements for platform_collected & gateway_split audit trail)
+export const venuePayouts = pgTable(
+  "venue_payouts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    venueId: uuid("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "set null" }),
+    paymentTransactionId: uuid("payment_transaction_id")
+      .references(() => paymentTransactions.id, { onDelete: "set null" })
+      .unique(),
+    payoutAccountId: uuid("payout_account_id").references(() => venuePayoutAccounts.id, {
+      onDelete: "set null",
+    }),
+    grossCollectedEtb: integer("gross_collected_etb").notNull(),
+    commissionWithheldEtb: integer("commission_withheld_etb").notNull(),
+    netPayoutEtb: integer("net_payout_etb").notNull(),
+    status: venuePayoutStatusEnum("status").notNull().default("pending_payout"),
+    transferProvider: text("transfer_provider"),
+    transferReference: text("transfer_reference"),
+    disbursedById: uuid("disbursed_by_id").references(() => accounts.id, { onDelete: "set null" }),
+    disbursedAt: timestamp("disbursed_at", { withTimezone: true }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("venue_payouts_venue_status_idx").on(table.venueId, table.status),
+    index("venue_payouts_status_created_idx").on(table.status, table.createdAt),
+  ]
+);
+
+export type VenuePayout = typeof venuePayouts.$inferSelect;
+export type NewVenuePayout = typeof venuePayouts.$inferInsert;
+
+// Phase C: Fee Statements (Periodic invoicing for direct_to_venue commissions & vendor fees; NO FK to vendors)
+export const feeStatements = pgTable(
+  "fee_statements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    partnerType: partnerTypeEnum("partner_type").notNull(),
+    partnerId: uuid("partner_id").notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    totalAmountEtb: integer("total_amount_etb").notNull(),
+    paidAmountEtb: integer("paid_amount_etb").notNull().default(0),
+    status: feeStatementStatusEnum("status").notNull().default("open"),
+    paymentTransactionId: uuid("payment_transaction_id").references(() => paymentTransactions.id, {
+      onDelete: "set null",
+    }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("fee_statements_partner_status_idx").on(table.partnerType, table.partnerId, table.status),
+  ]
+);
+
+export type FeeStatementRow = typeof feeStatements.$inferSelect;
+export type NewFeeStatementRow = typeof feeStatements.$inferInsert;
+
+// Phase C: Partner Annual Subscriptions (NO FK to vendors)
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    partnerType: partnerTypeEnum("partner_type").notNull(),
+    partnerId: uuid("partner_id").notNull(),
+    status: subscriptionStatusEnum("status").notNull().default("onboarding_grace"),
+    annualFeeEtb: integer("annual_fee_etb").notNull(),
+    currentPeriodStart: timestamp("current_period_start", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
+    lastPaymentTransactionId: uuid("last_payment_transaction_id").references(
+      () => paymentTransactions.id,
+      { onDelete: "set null" }
+    ),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("subscriptions_partner_unique_idx").on(table.partnerType, table.partnerId),
+  ]
+);
+
+export type Subscription = typeof subscriptions.$inferSelect;
+export type NewSubscription = typeof subscriptions.$inferInsert;

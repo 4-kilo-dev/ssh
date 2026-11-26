@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getSessionTokenFromRequest } from "@/lib/auth/session";
+import { getDb } from "@/lib/db/client";
+import { subscriptions } from "@/lib/db/schema";
 import { getVenueById, updateVenue, deleteVenue } from "@/lib/services/venue-service";
 import { getHallsByVenueId } from "@/lib/services/hall-service";
 import { listVenuePackages } from "@/lib/services/package-service";
@@ -13,7 +16,7 @@ type RouteParams = {
 /**
  * GET /api/venues/[id]
  * Public endpoint for published venues; returns venue details, bookable halls, and active packages.
- * Draft or archived venues are hidden unless requested by authorized venue/concierge staff.
+ * Draft, archived, or subscription-suspended venues are hidden unless requested by authorized venue/concierge staff.
  */
 export async function GET(req: Request, { params }: RouteParams) {
   try {
@@ -24,7 +27,15 @@ export async function GET(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
 
-    if (venue.listingStatus !== "published") {
+    const [sub] = await getDb()
+      .select({ status: subscriptions.status })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.partnerType, "venue"), eq(subscriptions.partnerId, id)))
+      .limit(1);
+
+    const isSuspended = sub?.status === "suspended";
+
+    if (venue.listingStatus !== "published" || isSuspended) {
       let authorized = false;
       if (getSessionTokenFromRequest(req)) {
         const auth = await authenticateSession(req);
@@ -68,6 +79,20 @@ export async function PUT(req: Request, { params }: RouteParams) {
     }
     if (payload.depositValue !== undefined && payload.depositValue !== "" && payload.depositValue !== null) {
       payload.depositValue = Number(payload.depositValue);
+    }
+    if (payload.settlementMode === "") {
+      payload.settlementMode = null;
+    }
+    if (payload.commissionTypeOverride === "") {
+      payload.commissionTypeOverride = null;
+    }
+    if (payload.commissionValueOverride === "") {
+      payload.commissionValueOverride = null;
+    } else if (
+      payload.commissionValueOverride !== undefined &&
+      payload.commissionValueOverride !== null
+    ) {
+      payload.commissionValueOverride = Number(payload.commissionValueOverride);
     }
     const updated = await updateVenue(id, auth.account.id, payload);
 

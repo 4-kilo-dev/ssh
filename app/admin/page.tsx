@@ -31,7 +31,9 @@ import {
   HelpCircle,
   Database,
   Lock,
+  Wallet,
 } from "lucide-react";
+import { AdminSettlementsTab } from "@/components/AdminSettlementsTab";
 
 interface Account {
   id: string;
@@ -48,6 +50,10 @@ interface OverviewData {
   ticketsCount: number;
   ticketsByStatus: Record<string, number>;
   auditLogsCount: number;
+  pendingPaymentsCount?: number;
+  pendingPayoutsCount?: number;
+  pendingPayoutsEtb?: number;
+  settledPlatformRevenueEtb?: number;
 }
 
 interface AuditLogItem {
@@ -73,7 +79,7 @@ interface SupportTicketItem {
   updatedAt: string;
 }
 
-type TabKey = "overview" | "onboard" | "ops" | "tickets" | "audit" | "simulator";
+type TabKey = "overview" | "settlements" | "onboard" | "ops" | "tickets" | "audit" | "simulator";
 
 interface VenueDirectoryItem {
   id: string;
@@ -86,6 +92,11 @@ interface VenueDirectoryItem {
   startingPriceEtb: number;
   depositType: "percentage" | "fixed";
   depositValue: number;
+  settlementMode?: string | null;
+  commissionTypeOverride?: string | null;
+  commissionValueOverride?: number | null;
+  verified?: boolean;
+  boostStatus?: string;
   hallCount?: number;
   minPriceEtb?: number;
 }
@@ -189,7 +200,7 @@ function SuperAdminContent() {
 
   // 2. Sync tab state reactively with URL ?tab= query parameter or legacy #hash
   useEffect(() => {
-    const validTabs: TabKey[] = ["overview", "onboard", "ops", "tickets", "audit", "simulator"];
+    const validTabs: TabKey[] = ["overview", "settlements", "onboard", "ops", "tickets", "audit", "simulator"];
     const tabParam = searchParams.get("tab") as TabKey | null;
     if (tabParam && validTabs.includes(tabParam)) {
       setActiveTab(tabParam);
@@ -633,6 +644,20 @@ function SuperAdminContent() {
             <span>Onboard venue</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => { switchTab("settlements"); setMobileSidebarOpen(false); }}
+            className={`admin-frame-nav-link ${activeTab === "settlements" ? "active" : ""}`}
+          >
+            <Wallet size={16} />
+            <span>Settlements &amp; Payouts</span>
+            {((overview?.pendingPaymentsCount ?? 0) + (overview?.pendingPayoutsCount ?? 0)) > 0 && (
+              <span className="admin-nav-badge">
+                {(overview?.pendingPaymentsCount ?? 0) + (overview?.pendingPayoutsCount ?? 0)}
+              </span>
+            )}
+          </button>
+
           {isSuperAdmin && (
             <>
               <button
@@ -733,6 +758,7 @@ function SuperAdminContent() {
           </button>
           <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--ink)" }}>
             {activeTab === "overview" && "Dashboard"}
+            {activeTab === "settlements" && "Settlements, Payouts & Revenue Controls"}
             {activeTab === "onboard" && "Venue & Concierge Onboarding"}
             {activeTab === "ops" && "Operations Concierge Staff"}
             {activeTab === "tickets" && "Support tickets"}
@@ -983,6 +1009,35 @@ function SuperAdminContent() {
                   </div>
                 </div>
               )}
+
+              {/* Settlements & Payouts KPI Card */}
+              <div
+                className="card"
+                onClick={() => switchTab("settlements")}
+                style={{
+                  padding: "16px",
+                  border: "1px solid var(--line)",
+                  background: "#fff",
+                  borderRadius: "10px",
+                  cursor: "pointer",
+                  transition: "border-color 0.12s ease",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted)" }}>
+                    Settlements &amp; Payouts
+                  </span>
+                  <Wallet size={16} style={{ color: "var(--teal)" }} />
+                </div>
+                <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1.1 }}>
+                  ETB {Number(overview?.settledPlatformRevenueEtb ?? 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
+                  Pending verify: <strong>{overview?.pendingPaymentsCount ?? 0}</strong> • Payouts due:{" "}
+                  <strong>{overview?.pendingPayoutsCount ?? 0}</strong> (ETB{" "}
+                  {Number(overview?.pendingPayoutsEtb ?? 0).toLocaleString()})
+                </div>
+              </div>
             </section>
 
             {/* Layer 3: Quick Action Buttons Strip */}
@@ -1461,6 +1516,20 @@ function SuperAdminContent() {
             </div>
           </div>
         )}
+
+          {/* TAB: SETTLEMENTS, PAYOUTS & REVENUE CONTROLS */}
+          {activeTab === "settlements" && account && (
+            <AdminSettlementsTab
+              accountRole={account.role}
+              venues={venuesDirectory}
+              onRefreshDirectory={() => {
+                loadVenuesDirectory();
+                loadOverview();
+                if (isSuperAdmin) loadAuditLogs();
+              }}
+              onStatusMessage={(msg) => setStatusMessage(msg)}
+            />
+          )}
 
           {/* TAB 2: PARTNER & CONCIERGE ONBOARDING */}
           {activeTab === "onboard" && (

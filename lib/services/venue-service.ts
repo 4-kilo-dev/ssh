@@ -8,21 +8,24 @@
  * - Public queries for listings and detail.
  */
 
-import { count, eq, and, or, ilike } from "drizzle-orm";
+import { count, desc, eq, and, or, ilike, notExists, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   venues,
   halls,
   accounts,
   venueMembers,
+  subscriptions,
   type Venue,
   type NewVenue,
   type VenueManagementMode,
   type VenueListingStatus,
   type VenueDepositType,
+  type SettlementMode,
+  type CommissionType,
 } from "../db/schema";
 import { getAccountById } from "./account-service";
-import { checkVenueAccess, getVenueForAccount } from "./venue-staff-service";
+import { checkVenueAccess, getVenueForAccount, isPlatformOpsRole } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
 
 export { getVenueForAccount };
@@ -78,6 +81,9 @@ export interface UpdateVenueInput {
   startingPriceEtb?: number;
   depositType?: VenueDepositType;
   depositValue?: number;
+  settlementMode?: SettlementMode | null;
+  commissionTypeOverride?: CommissionType | null;
+  commissionValueOverride?: number | null;
 }
 
 export interface ListVenuesFilters {
@@ -324,6 +330,58 @@ export async function updateVenue(
     throw new Error("Percentage deposit value cannot exceed 100");
   }
 
+  if (
+    updates.settlementMode !== undefined ||
+    updates.commissionTypeOverride !== undefined ||
+    updates.commissionValueOverride !== undefined
+  ) {
+    const callerAcct = await getAccountById(managerId);
+    if (!callerAcct || !isPlatformOpsRole(callerAcct.role)) {
+      throw new Error(
+        "Unauthorized: only Yabota operations or super_admin can change venue settlement mode or commission overrides"
+      );
+    }
+
+    if (updates.settlementMode !== undefined) {
+      if (
+        updates.settlementMode !== null &&
+        updates.settlementMode !== "platform_collected" &&
+        updates.settlementMode !== "direct_to_venue" &&
+        updates.settlementMode !== "gateway_split"
+      ) {
+        throw new Error("Invalid venue settlementMode");
+      }
+      updatePayload.settlementMode = updates.settlementMode;
+    }
+
+    if (updates.commissionTypeOverride !== undefined) {
+      if (
+        updates.commissionTypeOverride !== null &&
+        updates.commissionTypeOverride !== "percentage" &&
+        updates.commissionTypeOverride !== "fixed"
+      ) {
+        throw new Error("Invalid commissionTypeOverride");
+      }
+      updatePayload.commissionTypeOverride = updates.commissionTypeOverride;
+    }
+
+    if (updates.commissionValueOverride !== undefined) {
+      updatePayload.commissionValueOverride =
+        updates.commissionValueOverride === null
+          ? null
+          : validateEtbNonNegativeInt(
+              updates.commissionValueOverride,
+              "commissionValueOverride"
+            );
+    }
+
+    const effCommType = updatePayload.commissionTypeOverride ?? venue.commissionTypeOverride;
+    const effCommValue = updatePayload.commissionValueOverride ?? venue.commissionValueOverride;
+    if (effCommType === "percentage" && typeof effCommValue === "number" && effCommValue > 100) {
+      throw new Error("Percentage commission override cannot exceed 100");
+    }
+  }
+
   const db = getDb();
   const [updated] = await db
     .update(venues)
@@ -378,6 +436,20 @@ export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue
 
   if (!filters.includeAllStatuses) {
     conditions.push(eq(venues.listingStatus, "published"));
+    conditions.push(
+      notExists(
+        db
+          .select({ id: subscriptions.id })
+          .from(subscriptions)
+          .where(
+            and(
+              eq(subscriptions.partnerType, "venue"),
+              eq(subscriptions.partnerId, venues.id),
+              eq(subscriptions.status, "suspended")
+            )
+          )
+      )
+    );
   }
 
   if (filters.area) {
@@ -400,11 +472,17 @@ export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue
     );
   }
 
-  const query = conditions.length > 0
-    ? db.select().from(venues).where(and(...conditions))
-    : db.select().from(venues);
+  const baseQuery = db
+    .select()
+    .from(venues)
+    .orderBy(
+      sql`CASE WHEN ${venues.boostStatus} = 'boosted' AND (${venues.boostExpiresAt} IS NULL OR ${venues.boostExpiresAt} > NOW()) THEN 1 ELSE 0 END DESC`,
+      sql`CASE WHEN ${venues.boostStatus} = 'boosted' AND (${venues.boostExpiresAt} IS NULL OR ${venues.boostExpiresAt} > NOW()) THEN ${venues.boostScore} ELSE 0 END DESC`,
+      sql`CASE WHEN ${venues.verified} = true THEN 1 ELSE 0 END DESC`,
+      desc(venues.createdAt)
+    );
 
-  return await query;
+  return conditions.length > 0 ? await baseQuery.where(and(...conditions)) : await baseQuery;
 }
 
 /**

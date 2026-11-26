@@ -8,8 +8,11 @@ import {
   bookings,
   supportTickets,
   auditLogs,
+  paymentTransactions,
+  venuePayouts,
+  commissionLedger,
 } from "@/lib/db/schema";
-import { count } from "drizzle-orm";
+import { count, eq, inArray, sql } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const auth = await authenticateSession(req);
@@ -26,12 +29,38 @@ export async function GET(req: NextRequest) {
 
   const db = getDb();
 
-  const [[venuesRow], [hallsRow], [bookingsRow], [ticketsRow], [auditLogsRow]] = await Promise.all([
+  const [
+    [venuesRow],
+    [hallsRow],
+    [bookingsRow],
+    [ticketsRow],
+    [auditLogsRow],
+    [pendingPayRow],
+    [pendingPayoutRow],
+    [settledCommissionRow],
+  ] = await Promise.all([
     db.select({ count: count() }).from(venues),
     db.select({ count: count() }).from(halls),
     db.select({ count: count() }).from(bookings),
     db.select({ count: count() }).from(supportTickets),
     db.select({ count: count() }).from(auditLogs),
+    db
+      .select({ count: count() })
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.status, "pending_verification")),
+    db
+      .select({
+        count: count(),
+        totalEtb: sql<number>`COALESCE(SUM(${venuePayouts.netPayoutEtb}), 0)::int`,
+      })
+      .from(venuePayouts)
+      .where(inArray(venuePayouts.status, ["pending_payout", "processing"])),
+    db
+      .select({
+        totalEtb: sql<number>`COALESCE(SUM(${commissionLedger.commissionEtb}), 0)::int`,
+      })
+      .from(commissionLedger)
+      .where(eq(commissionLedger.status, "settled")),
   ]);
 
   const bookingStatusRows = await db
@@ -77,6 +106,10 @@ export async function GET(req: NextRequest) {
       ticketsCount: Number(ticketsRow?.count ?? 0),
       ticketsByStatus,
       auditLogsCount: Number(auditLogsRow?.count ?? 0),
+      pendingPaymentsCount: Number(pendingPayRow?.count ?? 0),
+      pendingPayoutsCount: Number(pendingPayoutRow?.count ?? 0),
+      pendingPayoutsEtb: Number(pendingPayoutRow?.totalEtb ?? 0),
+      settledPlatformRevenueEtb: Number(settledCommissionRow?.totalEtb ?? 0),
     },
   });
 }

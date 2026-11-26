@@ -25,12 +25,17 @@ import {
   venues,
   venuePackages,
   accounts,
+  commissionLedger,
   type Booking,
   type BookingStatus,
   type BookingHall,
 } from "../db/schema";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
+import {
+  computeBookingCommissionSplit,
+  resolveVenueSettlementConfig,
+} from "./settlement-service";
 import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
 import { notifyVenueStaff, notifyAccountViaTelegram } from "@/lib/telegram-bot";
 
@@ -191,6 +196,10 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
     }
   }
 
+  const settlementConfig = await resolveVenueSettlementConfig(input.venueId);
+  const holdExpiresAt =
+    depositRequiredEtb > 0 ? new Date(Date.now() + 24 * 3600 * 1000) : null;
+
   // Atomic multi-hall booking in transaction
   const created = await db.transaction(async (tx) => {
     // 1. Insert parent booking record
@@ -205,6 +214,9 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
         subtotalEtb,
         depositRequiredEtb,
         currency: "ETB",
+        settlementModeSnapshot: settlementConfig.effectiveSettlementMode,
+        amountPaidEtb: 0,
+        holdExpiresAt,
         status: "requested",
         startTime: input.startTime,
         endTime: input.endTime,
@@ -410,15 +422,64 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
     return booking;
   }
 
+  const settlementConfig = await resolveVenueSettlementConfig(booking.venueId);
+  const effectiveMode =
+    booking.settlementModeSnapshot ?? settlementConfig.effectiveSettlementMode;
+
   const db = getDb();
-  const [updated] = await db
-    .update(bookings)
-    .set({
-      status: "confirmed",
-      updatedAt: new Date(),
-    })
-    .where(eq(bookings.id, input.bookingId))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(bookings)
+      .set({
+        status: "confirmed",
+        settlementModeSnapshot: effectiveMode,
+        updatedAt: new Date(),
+      })
+      .where(eq(bookings.id, input.bookingId))
+      .returning();
+
+    if (effectiveMode === "direct_to_venue" && booking.subtotalEtb > 0) {
+      const existingLedger = await tx
+        .select({ id: commissionLedger.id })
+        .from(commissionLedger)
+        .where(eq(commissionLedger.bookingId, booking.id))
+        .limit(1);
+
+      if (existingLedger.length === 0) {
+        const baseAmount =
+          settlementConfig.commissionBasis === "subtotal"
+            ? booking.subtotalEtb
+            : booking.depositRequiredEtb > 0
+            ? booking.depositRequiredEtb
+            : booking.subtotalEtb;
+
+        const { platformFeeEtb } = computeBookingCommissionSplit({
+          amountEtb: baseAmount,
+          bookingSubtotalEtb: booking.subtotalEtb,
+          alreadyChargedCommissionEtb: 0,
+          commissionType: settlementConfig.commissionType,
+          commissionValue: settlementConfig.commissionValue,
+          commissionBasis: settlementConfig.commissionBasis,
+        });
+
+        if (platformFeeEtb > 0) {
+          await tx.insert(commissionLedger).values({
+            venueId: booking.venueId,
+            bookingId: booking.id,
+            paymentTransactionId: null,
+            grossBaseEtb: baseAmount,
+            commissionType: settlementConfig.commissionType,
+            commissionValue: settlementConfig.commissionValue,
+            commissionEtb: platformFeeEtb,
+            collectionMethod: "invoiced_to_venue",
+            status: "unbilled",
+          });
+        }
+      }
+    }
+
+    return row;
+  });
 
   await logAuditEvent({
     actorId: input.callerId,

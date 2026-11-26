@@ -21,7 +21,7 @@ type DemoContextValue = DemoData & {
   setRole: (role: DemoRole) => void; setStaffRole: (role: StaffRole) => void; setLocale: (locale: Locale) => void; setPreviewVendorId: (vendorId: string) => void;
   setPaymentOutcome: (value: DemoData["paymentOutcome"]) => void; setFeeTiming: (value: DemoData["feeTiming"]) => void;
   setContactRules: (venue: boolean, vendor: boolean) => void;
-  createBooking: (input: Omit<Booking, "id" | "status" | "createdAt" | "source"> & { source?: Booking["source"] }) => Booking;
+  createBooking: (input: Omit<Booking, "id" | "status" | "createdAt" | "source"> & { id?: string; source?: Booking["source"] }) => Booking;
   updateBooking: (booking: Booking) => void;
   simulatePayment: (bookingId: string) => { outcome: DemoData["paymentOutcome"]; payment: Payment; booking: Booking | undefined };
   setBookingStatus: (id: string, status: BookingStatus) => void; rescheduleBooking: (id: string, date: string) => void;
@@ -79,6 +79,9 @@ function mapServerVenue(venue: any): Venue {
     packages,
     depositType: venue.depositType === "fixed" ? "fixed" : "percentage",
     depositValue: typeof venue.depositValue === "number" ? venue.depositValue : 25,
+    verified: Boolean(venue.verified),
+    boostStatus: venue.boostStatus ?? "standard",
+    settlementMode: venue.settlementMode ?? null,
     rating: 4.8,
     imageLabel: venue.name,
     photos: venue.photos || [],
@@ -96,6 +99,8 @@ function mapServerVendor(vendor: any): Vendor {
     status: "Active",
     description: vendor.description || "",
     contact: vendor.phone || vendor.email || undefined,
+    verified: Boolean(vendor.verified),
+    boostStatus: vendor.boostStatus ?? "standard",
   };
 }
 
@@ -127,7 +132,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     setFeeTiming: (feeTiming) => setData((s) => ({ ...s, feeTiming })),
     setContactRules: (contactVenueAfterDeposit, contactVendorAfterAcceptance) => setData((s) => ({ ...s, contactVenueAfterDeposit, contactVendorAfterAcceptance })),
     createBooking: (input) => {
-      const booking: Booking = { ...input, id: `BK-${Date.now()}`, status: "Requested", createdAt: new Date().toISOString().slice(0, 10), source: input.source || "Platform" };
+      const booking: Booking = { ...input, id: input.id || `BK-${Date.now()}`, status: "Requested", createdAt: new Date().toISOString().slice(0, 10), source: input.source || "Platform" };
       setData((s) => ({ ...s, bookings: [booking, ...s.bookings] }));
       return booking;
     },
