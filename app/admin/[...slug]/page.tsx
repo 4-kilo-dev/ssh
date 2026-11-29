@@ -8,12 +8,18 @@ export default function AdminSubroutePage() {
   const pathname = usePathname();
 
   if (pathname === "/admin/login") {
-    return <AdminWorkspace pathname={pathname} />;
+    return (
+      <div className="admin-subroute-shell">
+        <AdminWorkspace pathname={pathname} />
+      </div>
+    );
   }
 
   return (
     <AdminGate>
-      <AdminWorkspace pathname={pathname} />
+      <div className="admin-subroute-shell">
+        <AdminWorkspace pathname={pathname} />
+      </div>
     </AdminGate>
   );
 }

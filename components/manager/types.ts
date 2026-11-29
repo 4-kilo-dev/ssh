@@ -1,0 +1,172 @@
+export type ManagerTabKey =
+  | "overview"
+  | "halls"
+  | "packages"
+  | "photos"
+  | "calendar"
+  | "inquiries"
+  | "settlements"
+  | "staff"
+  | "all";
+
+export interface Account {
+  id: string;
+  name: string;
+  phone: string;
+  role: string;
+}
+
+export interface StaffMember {
+  id: string;
+  venueId: string;
+  accountId: string;
+  name: string;
+  phone: string;
+  role: "owner" | "manager" | "receptionist";
+  title: string | null;
+  isActive: boolean;
+  isPrimaryOwner: boolean;
+  createdAt: string;
+}
+
+export interface Venue {
+  id: string;
+  managerId?: string | null;
+  name: string;
+  area: string;
+  type: string;
+  description?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  policies?: string | null;
+  amenities?: string[] | null;
+  photos?: string[] | null;
+  managementMode?: "concierge_managed" | "co_managed" | "self_managed";
+  listingStatus?: "draft" | "published" | "archived";
+  startingPriceEtb?: number;
+  depositType?: "percentage" | "fixed";
+  depositValue?: number;
+}
+
+export interface Hall {
+  id: string;
+  venueId: string;
+  name: string;
+  capacity: number;
+  setting: string;
+  notes?: string | null;
+  pricePerDayEtb?: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
+}
+
+export interface PackageItem {
+  id: string;
+  venueId: string;
+  hallId: string | null;
+  name: string;
+  description: string | null;
+  pricingModel: "flat" | "per_guest";
+  priceEtb: number;
+  minGuests: number | null;
+  maxGuests: number | null;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface BookingItem {
+  id: string;
+  venueId: string;
+  customerId: string;
+  packageName?: string | null;
+  subtotalEtb?: number;
+  depositRequiredEtb?: number;
+  currency?: string;
+  status: "requested" | "confirmed" | "cancelled";
+  startTime: string;
+  endTime: string;
+  guestCount: number;
+  notes: string | null;
+  cancellationReason: string | null;
+  createdAt: string;
+  halls: { id: string; hallId: string; slotClaimId: string }[];
+}
+
+export interface InquiryItem {
+  id: string;
+  venueId: string;
+  customerId: string;
+  managerId: string;
+  subject: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InquiryMessageItem {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface TimelineSlot {
+  hour: number;
+  timeLabel: string;
+  status: "free" | "held";
+  reason?: string | null;
+}
+
+export interface ActiveSlotBlock {
+  id: string;
+  startTime: string;
+  endTime: string;
+  reason: string | null;
+}
+
+export interface VenueKpisData {
+  memberRole: "owner" | "manager" | "receptionist";
+  canViewFinancials: boolean;
+  financials: {
+    confirmedGrossEtb: number;
+    depositsCollectedEtb: number;
+    remainingBalanceDueEtb: number;
+    netPayoutsDisbursedEtb: number;
+    pendingPayoutsEtb: number;
+    unbilledOrOpenCommissionEtb: number;
+    avgRevenuePerEventEtb: number;
+    topPackageName: string | null;
+  } | null;
+  capacity: {
+    occupancy30dPct: number;
+    hallUtilization: {
+      hallId: string;
+      hallName: string;
+      capacity: number;
+      bookedDays30d: number;
+      utilizationPct: number;
+    }[];
+    dayPartSplit: {
+      morningCount: number;
+      eveningCount: number;
+      fullDayCount: number;
+    };
+    upcomingEvents7dCount: number;
+    upcomingEvents30dCount: number;
+    pendingRequestsCount: number;
+    expiringHoldsCount: number;
+  };
+  funnel: {
+    totalInquiriesCount: number;
+    unreadInquiriesCount: number;
+    inquiryToBookingConversionPct: number;
+    avgFirstResponseHours: number;
+  };
+  readiness: {
+    completenessPct: number;
+    missingItems: string[];
+    verified: boolean;
+    boostStatus: string;
+    subscriptionStatus: string;
+  };
+}

@@ -296,7 +296,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main
         id="main-content"
-        className={`container main-content site-wide-refresh ${isVendorView ? "vendor-area" : ""}`}
+        className={`main-content site-wide-refresh ${
+          isManagerView
+            ? "manager-workspace-shell"
+            : isVendorView
+            ? "vendor-area vendor-workspace-shell"
+            : "container"
+        }`}
         tabIndex={-1}
       >
         {children}

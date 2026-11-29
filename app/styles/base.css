@@ -1,0 +1,16 @@
+* { box-sizing: border-box; }
+html { background: var(--paper); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: Arial, "Noto Sans Ethiopic", "Noto Sans", system-ui, sans-serif; font-size: 15px; line-height: 1.55; }
+button, input, select, textarea { font: inherit; }
+button, a, select { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #127e73; outline-offset: 3px; }
+::selection { background: #c5e3dc; color: #102a28; }
+button:disabled { opacity: .6; cursor: not-allowed; transform: none !important; }
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
+.container { width: min(1240px, calc(100% - 40px)); margin-inline: auto; }
+.fluid-container { width: 100%; max-width: 100%; padding-inline: clamp(16px, 2.5vw, 40px); box-sizing: border-box; }
+.main-content { flex: 1; padding-top: 36px; padding-bottom: 64px; outline: none; }
+.main-content-fluid { flex: 1; width: 100%; max-width: 100%; padding: 20px clamp(16px, 2.5vw, 40px) 64px; outline: none; box-sizing: border-box; }
