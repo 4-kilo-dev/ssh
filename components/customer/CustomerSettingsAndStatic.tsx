@@ -4,17 +4,23 @@ import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
 import { ArrowRight, UserRound } from "lucide-react";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
-import { DemoPaymentNotice, PageHeading } from "./shared";
+import { PageHeading } from "./shared";
 
 export function CustomerSettings() {
-  const demo = useDemo();
-  const { locale } = demo;
+  const { locale, setLocale } = useDemo();
+  const { refresh: refreshSession, clear: clearSession } = useSession();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [prefs, setPrefs] = useState(demo.notificationPreferences);
+  const [prefs, setPrefs] = useState<Record<string, boolean>>({
+    booking: true,
+    inquiry: true,
+    payment: true,
+    vendor: true,
+  });
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -22,27 +28,31 @@ export function CustomerSettings() {
     id: string;
     name: string;
     phone: string;
+    email?: string | null;
     role: string;
     telegramId?: string | null;
   } | null>(null);
   const [accountLoading, setAccountLoading] = useState(true);
 
   useEffect(() => {
-    setPrefs(demo.notificationPreferences);
     fetch("/api/auth/me")
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (data?.status === "authenticated" && data.account) {
           setServerAccount(data.account);
-          setName(data.account.name);
-          setPhone(data.account.phone);
+          setName(data.account.name || "");
+          setPhone(data.account.phone || "");
+          setEmail(data.account.email || "");
+          if (data.account.notificationPreferences) {
+            setPrefs(data.account.notificationPreferences);
+          }
         }
       })
       .catch(() => {})
       .finally(() => setAccountLoading(false));
-  }, [demo.notificationPreferences]);
+  }, []);
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: Record<string, string> = {};
     if (!serverAccount) {
@@ -58,47 +68,59 @@ export function CustomerSettings() {
       setMessage(t("nextStepHint", locale));
       return;
     }
+
     setStatus("loading");
     setMessage("");
-    fetch("/api/auth/me", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.trim() }),
-    })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Unable to save profile");
-        setServerAccount(data.account);
-      })
-      .then(() => {
-        demo.saveNotificationPreferences(prefs);
-        setStatus("success");
-        setMessage("Profile saved to your account.");
-      })
-      .catch((reason) => {
-        setStatus("error");
-        setMessage(reason instanceof Error ? reason.message : "Unable to save profile");
+    try {
+      const response = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          notificationPreferences: prefs,
+        }),
       });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Unable to save profile");
+      setServerAccount(data.account);
+      await refreshSession();
+      setStatus("success");
+      setMessage("Profile saved to your account.");
+    } catch (reason) {
+      setStatus("error");
+      setMessage(reason instanceof Error ? reason.message : "Unable to save profile");
+    }
   }
 
   async function signOut() {
     if (serverAccount) await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    demo.setRole("customer");
+    clearSession();
     setServerAccount(null);
     setStatus("success");
     setMessage("You have been signed out.");
   }
 
-  if (!accountLoading && !serverAccount) {
+  if (accountLoading) {
+    return (
+      <div className="page-stack narrow-form">
+        <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+          <p className="muted">Loading your profile...</p>
+        </section>
+      </div>
+    );
+  }
+
+  if (!serverAccount) {
     return (
       <div className="page-stack narrow-form">
         <PageHeading
           title={t("profileSettingsTitle", locale)}
-          description="Your profile is stored in the Addis Gathering backend."
+          description="Manage your Addis Gathering account."
         />
         <section className="card form-card">
           <p>Please sign in to view and manage your account profile.</p>
-          <Link className="btn btn-primary" href="/sign-in">
+          <Link className="btn btn-primary" href="/login?redirect=/profile">
             Sign in
           </Link>
         </section>
@@ -110,7 +132,7 @@ export function CustomerSettings() {
     <div className="page-stack narrow-form">
       <PageHeading
         title={t("profileSettingsTitle", locale)}
-        description="Manage your Addis Gathering account connected to the Addis Gathering backend."
+        description="Manage your Addis Gathering account details and notification preferences."
       />
       <FormState status={status} locale={locale} message={message}>
         <form className="card form-card" onSubmit={submit} noValidate>
@@ -119,12 +141,10 @@ export function CustomerSettings() {
               <UserRound size={17} aria-hidden="true" />
               {t("profile", locale)}
             </h2>
-            {serverAccount && (
-              <p className="small-note">
-                Signed in as a verified {serverAccount.role.replace("_", " ")} account
-                {serverAccount.telegramId ? " · Telegram connected" : ""}.
-              </p>
-            )}
+            <p className="small-note">
+              Signed in as {serverAccount.role.replace("_", " ")}
+              {serverAccount.telegramId ? " · Telegram connected" : ""}.
+            </p>
             <div className="form-grid-2col">
               <div>
                 <label className="label" htmlFor="settings-name">
@@ -144,13 +164,11 @@ export function CustomerSettings() {
                 </label>
                 <input
                   id="settings-phone"
-                  className={`field ${errors.phone ? "field-error" : ""}`}
+                  className="field"
                   type="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  readOnly={!!serverAccount}
+                  readOnly
                 />
-                {errors.phone && <p className="field-error-text">{errors.phone}</p>}
               </div>
               <div>
                 <label className="label" htmlFor="settings-email">
@@ -173,7 +191,7 @@ export function CustomerSettings() {
                   id="settings-language"
                   className="field"
                   value={locale}
-                  onChange={(event) => demo.setLocale(event.target.value as "en" | "am")}
+                  onChange={(event) => setLocale(event.target.value as "en" | "am")}
                 >
                   <option value="en">{t("languageEnglish", locale)}</option>
                   <option value="am">{t("languageAmharic", locale)}</option>
@@ -203,7 +221,7 @@ export function CustomerSettings() {
           </fieldset>
           <div className="form-actions">
             <button className="btn btn-primary" type="submit" disabled={status === "loading"}>
-              {t("saveChanges", locale)}
+              {status === "loading" ? t("saving", locale) : t("saveChanges", locale)}
             </button>
             <button className="btn btn-secondary" type="button" onClick={signOut}>
               Sign out
@@ -216,16 +234,20 @@ export function CustomerSettings() {
 }
 
 export function StaticCustomerPage({ page }: { page: "about" | "faq" | "terms" | "privacy" }) {
-  const demo = useDemo();
-  const { locale } = demo;
+  const { locale, staticContent } = useDemo();
   if (page === "faq") {
     return (
       <div className="page-stack">
         <PageHeading title={t("faqPageTitle", locale)} />
         <article className="card">
-          <h2>{t("faqQuestion", locale)}</h2>
-          <p>{t("faqAnswer", locale)}</p>
-          <DemoPaymentNotice />
+          <h2>How do venue bookings work?</h2>
+          <p>
+            Choose a venue and date to submit a reservation request. Once confirmed with the required deposit, your hall is held for your event date.
+          </p>
+          <h2>How do vendor inquiries work?</h2>
+          <p>
+            Browse photographers, caterers, decorators, and other service providers in Addis Ababa and send an inquiry directly to receive quotes and availability.
+          </p>
         </article>
       </div>
     );
@@ -235,8 +257,9 @@ export function StaticCustomerPage({ page }: { page: "about" | "faq" | "terms" |
       <div className="page-stack">
         <PageHeading title={t("aboutPageTitle", locale)} />
         <article className="card">
-          <p>{t("aboutPageText", locale)}</p>
-          <p className="inline-notice">{t("sampleStaticContent", locale)}</p>
+          <p>
+            Addis Gathering helps event hosts in Addis Ababa discover venues, check hall availability, submit reservation requests, and coordinate trusted local event vendors in one place.
+          </p>
         </article>
       </div>
     );
@@ -246,8 +269,7 @@ export function StaticCustomerPage({ page }: { page: "about" | "faq" | "terms" |
     <div className="page-stack">
       <PageHeading title={t(page === "terms" ? "termsPageTitle" : "privacyPageTitle", locale)} />
       <article className="card">
-        <p>{demo.staticContent[key] || t("sampleStaticContent", locale)}</p>
-        <p className="inline-notice">{t("sampleStaticContent", locale)}</p>
+        <p>{staticContent[key]}</p>
       </article>
     </div>
   );
@@ -255,14 +277,21 @@ export function StaticCustomerPage({ page }: { page: "about" | "faq" | "terms" |
 
 export function ContactPage() {
   const { locale } = useDemo();
-  const [name, setName] = useState("");
+  const { account } = useSession();
+  const [name, setName] = useState(account?.name || "");
   const [email, setEmail] = useState("");
   const [messageText, setMessageText] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
   const [feedback, setFeedback] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (account?.name && !name) {
+      setName(account.name);
+    }
+  }, [account?.name, name]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: Record<string, string> = {};
     if (!name.trim()) next.name = t("enterName", locale);
@@ -274,17 +303,48 @@ export function ContactPage() {
       setFeedback(t("nextStepHint", locale));
       return;
     }
+
     setStatus("loading");
     setFeedback("");
-    window.setTimeout(() => {
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          message: messageText.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          res.status >= 500
+            ? "Unable to send your message right now. Please try again."
+            : data.error || "Unable to send message"
+        );
+      }
+      setMessageText("");
       setStatus("success");
-      setFeedback(t("contactSuccess", locale));
-    }, 230);
+      setFeedback("Your message has been sent to our team. We will get back to you soon.");
+    } catch (err) {
+      setStatus("error");
+      setFeedback(
+        err instanceof TypeError
+          ? "Unable to connect. Check your internet connection and try again."
+          : err instanceof Error
+          ? err.message
+          : "Unable to send message"
+      );
+    }
   }
 
   return (
     <div className="page-stack narrow-form">
-      <PageHeading title={t("contactPageTitle", locale)} description={t("contactPageHelp", locale)} />
+      <PageHeading
+        title={t("contactPageTitle", locale)}
+        description="Questions about a venue, vendor listing, or booking? Send us a message."
+      />
       <FormState status={status} locale={locale} message={feedback}>
         <form className="card form-card" onSubmit={submit} noValidate>
           <div className="form-grid-2col">
@@ -327,9 +387,9 @@ export function ContactPage() {
             </div>
           </div>
           <button className="btn btn-primary" type="submit" disabled={status === "loading"}>
-            {t("submit", locale)} <ArrowRight size={15} aria-hidden="true" />
+            {status === "loading" ? t("saving", locale) : t("submit", locale)}{" "}
+            <ArrowRight size={15} aria-hidden="true" />
           </button>
-          <p className="small-note">{t("contactPageHelp", locale)}</p>
         </form>
       </FormState>
     </div>

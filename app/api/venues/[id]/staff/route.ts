@@ -33,7 +33,8 @@ export async function GET(req: Request, { params }: RouteParams) {
     const staff = await listVenueStaff(id);
     return NextResponse.json({ status: "ok", staff });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to list staff";
+    console.error("[/api/venues/[id]/staff]", err);
+    const message = "Failed to list staff";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

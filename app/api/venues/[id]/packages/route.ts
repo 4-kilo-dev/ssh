@@ -56,7 +56,8 @@ export async function GET(req: Request, { params }: RouteParams) {
     const packages = await listVenuePackages(id, { includeInactive: false });
     return NextResponse.json({ status: "ok", packages });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to list packages";
+    console.error("[/api/venues/[id]/packages]", err);
+    const message = "Failed to list packages";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

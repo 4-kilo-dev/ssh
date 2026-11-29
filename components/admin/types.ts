@@ -109,12 +109,12 @@ export interface SupportTicketItem {
 
 export type TabKey =
   | "overview"
+  | "vendors"
   | "settlements"
   | "onboard"
   | "ops"
   | "tickets"
-  | "audit"
-  | "simulator";
+  | "audit";
 
 export interface VenueDirectoryItem {
   id: string;

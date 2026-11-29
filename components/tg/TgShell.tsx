@@ -6,6 +6,7 @@ import { Bell } from "lucide-react";
 import { Link, useRouter } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { getTelegramInitData, initTelegram, isTelegramMiniApp, setTelegramBackButton } from "@/lib/telegram";
 import { TgBottomNav } from "@/components/tg/TgBottomNav";
 import { TgSignIn } from "@/components/tg/TgSignIn";
@@ -14,11 +15,11 @@ const rootTabs = ["/", "/venues", "/vendors", "/my-event", "/profile"];
 
 /**
  * Mobile chrome for the Telegram Mini App: a compact top bar plus the bottom
- * navigation. The web header, footer and demo-notice strip are intentionally
- * absent — AppShell skips them for /tg.
+ * navigation.
  */
 export function TgShell({ children }: { children: React.ReactNode }) {
   const { locale, setLocale, hydrateFromServer, hydrateCatalogFromServer } = useDemo();
+  const { adopt: adoptSession } = useSession();
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -28,7 +29,6 @@ export function TgShell({ children }: { children: React.ReactNode }) {
   const logical = pathname.replace(/^\/tg(?=\/|$)/, "") || "/";
   const atRootTab = rootTabs.includes(logical);
 
-  // Boot telegram-web-app.js (no-op in a normal browser).
   useEffect(() => { initTelegram(); }, []);
   useEffect(() => {
     let cancelled = false;
@@ -46,28 +46,35 @@ export function TgShell({ children }: { children: React.ReactNode }) {
       const inTelegram = isTelegramMiniApp();
       setTelegramMode(inTelegram);
       if (!inTelegram) { loadCatalog().catch(() => setAuthState("authenticated")); return; }
-    const hydrate = (account: { account?: { id: string; name: string; phone?: string; role: string; telegramId?: string | null }; status?: string } | null) => {
-      if (!account?.account || account.status !== "authenticated") return;
-      const authenticated = account.account;
-      return Promise.all([
-        fetch("/api/venues").then((response) => response.ok ? response.json() : { venues: [] }),
-        fetch("/api/vendors?limit=100").then((response) => response.ok ? response.json() : { vendors: [] }),
-        fetch("/api/bookings").then((response) => response.ok ? response.json() : []),
-      ]).then(([venueData, vendorData, bookings]) => {
-        if (cancelled) return;
-        hydrateFromServer({ account: authenticated, venues: venueData.venues || [], vendors: vendorData.vendors || [], bookings: Array.isArray(bookings) ? bookings : [] });
-        setAuthState("authenticated");
-      });
-    };
-    fetch("/api/auth/me").then(async (response) => {
-      if (response.ok) return response.json();
-      const initData = getTelegramInitData();
-      if (!initData) { setAuthState("unauthenticated"); return null; }
-      const authResponse = await fetch("/api/auth/telegram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData }) });
-      const auth = await authResponse.json();
-      if (auth.needsPassword) { setAuthState("needs_password"); if (search.get("setup") !== "password") router.replace("/?setup=password"); }
-      return auth.status === "ok" ? auth : null;
-    }).then((account) => { if (account?.status === "authenticated") return hydrate(account); if (search.get("setup") !== "password") setAuthState("unauthenticated"); }).catch(() => setAuthState("unauthenticated"));
+      const hydrate = (account: { account?: { id: string; name: string; phone?: string; role: string; telegramId?: string | null }; status?: string } | null) => {
+        if (!account?.account || account.status !== "authenticated") return;
+        const authenticated = account.account;
+        adoptSession({
+          id: authenticated.id,
+          name: authenticated.name,
+          phone: authenticated.phone ?? "",
+          role: authenticated.role,
+          telegramId: authenticated.telegramId ?? null,
+        });
+        return Promise.all([
+          fetch("/api/venues").then((response) => response.ok ? response.json() : { venues: [] }),
+          fetch("/api/vendors?limit=100").then((response) => response.ok ? response.json() : { vendors: [] }),
+          fetch("/api/bookings").then((response) => response.ok ? response.json() : []),
+        ]).then(([venueData, vendorData, bookings]) => {
+          if (cancelled) return;
+          hydrateFromServer({ account: authenticated, venues: venueData.venues || [], vendors: vendorData.vendors || [], bookings: Array.isArray(bookings) ? bookings : [] });
+          setAuthState("authenticated");
+        });
+      };
+      fetch("/api/auth/me").then(async (response) => {
+        if (response.ok) return response.json();
+        const initData = getTelegramInitData();
+        if (!initData) { setAuthState("unauthenticated"); return null; }
+        const authResponse = await fetch("/api/auth/telegram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData }) });
+        const auth = await authResponse.json();
+        if (auth.needsPassword) { setAuthState("needs_password"); if (search.get("setup") !== "password") router.replace("/?setup=password"); }
+        return auth.status === "ok" ? auth : null;
+      }).then((account) => { if (account?.status === "authenticated") return hydrate(account); if (search.get("setup") !== "password") setAuthState("unauthenticated"); }).catch(() => setAuthState("unauthenticated"));
     };
     let attempts = 0;
     const waitForTelegram = () => {
@@ -78,21 +85,12 @@ export function TgShell({ children }: { children: React.ReactNode }) {
     };
     waitForTelegram();
     return () => { cancelled = true; };
-  // This runs once when the Telegram shell mounts; hydrateFromServer only uses setState.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { document.documentElement.lang = locale; document.documentElement.dir = "ltr"; }, [locale]);
 
-  // Telegram's native Back button, hidden on the four root tabs.
   useEffect(() => setTelegramBackButton(!atRootTab, () => router.back()), [atRootTab, router]);
 
-  // Deep link in either language, e.g. /tg?lang=am — handy for the sales team.
-  //
-  // Written as a convergent effect rather than a one-shot: DemoProvider loads
-  // its persisted state in its own mount effect, and child effects run first, so
-  // the stored locale can land *after* this one. Re-applying only while the
-  // locale differs settles once it sticks, and cannot loop — every store setter
-  // is recreated when store data changes, so calling one unconditionally would.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("lang");
     if (requested !== "am" && requested !== "en") return;

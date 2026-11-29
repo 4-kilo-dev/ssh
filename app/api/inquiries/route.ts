@@ -51,8 +51,9 @@ export async function GET(req: Request) {
     const convs = await listConversationsForAccount(auth.account.id, venueId);
     return NextResponse.json(await attachConversationDetails(convs, auth.account.id));
   } catch (err: any) {
+    console.error("[/api/inquiries]", err);
     return NextResponse.json(
-      { error: err.message || "Failed to list inquiries" },
+      { error: "Failed to list inquiries" },
       { status: 500 }
     );
   }

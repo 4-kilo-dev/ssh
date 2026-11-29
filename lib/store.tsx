@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useMemo, useState } from "react";
 import { initialMockState, mockAdminStaff, vendorCategories, type AdminStaff, type AdminStaffRole, type Booking, type BookingStatus, type Customer, type FeeStatement, type Inquiry, type InquiryStatus, type Payment, type PaymentStatus, type Venue, type Vendor } from "./mock-data";
 import type { Locale } from "./i18n";
 
@@ -15,6 +15,7 @@ export type DemoData = {
   locale: Locale; role: DemoRole; staffRole: StaffRole; previewVendorId: string; paymentOutcome: "success" | "failure" | "pending";
   contactVenueAfterDeposit: boolean; contactVendorAfterAcceptance: boolean;
   feeTiming: "inquiry sent" | "vendor confirms" | "admin confirms";
+  catalogReady: boolean;
 };
 
 type DemoContextValue = DemoData & {
@@ -23,10 +24,11 @@ type DemoContextValue = DemoData & {
   setContactRules: (venue: boolean, vendor: boolean) => void;
   createBooking: (input: Omit<Booking, "id" | "status" | "createdAt" | "source"> & { id?: string; source?: Booking["source"] }) => Booking;
   updateBooking: (booking: Booking) => void;
-  simulatePayment: (bookingId: string) => { outcome: DemoData["paymentOutcome"]; payment: Payment; booking: Booking | undefined };
   setBookingStatus: (id: string, status: BookingStatus) => void; rescheduleBooking: (id: string, date: string) => void;
   createInquiry: (input: Omit<Inquiry, "id" | "status">) => Inquiry; setInquiryStatus: (id: string, status: InquiryStatus, response?: string, actor?: "vendor" | "admin") => void;
-  toggleSaved: (vendorId: string) => void; toggleSavedVenue: (venueId: string) => void; recordRefund: (paymentId: string) => void;
+  toggleSaved: (vendorId: string) => void; toggleSavedVenue: (venueId: string) => void;
+  setSavedState: (input: { venues: string[]; vendors: string[] }) => void;
+  recordRefund: (paymentId: string) => void;
   saveVenue: (venue: Venue) => void; saveVendor: (vendor: Vendor) => void; removeVendor: (vendorId: string) => void; saveCustomer: (customer: Customer) => void;
   saveStaffAccount: (account: AdminStaff) => void; setFeeRecord: (id: string, status: FeeStatement["status"], amount?: number) => void;
   saveRevenueModel: (mode: DemoData["commissionMode"], value: number, overrides: Record<string, number>, leadFees: Record<string, number>) => void;
@@ -42,14 +44,23 @@ const defaults: DemoData = {
   bookings: initialMockState.bookings, inquiries: initialMockState.inquiries, payments: initialMockState.payments,
   venues: initialMockState.venues, vendors: initialMockState.vendors, customers: initialMockState.customers, staffAccounts: mockAdminStaff, auditLog: [], categories: [...vendorCategories],
   commissionMode: "percentage", commissionValue: 10, venueCommissionOverrides: {}, leadFeesByCategory: Object.fromEntries(vendorCategories.map((category) => [category, 1000])),
-  staticContent: { faq_en: "Frequently asked questions for Addis Gathering.", faq_am: "ተደጋጋሚ ጥያቄዎች።", terms_en: "Sample terms of service.", terms_am: "የአገልግሎት ውሎች ማሳያ።", privacy_en: "Sample privacy notice.", privacy_am: "የግላዊነት ማስታወቂያ ማሳያ።" },
+  staticContent: {
+    faq_en: "Frequently asked questions for Addis Gathering.",
+    faq_am: "ተደጋጋሚ ጥያቄዎች።",
+    terms_en: "Addis Gathering connects event hosts in Addis Ababa with verified venues and event service vendors. Confirmed reservations and deposit rules follow each venue's published terms.",
+    terms_am: "አዲስ ጋዘሪንግ በአዲስ አበባ ውስጥ የዝግጅት ቦታዎችን እና አገልግሎት ሰጪዎችን ያገናኛል።",
+    privacy_en: "Addis Gathering stores only the account, booking, and inquiry details required to operate your event reservations and vendor communications.",
+    privacy_am: "አዲስ ጋዘሪንግ የመለያ፣ የቦታ ማስያዝ እና የመልዕክት መረጃዎን ለአገልግሎቱ ብቻ ይጠቀማል።",
+  },
   notificationPreferences: { booking: true, inquiry: true, payment: true, vendor: true },
-  fees: initialMockState.fees, savedVendors: initialMockState.savedVendors, savedVenues: [], locale: "en", role: "customer", previewVendorId: "vendor-1",
+  fees: initialMockState.fees, savedVendors: initialMockState.savedVendors, savedVenues: [], locale: "en", role: "customer", previewVendorId: "",
   staffRole: "Super Admin", paymentOutcome: "success", contactVenueAfterDeposit: true,
   contactVendorAfterAcceptance: true, feeTiming: "vendor confirms",
+  catalogReady: false,
 };
 const Context = createContext<DemoContextValue | null>(null);
-const storageKey = "addis-venue-live-v1";
+const legacyStorageKey = "addis-venue-live-v1";
+const localeStorageKey = "addis-gathering-locale";
 
 function mapServerVenue(venue: any): Venue {
   const packages = Array.isArray(venue.packages)
@@ -72,7 +83,7 @@ function mapServerVenue(venue: any): Venue {
     name: venue.name,
     area: venue.area,
     type: venue.type,
-    capacity: venue.maxCapacity || 350,
+    capacity: venue.maxCapacity || 0,
     price: Number(venue.minPriceEtb ?? venue.startingPriceEtb ?? 0),
     description: venue.description || "",
     amenities: venue.amenities || [],
@@ -82,25 +93,53 @@ function mapServerVenue(venue: any): Venue {
     verified: Boolean(venue.verified),
     boostStatus: venue.boostStatus ?? "standard",
     settlementMode: venue.settlementMode ?? null,
-    rating: 4.8,
+    rating: undefined,
     imageLabel: venue.name,
-    photos: venue.photos || [],
+    photos: Array.isArray(venue.photos) ? venue.photos : [],
+    contact: venue.contactPhone || venue.contactEmail || undefined,
+    policies: venue.policies || undefined,
   };
 }
 
 function mapServerVendor(vendor: any): Vendor {
+  const parsedRange = Number.parseInt(vendor.priceRange?.replace(/[^0-9]/g, "") || "0", 10);
+  const startingPrice =
+    typeof vendor.startingPriceEtb === "number" && vendor.startingPriceEtb > 0
+      ? vendor.startingPriceEtb
+      : Number.isFinite(parsedRange) && parsedRange > 0
+      ? parsedRange
+      : 0;
   return {
     id: vendor.id,
     name: vendor.name,
     category: vendor.category,
     area: vendor.area || "Addis Ababa",
-    startingPrice: Number.parseInt(vendor.priceRange?.replace(/[^0-9]/g, "") || "0", 10) || 15000,
-    services: [vendor.category],
-    status: "Active",
+    startingPrice,
+    services:
+      Array.isArray(vendor.services) && vendor.services.length > 0
+        ? vendor.services
+        : [vendor.category],
+    status:
+      vendor.status === "pending"
+        ? "Pending"
+        : vendor.status === "suspended"
+        ? "Suspended"
+        : "Active",
+    applicationStatus:
+      vendor.applicationStatus === "needs_changes"
+        ? "Needs changes"
+        : vendor.applicationStatus === "rejected"
+        ? "Rejected"
+        : vendor.applicationStatus === "pending"
+        ? "Pending"
+        : "Approved",
+    reviewNote: vendor.reviewNote ?? null,
     description: vendor.description || "",
     contact: vendor.phone || vendor.email || undefined,
     verified: Boolean(vendor.verified),
     boostStatus: vendor.boostStatus ?? "standard",
+    media: Array.isArray(vendor.media) ? vendor.media : [],
+    videos: Array.isArray(vendor.videos) ? vendor.videos : [],
   };
 }
 
@@ -110,91 +149,42 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<DemoData>;
-        setData({ ...defaults, ...parsed });
+      localStorage.removeItem(legacyStorageKey);
+      const savedLocale = localStorage.getItem(localeStorageKey);
+      if (savedLocale === "en" || savedLocale === "am") {
+        setData((s) => (s.locale === savedLocale ? s : { ...s, locale: savedLocale }));
       }
-    } catch { /* Invalid browser sample state starts clean. */ }
+    } catch { /* Ignore storage access errors. */ }
     setReady(true);
   }, []);
-  useEffect(() => {
-    if (ready) localStorage.setItem(storageKey, JSON.stringify(data));
-  }, [data, ready]);
 
-  const value = useMemo<DemoContextValue>(() => ({
-    ...data,
-    setRole: (role) => setData((s) => ({ ...s, role })),
-    setStaffRole: (staffRole) => setData((s) => ({ ...s, staffRole })),
-    setLocale: (locale) => setData((s) => ({ ...s, locale })),
-    setPreviewVendorId: (previewVendorId) => setData((s) => ({ ...s, previewVendorId })),
-    setPaymentOutcome: (paymentOutcome) => setData((s) => ({ ...s, paymentOutcome })),
-    setFeeTiming: (feeTiming) => setData((s) => ({ ...s, feeTiming })),
-    setContactRules: (contactVenueAfterDeposit, contactVendorAfterAcceptance) => setData((s) => ({ ...s, contactVenueAfterDeposit, contactVendorAfterAcceptance })),
-    createBooking: (input) => {
-      const booking: Booking = { ...input, id: input.id || `BK-${Date.now()}`, status: "Requested", createdAt: new Date().toISOString().slice(0, 10), source: input.source || "Platform" };
-      setData((s) => ({ ...s, bookings: [booking, ...s.bookings] }));
-      return booking;
-    },
-    updateBooking: (booking) => setData((s) => ({ ...s, bookings: s.bookings.some((item) => item.id === booking.id) ? s.bookings.map((item) => item.id === booking.id ? booking : item) : [booking, ...s.bookings] })),
-    simulatePayment: (bookingId) => {
-      const current = data.bookings.find((booking) => booking.id === bookingId);
-      if (!current) return { outcome: data.paymentOutcome, payment: { id: `PAY-${Date.now()}`, bookingId, amount: 0, status: "Failure", date: new Date().toISOString().slice(0, 10), kind: "Deposit" }, booking: undefined };
-      const status: PaymentStatus = data.paymentOutcome === "success" ? "Success" : data.paymentOutcome === "failure" ? "Failure" : "Pending";
-      const updated: Booking = data.paymentOutcome === "success" ? { ...current, status: "Reserved" } : { ...current, status: "Requested" };
-      const payment: Payment = { id: `PAY-${Date.now()}`, bookingId, amount: current.deposit, status, date: new Date().toISOString().slice(0, 10), kind: "Deposit" };
-      setData((s) => ({ ...s, bookings: s.bookings.map((booking) => booking.id === bookingId ? updated : booking), payments: [payment, ...s.payments] }));
-      return { outcome: data.paymentOutcome, payment, booking: updated };
-    },
-    setBookingStatus: (id, status) => setData((s) => ({ ...s, bookings: s.bookings.map((booking) => booking.id === id ? { ...booking, status } : booking) })),
-    rescheduleBooking: (id, eventDate) => setData((s) => ({ ...s, bookings: s.bookings.map((booking) => booking.id === id ? { ...booking, eventDate, status: "Requested" } : booking) })),
-    createInquiry: (input) => {
-      const inquiry: Inquiry = { ...input, id: `IN-${Date.now()}-${Math.floor(Math.random() * 1000)}`, status: "New" };
-      const category = data.vendors.find((vendor) => vendor.id === input.vendorId)?.category || "";
-      const fee: FeeStatement | undefined = data.feeTiming === "inquiry sent" ? { id: `FEE-${Date.now()}-${Math.floor(Math.random() * 1000)}`, vendorId: input.vendorId, inquiryId: inquiry.id, amount: data.leadFeesByCategory[category] ?? 1000, status: "Outstanding", date: new Date().toISOString().slice(0, 10) } : undefined;
-      setData((s) => ({ ...s, inquiries: [inquiry, ...s.inquiries], fees: fee ? [fee, ...s.fees] : s.fees }));
-      return inquiry;
-    },
-    setInquiryStatus: (id, status, response, actor = "vendor") => setData((s) => {
-      const inquiry = s.inquiries.find((item) => item.id === id);
-      const timingMatches = (s.feeTiming === "vendor confirms" && actor === "vendor") || (s.feeTiming === "admin confirms" && actor === "admin");
-      const shouldCreateFee = status === "Confirmed" && timingMatches && inquiry && !s.fees.some((fee) => fee.inquiryId === id);
-      const category = inquiry ? s.vendors.find((vendor) => vendor.id === inquiry.vendorId)?.category || "" : "";
-      const fee: FeeStatement | undefined = shouldCreateFee ? { id: `FEE-${Date.now()}`, vendorId: inquiry.vendorId, inquiryId: id, amount: s.leadFeesByCategory[category] ?? 1000, status: "Outstanding", date: new Date().toISOString().slice(0, 10) } : undefined;
-      return { ...s, inquiries: s.inquiries.map((item) => item.id === id ? { ...item, status, ...(response ? { response } : {}) } : item), fees: fee ? [fee, ...s.fees] : s.fees };
-    }),
-    toggleSaved: (vendorId) => setData((s) => ({ ...s, savedVendors: s.savedVendors.includes(vendorId) ? s.savedVendors.filter((id) => id !== vendorId) : [vendorId, ...s.savedVendors] })),
-    toggleSavedVenue: (venueId) => setData((s) => ({ ...s, savedVenues: (s.savedVenues ?? []).includes(venueId) ? s.savedVenues.filter((id) => id !== venueId) : [venueId, ...(s.savedVenues ?? [])] })),
-    recordRefund: (paymentId) => setData((s) => { const payment = s.payments.find((item) => item.id === paymentId); if (!payment || payment.status === "Refunded") return s; const record: AuditRecord = { id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditRefundRecorded", details: `${payment.id} · ETB ${payment.amount}` }; return { ...s, payments: s.payments.map((item) => item.id === paymentId ? { ...item, status: "Refunded", kind: "Refund" } : item), auditLog: [record, ...s.auditLog] }; }),
-    saveVenue: (venue) => setData((s) => ({ ...s, venues: s.venues.some((item) => item.id === venue.id) ? s.venues.map((item) => item.id === venue.id ? venue : item) : [venue, ...s.venues], auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditVenueSaved", details: venue.name }, ...s.auditLog] })),
-    saveVendor: (vendor) => setData((s) => ({ ...s, vendors: s.vendors.some((item) => item.id === vendor.id) ? s.vendors.map((item) => item.id === vendor.id ? vendor : item) : [vendor, ...s.vendors], auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditVendorUpdated", details: `${vendor.name} · ${vendor.status}` }, ...s.auditLog] })),
-    removeVendor: (vendorId) => setData((s) => { const vendor = s.vendors.find((item) => item.id === vendorId); if (!vendor) return s; return { ...s, vendors: s.vendors.filter((item) => item.id !== vendorId), auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditVendorRemoved", details: vendor.name }, ...s.auditLog] }; }),
-    saveCustomer: (customer) => setData((s) => { const previous = s.customers.find((item) => item.id === customer.id); const renamed = !!previous && previous.name !== customer.name; return { ...s, customers: s.customers.some((item) => item.id === customer.id) ? s.customers.map((item) => item.id === customer.id ? customer : item) : [customer, ...s.customers], bookings: renamed ? s.bookings.map((item) => item.customer === previous!.name ? { ...item, customer: customer.name } : item) : s.bookings, inquiries: renamed ? s.inquiries.map((item) => item.customer === previous!.name ? { ...item, customer: customer.name } : item) : s.inquiries, auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditCustomerSaved", details: customer.name }, ...s.auditLog] }; }),
-    saveStaffAccount: (account) => setData((s) => ({ ...s, staffAccounts: s.staffAccounts.some((item) => item.id === account.id) ? s.staffAccounts.map((item) => item.id === account.id ? account : item) : [account, ...s.staffAccounts], auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditStaffRoleUpdated", details: `${account.name} · ${account.role}` }, ...s.auditLog] })),
-    setFeeRecord: (id, status, amount) => setData((s) => { const fee = s.fees.find((item) => item.id === id); if (!fee) return s; const updated = { ...fee, status, ...(amount !== undefined ? { amount } : {}) }; const record: AuditRecord = { id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: status === "Waived" ? "auditFeeWaived" : amount !== undefined && amount !== fee.amount ? "auditFeeAdjusted" : "auditFeeStatusUpdated", details: `${id} · ${status}${amount !== undefined ? ` · ETB ${amount}` : ""}` }; return { ...s, fees: s.fees.map((item) => item.id === id ? updated : item), auditLog: [record, ...s.auditLog] }; }),
-    saveRevenueModel: (commissionMode, commissionValue, venueCommissionOverrides, leadFeesByCategory) => setData((s) => ({ ...s, commissionMode, commissionValue, venueCommissionOverrides, leadFeesByCategory, auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditRevenueModelUpdated", details: `${commissionMode} · ${commissionValue}` }, ...s.auditLog] })),
-    saveCategories: (categories) => setData((s) => ({ ...s, categories, auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditCategoriesUpdated", details: categories.join(", ") }, ...s.auditLog] })),
-    saveStaticContent: (staticContent) => setData((s) => ({ ...s, staticContent, auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditStaticContentUpdated", details: "FAQ, Terms, Privacy" }, ...s.auditLog] })),
-    saveNotificationPreferences: (notificationPreferences) => setData((s) => ({ ...s, notificationPreferences, auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action: "auditNotificationSettingsUpdated", details: "Preference changes" }, ...s.auditLog] })),
-    addAuditRecord: (action, details) => setData((s) => ({ ...s, auditLog: [{ id: `AUD-${Date.now()}`, at: new Date().toISOString(), actor: s.staffRole, action, details }, ...s.auditLog] })),
-    isDateHeld: (venueId, date, exceptId) => data.bookings.some((booking) => booking.id !== exceptId && booking.venueId === venueId && booking.eventDate === date && (booking.status === "Reserved" || booking.status === "Confirmed")),
-    conflictsFor: (booking) => data.bookings.filter((item) => item.id !== booking.id && item.venueId === booking.venueId && item.eventDate === booking.eventDate && item.status === "Requested" && data.bookings.some((held) => held.venueId === item.venueId && held.eventDate === item.eventDate && (held.status === "Reserved" || held.status === "Confirmed"))),
-    hydrateCatalogFromServer: ({ venues, vendors }) => setData((s) => ({
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      localStorage.setItem(localeStorageKey, data.locale);
+    } catch { /* Ignore storage access errors. */ }
+  }, [data.locale, ready]);
+
+  const hydrateCatalogFromServer = useCallback<DemoContextValue["hydrateCatalogFromServer"]>(({ venues, vendors }) => setData((s) => ({
       ...s,
       venues: venues.map(mapServerVenue),
       vendors: vendors.map(mapServerVendor),
-      categories: Array.from(new Set(vendors.map((vendor: any) => vendor.category))),
-    })),
-    hydrateFromServer: ({ account, venues, vendors = [], bookings }) => setData((s) => ({
+      categories: Array.from(new Set([...vendorCategories, ...vendors.map((vendor: any) => vendor.category)])),
+      catalogReady: true,
+    })), []);
+
+  const hydrateFromServer = useCallback<DemoContextValue["hydrateFromServer"]>(({ account, venues, vendors, bookings }) => setData((s) => ({
       ...s,
-      role: "customer",
       customers: [
-        { ...s.customers[0], id: account.id, name: account.name, phone: account.phone || "" },
-        ...s.customers.filter((item) => item.id !== account.id && item.id !== "customer-1"),
+        { id: account.id, name: account.name, phone: account.phone || "" },
       ],
       venues: venues.map(mapServerVenue),
-      vendors: vendors.map(mapServerVendor),
-      categories: Array.from(new Set(vendors.map((vendor: any) => vendor.category))),
+      ...(vendors
+        ? {
+            vendors: vendors.map(mapServerVendor),
+            categories: Array.from(new Set([...vendorCategories, ...vendors.map((vendor: any) => vendor.category)])),
+          }
+        : {}),
       bookings: bookings.map((booking: any) => ({
         id: booking.id,
         venueId: booking.venueId,
@@ -210,8 +200,143 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         source: "Platform",
         notes: booking.notes || undefined,
       })),
-    })),
-  }), [data]);
+    })), []);
+
+  const setSavedState = useCallback<DemoContextValue["setSavedState"]>(
+    ({ venues, vendors }) =>
+      setData((s) => ({ ...s, savedVenues: venues, savedVendors: vendors })),
+    []
+  );
+
+  const toggleSaved = useCallback<DemoContextValue["toggleSaved"]>((vendorId) => {
+    let nextSaved = true;
+    setData((s) => {
+      const exists = s.savedVendors.includes(vendorId);
+      nextSaved = !exists;
+      return {
+        ...s,
+        savedVendors: exists
+          ? s.savedVendors.filter((id) => id !== vendorId)
+          : [vendorId, ...s.savedVendors],
+      };
+    });
+    fetch("/api/saved", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "vendor", id: vendorId, saved: nextSaved }),
+    })
+      .then(async (res) => {
+        if (res.status === 401 && typeof window !== "undefined") {
+          window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+          return;
+        }
+        if (res.ok) {
+          const payload = await res.json();
+          setData((s) => ({
+            ...s,
+            savedVenues: Array.isArray(payload.venues) ? payload.venues : s.savedVenues,
+            savedVendors: Array.isArray(payload.vendors) ? payload.vendors : s.savedVendors,
+          }));
+        } else {
+          setData((s) => ({
+            ...s,
+            savedVendors: nextSaved
+              ? s.savedVendors.filter((id) => id !== vendorId)
+              : [vendorId, ...s.savedVendors],
+          }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggleSavedVenue = useCallback<DemoContextValue["toggleSavedVenue"]>((venueId) => {
+    let nextSaved = true;
+    setData((s) => {
+      const list = s.savedVenues ?? [];
+      const exists = list.includes(venueId);
+      nextSaved = !exists;
+      return {
+        ...s,
+        savedVenues: exists ? list.filter((id) => id !== venueId) : [venueId, ...list],
+      };
+    });
+    fetch("/api/saved", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "venue", id: venueId, saved: nextSaved }),
+    })
+      .then(async (res) => {
+        if (res.status === 401 && typeof window !== "undefined") {
+          window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+          return;
+        }
+        if (res.ok) {
+          const payload = await res.json();
+          setData((s) => ({
+            ...s,
+            savedVenues: Array.isArray(payload.venues) ? payload.venues : s.savedVenues,
+            savedVendors: Array.isArray(payload.vendors) ? payload.vendors : s.savedVendors,
+          }));
+        } else {
+          setData((s) => ({
+            ...s,
+            savedVenues: nextSaved
+              ? (s.savedVenues ?? []).filter((id) => id !== venueId)
+              : [venueId, ...(s.savedVenues ?? [])],
+          }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const setRole = useCallback<DemoContextValue["setRole"]>(
+    (role) => setData((s) => (s.role === role ? s : { ...s, role })),
+    []
+  );
+  const setLocale = useCallback<DemoContextValue["setLocale"]>(
+    (locale) => setData((s) => (s.locale === locale ? s : { ...s, locale })),
+    []
+  );
+
+  const value = useMemo<DemoContextValue>(() => ({
+    ...data,
+    setRole,
+    setStaffRole: (staffRole) => setData((s) => ({ ...s, staffRole })),
+    setLocale,
+    setPreviewVendorId: (previewVendorId) => setData((s) => ({ ...s, previewVendorId })),
+    setPaymentOutcome: (paymentOutcome) => setData((s) => ({ ...s, paymentOutcome })),
+    setFeeTiming: (feeTiming) => setData((s) => ({ ...s, feeTiming })),
+    setContactRules: (contactVenueAfterDeposit, contactVendorAfterAcceptance) => setData((s) => ({ ...s, contactVenueAfterDeposit, contactVendorAfterAcceptance })),
+    createBooking: (input) => {
+      const booking: Booking = { ...input, id: input.id || `BK-${Date.now()}`, status: "Requested", createdAt: new Date().toISOString().slice(0, 10), source: input.source || "Platform" };
+      setData((s) => ({ ...s, bookings: [booking, ...s.bookings] }));
+      return booking;
+    },
+    updateBooking: (booking) => setData((s) => ({ ...s, bookings: s.bookings.some((item) => item.id === booking.id) ? s.bookings.map((item) => item.id === booking.id ? booking : item) : [booking, ...s.bookings] })),
+    setBookingStatus: (id, status) => setData((s) => ({ ...s, bookings: s.bookings.map((booking) => booking.id === id ? { ...booking, status } : booking) })),
+    rescheduleBooking: (id, eventDate) => setData((s) => ({ ...s, bookings: s.bookings.map((booking) => booking.id === id ? { ...booking, eventDate, status: "Requested" } : booking) })),
+    createInquiry: (input) => ({ ...input, id: "", status: "New" }),
+    setInquiryStatus: () => {},
+    toggleSaved,
+    toggleSavedVenue,
+    setSavedState,
+    recordRefund: () => {},
+    saveVenue: () => {},
+    saveVendor: () => {},
+    removeVendor: () => {},
+    saveCustomer: () => {},
+    saveStaffAccount: () => {},
+    setFeeRecord: () => {},
+    saveRevenueModel: () => {},
+    saveCategories: () => {},
+    saveStaticContent: () => {},
+    saveNotificationPreferences: (notificationPreferences) => setData((s) => ({ ...s, notificationPreferences })),
+    addAuditRecord: () => {},
+    isDateHeld: (venueId, date, exceptId) => data.bookings.some((booking) => booking.id !== exceptId && booking.venueId === venueId && booking.eventDate === date && (booking.status === "Reserved" || booking.status === "Confirmed")),
+    conflictsFor: () => [],
+    hydrateCatalogFromServer,
+    hydrateFromServer,
+  }), [data, hydrateCatalogFromServer, hydrateFromServer, setLocale, setRole, setSavedState, toggleSaved, toggleSavedVenue]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

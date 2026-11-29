@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Link } from "@/lib/nav";
-import { ArrowRight, Heart, Search, SlidersHorizontal, Star, Users, X } from "lucide-react";
+import { ArrowRight, Heart, Search, ShieldCheck, SlidersHorizontal, Users, X } from "lucide-react";
 import type { Vendor } from "@/lib/mock-data";
 import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
@@ -16,6 +16,7 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
   const { locale, savedVendors, toggleSaved } = useDemo();
   const isSaved = savedVendors.includes(vendor.id);
   const boosted = (vendor as Vendor & { boostStatus?: string }).boostStatus === "boosted";
+  const imageSrc = vendor.media?.[0] || vendorImage(vendor.category);
   return (
     <article className="venue-card vendor-market-card card">
       <div className="venue-image-wrap-rel">
@@ -26,8 +27,8 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
         >
           <img
             className="venue-image"
-            src={vendorImage(vendor.category)}
-            alt={`${localCategory(vendor.category, locale)} sample portfolio`}
+            src={imageSrc}
+            alt={`${vendor.name} — ${localCategory(vendor.category, locale)}`}
             loading="lazy"
             onError={(event) => {
               event.currentTarget.src = "/images/vendor-generic-1.svg";
@@ -37,10 +38,12 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
             <Users size={13} aria-hidden="true" />
             {vendor.area}
           </span>
-          <span className="card-toprated">
-            <Star size={12} fill="currentColor" aria-hidden="true" />
-            {t("topRated", locale)}
-          </span>
+          {vendor.verified && (
+            <span className="card-toprated">
+              <ShieldCheck size={12} aria-hidden="true" />
+              Verified
+            </span>
+          )}
         </Link>
         <button
           type="button"
@@ -68,11 +71,17 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
             {vendor.area}
           </span>
           <span>
-            {t("startingAt", locale)} <strong>{formatETB(vendor.startingPrice, locale)}</strong>
+            {vendor.startingPrice > 0 ? (
+              <>
+                {t("startingAt", locale)} <strong>{formatETB(vendor.startingPrice, locale)}</strong>
+              </>
+            ) : (
+              <strong>Price on request</strong>
+            )}
           </span>
         </div>
         <div className="tag-list">
-          {boosted && <span className="tag">Boosted</span>}
+          {boosted && <span className="tag">Featured</span>}
           {vendor.services.slice(0, 3).map((service) => (
             <span className="tag" key={service}>
               {service}

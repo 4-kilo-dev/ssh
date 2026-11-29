@@ -23,9 +23,12 @@ import {
   accounts,
   subscriptions,
   type Vendor,
+  type VendorApplicationStatus,
   type VendorBoostStatus,
+  type VendorStatus,
 } from "../db/schema";
 import { logAuditEvent } from "./audit-service";
+import { createNotification } from "./notification-service";
 
 export interface CreateVendorInput {
   ownerId: string;
@@ -33,15 +36,22 @@ export interface CreateVendorInput {
   category: string;
   description?: string | null;
   priceRange?: string | null;
+  startingPriceEtb?: number | null;
   phone?: string | null;
   email?: string | null;
   area?: string | null;
+  services?: string[];
+  media?: string[];
+  videos?: string[];
+  status?: VendorStatus;
+  applicationStatus?: VendorApplicationStatus;
 }
 
 export interface ListVendorsOptions {
   category?: string;
   area?: string;
   verifiedOnly?: boolean;
+  includeAllStatuses?: boolean;
   limit?: number;
 }
 
@@ -52,9 +62,16 @@ export interface UpdateVendorInput {
   category?: string;
   description?: string | null;
   priceRange?: string | null;
+  startingPriceEtb?: number | null;
   phone?: string | null;
   email?: string | null;
   area?: string | null;
+  services?: string[];
+  media?: string[];
+  videos?: string[];
+  status?: VendorStatus;
+  applicationStatus?: VendorApplicationStatus;
+  reviewNote?: string | null;
 }
 
 export interface SetVendorBoostInput {
@@ -96,9 +113,18 @@ export async function createVendor(input: CreateVendorInput): Promise<Vendor> {
       category: input.category.trim(),
       description: input.description?.trim() ?? null,
       priceRange: input.priceRange?.trim() ?? null,
+      startingPriceEtb:
+        typeof input.startingPriceEtb === "number" && Number.isFinite(input.startingPriceEtb)
+          ? Math.round(input.startingPriceEtb)
+          : null,
       phone: input.phone?.trim() ?? null,
       email: input.email?.trim() ?? null,
       area: input.area?.trim() ?? null,
+      services: Array.isArray(input.services) ? input.services.map((s) => s.trim()).filter(Boolean) : [],
+      media: Array.isArray(input.media) ? input.media.map((s) => s.trim()).filter(Boolean) : [],
+      videos: Array.isArray(input.videos) ? input.videos.map((s) => s.trim()).filter(Boolean) : [],
+      status: input.status ?? "active",
+      applicationStatus: input.applicationStatus ?? "approved",
       verified: false,
       boostStatus: "standard",
       boostScore: 0,
@@ -149,20 +175,26 @@ export async function listVendorsByOwner(ownerId: string): Promise<Vendor[]> {
  */
 export async function listVendors(options?: ListVendorsOptions): Promise<Vendor[]> {
   const db = getDb();
-  const conditions = [
-    notExists(
-      db
-        .select({ id: subscriptions.id })
-        .from(subscriptions)
-        .where(
-          and(
-            eq(subscriptions.partnerType, "vendor"),
-            eq(subscriptions.partnerId, vendors.id),
-            eq(subscriptions.status, "suspended")
+  const conditions = [];
+
+  if (!options?.includeAllStatuses) {
+    conditions.push(eq(vendors.status, "active"));
+    conditions.push(eq(vendors.applicationStatus, "approved"));
+    conditions.push(
+      notExists(
+        db
+          .select({ id: subscriptions.id })
+          .from(subscriptions)
+          .where(
+            and(
+              eq(subscriptions.partnerType, "vendor"),
+              eq(subscriptions.partnerId, vendors.id),
+              eq(subscriptions.status, "suspended")
+            )
           )
-        )
-    ),
-  ];
+      )
+    );
+  }
 
   if (options?.category) {
     conditions.push(eq(vendors.category, options.category));
@@ -177,7 +209,7 @@ export async function listVendors(options?: ListVendorsOptions): Promise<Vendor[
   return await db
     .select()
     .from(vendors)
-    .where(and(...conditions))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(
       sql`CASE WHEN ${vendors.boostStatus} = 'boosted' AND (${vendors.boostExpiresAt} IS NULL OR ${vendors.boostExpiresAt} > NOW()) THEN 1 ELSE 0 END DESC`,
       sql`CASE WHEN ${vendors.boostStatus} = 'boosted' AND (${vendors.boostExpiresAt} IS NULL OR ${vendors.boostExpiresAt} > NOW()) THEN ${vendors.boostScore} ELSE 0 END DESC`,
@@ -215,7 +247,7 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
   }
 
   const isOwner = vendor.ownerId === input.callerId;
-  const isAdmin = caller.role === "super_admin";
+  const isAdmin = caller.role === "super_admin" || caller.role === "ops_admin";
 
   if (!isOwner && !isAdmin) {
     throw new Error("Not authorized: caller is not the owner of this vendor profile");
@@ -229,9 +261,45 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
   if (input.category !== undefined) updateData.category = input.category.trim();
   if (input.description !== undefined) updateData.description = input.description?.trim() ?? null;
   if (input.priceRange !== undefined) updateData.priceRange = input.priceRange?.trim() ?? null;
+  if (input.startingPriceEtb !== undefined) {
+    updateData.startingPriceEtb =
+      input.startingPriceEtb === null ? null : Math.round(Number(input.startingPriceEtb));
+    if (input.priceRange === undefined && updateData.startingPriceEtb && updateData.startingPriceEtb > 0) {
+      updateData.priceRange = `ETB ${updateData.startingPriceEtb.toLocaleString()}+`;
+    }
+  }
   if (input.phone !== undefined) updateData.phone = input.phone?.trim() ?? null;
   if (input.email !== undefined) updateData.email = input.email?.trim() ?? null;
   if (input.area !== undefined) updateData.area = input.area?.trim() ?? null;
+  if (Array.isArray(input.services)) {
+    updateData.services = input.services.map((s) => s.trim()).filter(Boolean);
+  }
+  if (Array.isArray(input.media)) {
+    updateData.media = input.media.map((s) => s.trim()).filter(Boolean);
+  }
+  if (Array.isArray(input.videos)) {
+    updateData.videos = input.videos.map((s) => s.trim()).filter(Boolean);
+  }
+
+  if (isAdmin) {
+    if (input.reviewNote !== undefined) {
+      updateData.reviewNote = input.reviewNote?.trim() || null;
+    }
+    if (input.applicationStatus !== undefined) {
+      updateData.applicationStatus = input.applicationStatus;
+      if (input.applicationStatus === "approved" && input.status === undefined) {
+        updateData.status = "active";
+      } else if (input.applicationStatus === "rejected" && input.status === undefined) {
+        updateData.status = "pending";
+      }
+    }
+    if (input.status !== undefined) {
+      updateData.status = input.status;
+    }
+  } else if (isOwner && vendor.applicationStatus === "needs_changes") {
+    // Owner resubmitting after admin requested changes
+    updateData.applicationStatus = "pending";
+  }
 
   const [updated] = await db
     .update(vendors)
@@ -246,6 +314,28 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
     targetId: input.vendorId,
     metadata: updateData,
   });
+
+  if (
+    isAdmin &&
+    (input.applicationStatus !== undefined || input.status !== undefined) &&
+    (input.applicationStatus !== vendor.applicationStatus || input.status !== vendor.status)
+  ) {
+    const statusLabel =
+      updated.applicationStatus === "approved" && updated.status === "active"
+        ? "approved and published"
+        : updated.status === "suspended"
+        ? "suspended"
+        : updated.applicationStatus.replace("_", " ");
+    await createNotification({
+      accountId: vendor.ownerId,
+      kind: "vendor",
+      title: `Vendor listing ${statusLabel}`,
+      body: updated.reviewNote
+        ? `${updated.name}: ${updated.reviewNote}`
+        : `Your vendor listing "${updated.name}" status is now ${statusLabel}.`,
+      href: "/vendor/application",
+    });
+  }
 
   return updated;
 }

@@ -38,7 +38,8 @@ export async function GET(req: Request) {
       Number.isFinite(guests) && guests > 0 ? list.filter((v) => v.maxCapacity >= guests) : list;
     return NextResponse.json({ status: "ok", venues });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to list venues";
+    console.error("[/api/venues]", err);
+    const message = "Failed to list venues";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

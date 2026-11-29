@@ -4,7 +4,7 @@ const DEV_FALLBACK_SECRET = "dev_local_only_yabota_auth_secret_key";
 
 /**
  * Resolves the HMAC signing secret dynamically at call time.
- * Fails loudly in production unless ALLOW_DEMO_AUTH=true is explicitly set.
+ * Fails loudly in production when AUTH_SECRET is not configured.
  */
 export function getAuthSecret(): string {
   const configured = process.env.AUTH_SECRET?.trim();
@@ -12,7 +12,7 @@ export function getAuthSecret(): string {
     return configured;
   }
 
-  if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_AUTH !== "true") {
+  if (process.env.NODE_ENV === "production") {
     throw new Error("AUTH_SECRET environment variable must be configured in production");
   }
 

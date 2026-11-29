@@ -15,6 +15,8 @@ import {
   listVenuesForAccount,
 } from "@/lib/services/venue-staff-service";
 import { attachBookingDetails } from "@/lib/services/list-details-service";
+import { createNotification } from "@/lib/services/notification-service";
+import { getVenueById } from "@/lib/services/venue-service";
 
 export async function POST(req: Request) {
   const auth = await authenticateSession(req);
@@ -53,6 +55,17 @@ export async function POST(req: Request) {
       packageId: typeof packageId === "string" ? packageId : null,
       notes,
     });
+
+    const targetVenue = await getVenueById(venueId).catch(() => null);
+    if (targetVenue?.managerId) {
+      await createNotification({
+        accountId: targetVenue.managerId,
+        kind: "booking",
+        title: `New booking request — ${targetVenue.name}`,
+        body: `${auth.account.name} requested a booking for ${guestCount || 0} guests.`,
+        href: `/manager/venue?venueId=${venueId}`,
+      });
+    }
 
     return NextResponse.json(booking, { status: 201 });
   } catch (err: any) {
@@ -124,8 +137,9 @@ export async function GET(req: Request) {
     const list = await listBookingsByCustomer(auth.account.id);
     return NextResponse.json(await attachBookingDetails(list, { includeCustomer: false }));
   } catch (err: any) {
+    console.error("[/api/bookings]", err);
     return NextResponse.json(
-      { error: err.message || "Failed to list bookings" },
+      { error: "Failed to list bookings" },
       { status: 500 }
     );
   }

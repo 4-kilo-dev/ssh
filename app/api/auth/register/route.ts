@@ -106,7 +106,8 @@ export async function POST(req: Request) {
       { status: 201, headers: { "Set-Cookie": cookieHeader } }
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Sign-up failed";
+    console.error("[/api/auth/register]", error);
+    const message = "Sign-up failed";
     return NextResponse.json({ status: "error", error: message }, { status: 500 });
   }
 }

@@ -12,10 +12,6 @@ interface ManagerPhotosTabProps {
   setPhotoPreview: (val: string | null) => void;
   photoUploading: boolean;
   photoDeleting: string | null;
-  photoPreset: string;
-  setPhotoPreset: (val: string) => void;
-  isUsingPreset: boolean;
-  setIsUsingPreset: (val: boolean) => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onUploadPhoto: (e: React.FormEvent) => void;
@@ -30,10 +26,6 @@ export function ManagerPhotosTab({
   setPhotoPreview,
   photoUploading,
   photoDeleting,
-  photoPreset,
-  setPhotoPreset,
-  isUsingPreset,
-  setIsUsingPreset,
   fileInputRef,
   onFileChange,
   onUploadPhoto,
@@ -48,7 +40,7 @@ export function ManagerPhotosTab({
             Venue Photos ({(venue.photos || []).length})
           </h3>
           <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-            Upload showcase photos for your venue. Photos are stored securely on your S3 MinIO storage.
+            Upload showcase photos for your venue. Photos are stored securely on S3 object storage.
           </p>
         </div>
       </div>
@@ -146,147 +138,81 @@ export function ManagerPhotosTab({
           gap: "16px",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-          <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700 }}>
-            {isUsingPreset ? "Upload Preset Photo" : "Upload New Image"}
-          </h4>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button
-              type="button"
-              onClick={() => setIsUsingPreset(false)}
-              className={`btn ${!isUsingPreset ? "btn-primary" : "btn-secondary"}`}
-              style={{ fontSize: "12px", padding: "4px 10px" }}
-            >
-              File Picker
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsUsingPreset(true);
-                setPhotoFile(null);
-                setPhotoPreview(null);
-                if (fileInputRef.current) fileInputRef.current.value = "";
-              }}
-              className={`btn ${isUsingPreset ? "btn-primary" : "btn-secondary"}`}
-              style={{ fontSize: "12px", padding: "4px 10px" }}
-            >
-              Preset Sample
-            </button>
-          </div>
-        </div>
+        <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700 }}>Upload New Image</h4>
 
-        {!isUsingPreset ? (
-          <div>
-            <label
-              htmlFor="venue-photo-file"
-              style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}
+        <div>
+          <label
+            htmlFor="venue-photo-file"
+            style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}
+          >
+            Choose Image File (all image types supported)
+          </label>
+          <input
+            id="venue-photo-file"
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={onFileChange}
+            className="field"
+            style={{ padding: "8px 12px", cursor: "pointer", background: "var(--bg)" }}
+          />
+          {photoPreview && (
+            <div
+              style={{
+                marginTop: "12px",
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "10px",
+                background: "var(--bg)",
+                borderRadius: "8px",
+                border: "1px solid var(--line)",
+              }}
             >
-              Choose Image File (all image types supported)
-            </label>
-            <input
-              id="venue-photo-file"
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={onFileChange}
-              className="field"
-              style={{ padding: "8px 12px", cursor: "pointer", background: "var(--bg)" }}
-            />
-            {photoPreview && (
-              <div
-                style={{
-                  marginTop: "12px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "12px",
-                  padding: "10px",
-                  background: "var(--bg)",
-                  borderRadius: "8px",
-                  border: "1px solid var(--line)",
-                }}
-              >
-                <img
-                  src={photoPreview}
-                  alt="Preview"
-                  style={{ width: "64px", height: "48px", objectFit: "cover", borderRadius: "6px" }}
-                />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "13px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {photoFile?.name}
-                  </div>
-                  <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                    {photoFile ? `${(photoFile.size / 1024).toFixed(1)} KB` : ""} • {photoFile?.type || "image"}
-                  </div>
+              <img
+                src={photoPreview}
+                alt="Selected image"
+                style={{ width: "64px", height: "48px", objectFit: "cover", borderRadius: "6px" }}
+              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: "13px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {photoFile?.name}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPhotoFile(null);
-                    setPhotoPreview(null);
-                    if (fileInputRef.current) fileInputRef.current.value = "";
-                  }}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    cursor: "pointer",
-                    color: "var(--muted)",
-                    padding: "4px",
-                  }}
-                  title="Remove selection"
-                >
-                  <X size={16} />
-                </button>
+                <div style={{ fontSize: "12px", color: "var(--muted)" }}>
+                  {photoFile ? `${(photoFile.size / 1024).toFixed(1)} KB` : ""} • {photoFile?.type || "image"}
+                </div>
               </div>
-            )}
-          </div>
-        ) : (
-          <div>
-            <label
-              htmlFor="preset-select"
-              style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}
-            >
-              Select Local Preset Asset
-            </label>
-            <select
-              id="preset-select"
-              className="field"
-              value={photoPreset}
-              onChange={(e) => setPhotoPreset(e.target.value)}
-            >
-              <option value="bellevue">Bellevue Hotel (public/images/bellevue.jpg)</option>
-              <option value="golf">Golf Club (public/images/Golf.jpg)</option>
-              <option value="vibeshotel">Vibes Hotel (public/images/vibeshotel.jpg)</option>
-              <option value="landing">Landing Hero (public/images/landing.jpg)</option>
-              <option value="landingtwo">Landing Two (public/images/landingtwo.jpg)</option>
-              <option value="stayeasy">Stay Easy (public/images/stayeasy.jpg)</option>
-              <option value="kaleb">Kaleb (public/images/kaleb.jpg)</option>
-              <option value="gold">Gold (public/images/gold.jpg)</option>
-              <option value="get">GET (public/images/get.jpg)</option>
-              <option value="deo">DEO (public/images/deo.jpg)</option>
-              <option value="eli">ELI (public/images/eli.jpg)</option>
-              <option value="mon">MON (public/images/mon.jpg)</option>
-              <option value="ras">RAS (public/images/ras.jpg)</option>
-              <option value="sap">SAP (public/images/sap.jpg)</option>
-            </select>
-            <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-              Transfers the local test image into MinIO S3 object storage and attaches it to this venue.
-            </p>
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoFile(null);
+                  setPhotoPreview(null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                  color: "var(--muted)",
+                  padding: "4px",
+                }}
+                title="Remove selection"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+        </div>
 
         <div>
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={photoUploading || (!isUsingPreset && !photoFile)}
+            disabled={photoUploading || !photoFile}
             style={{ fontSize: "13px" }}
           >
             <Upload size={14} />
-            {photoUploading
-              ? "Uploading to S3..."
-              : isUsingPreset
-              ? "Upload Selected Preset"
-              : "Upload Image to Venue"}
+            {photoUploading ? "Uploading to S3..." : "Upload Image to Venue"}
           </button>
         </div>
       </form>

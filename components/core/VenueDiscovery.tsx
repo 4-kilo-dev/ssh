@@ -50,10 +50,12 @@ export function VenueCard({ venue }: { venue: Venue }) {
             <MapPin size={13} aria-hidden="true" />
             {venue.area}
           </span>
-          <span className="card-toprated">
-            <Star size={12} fill="currentColor" aria-hidden="true" />
-            {t("topRated", locale)}
-          </span>
+          {venue.verified && (
+            <span className="card-toprated">
+              <Star size={12} fill="currentColor" aria-hidden="true" />
+              Verified
+            </span>
+          )}
         </Link>
         <button
           type="button"

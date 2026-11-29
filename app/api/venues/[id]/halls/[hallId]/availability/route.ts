@@ -59,7 +59,8 @@ export async function GET(req: Request, { params }: RouteParams) {
       { status: 400 }
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to query availability";
+    console.error("[/api/venues/[id]/halls/[hallId]/availability]", err);
+    const message = "Failed to query availability";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

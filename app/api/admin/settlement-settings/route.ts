@@ -22,8 +22,9 @@ export async function GET(req: NextRequest) {
     const publicConfig = await getPublicSettlementConfig();
     return NextResponse.json({ status: "ok", settings: publicConfig, fullAccess: false });
   } catch (err: any) {
+    console.error("[/api/admin/settlement-settings]", err);
     return NextResponse.json(
-      { error: err.message || "Failed to load settlement settings" },
+      { error: "Failed to load settlement settings" },
       { status: 500 }
     );
   }

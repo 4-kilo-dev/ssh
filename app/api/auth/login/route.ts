@@ -72,7 +72,8 @@ export async function POST(req: Request) {
       }
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Authentication error";
+    console.error("[/api/auth/login]", error);
+    const message = "Authentication error";
     return NextResponse.json({ status: "error", error: message }, { status: 500 });
   }
 }

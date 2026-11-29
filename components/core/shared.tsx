@@ -1,16 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
 
 export function useDemoLoading() {
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setLoading(false), 220);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return loading;
+  const { catalogReady } = useDemo();
+  return !catalogReady;
 }
 
 export function PageHeading({

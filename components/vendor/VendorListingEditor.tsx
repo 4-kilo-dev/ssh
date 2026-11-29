@@ -7,49 +7,98 @@ import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
-import { categoryLabel, getPreviewVendor, Heading, splitLines } from "./shared";
+import { categoryLabel, Heading, splitLines } from "./shared";
+
+interface OwnedVendor {
+  id: string;
+  name: string;
+  category: string;
+  description: string | null;
+  priceRange: string | null;
+  startingPriceEtb: number | null;
+  phone: string | null;
+  email: string | null;
+  area: string | null;
+  services: string[];
+  media: string[];
+  videos: string[];
+  status: string;
+  applicationStatus: string;
+}
 
 export function VendorListingEditor() {
-  const demo = useDemo();
-  const { locale } = demo;
-  const source = getPreviewVendor(demo);
-  const [name, setName] = useState(source?.name || "");
-  const [category, setCategory] = useState(source?.category || demo.categories[0] || "Photography");
-  const [description, setDescription] = useState(source?.description || "");
-  const [services, setServices] = useState(source?.services.join(", ") || "");
-  const [price, setPrice] = useState(source ? String(source.startingPrice) : "");
-  const [area, setArea] = useState(source?.area || "");
-  const [contact, setContact] = useState(source?.contact || "");
-  const [photos, setPhotos] = useState(source?.media?.join("\n") || "");
-  const [videos, setVideos] = useState(source?.videos?.join("\n") || "");
+  const { locale, categories } = useDemo();
+  const [loading, setLoading] = useState(true);
+  const [vendor, setVendor] = useState<OwnedVendor | null>(null);
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState(categories[0] || "Photography");
+  const [description, setDescription] = useState("");
+  const [services, setServices] = useState("");
+  const [price, setPrice] = useState("");
+  const [area, setArea] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [photos, setPhotos] = useState("");
+  const [videos, setVideos] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!source) return;
-    setName(source.name);
-    setCategory(source.category);
-    setDescription(source.description);
-    setServices(source.services.join(", "));
-    setPrice(String(source.startingPrice));
-    setArea(source.area);
-    setContact(source.contact || "");
-    setPhotos(source.media?.join("\n") || "");
-    setVideos(source.videos?.join("\n") || "");
-  }, [source]);
+    let cancelled = false;
+    fetch("/api/vendors?mine=true")
+      .then((res) => (res.ok ? res.json() : { vendors: [] }))
+      .then((data) => {
+        if (cancelled) return;
+        const found: OwnedVendor | null = Array.isArray(data.vendors) ? data.vendors[0] ?? null : null;
+        if (found) {
+          setVendor(found);
+          setName(found.name);
+          setCategory(found.category);
+          setDescription(found.description || "");
+          setServices(Array.isArray(found.services) ? found.services.join(", ") : "");
+          const parsed =
+            found.startingPriceEtb ??
+            (Number.parseInt(found.priceRange?.replace(/[^0-9]/g, "") || "0", 10) || 0);
+          setPrice(parsed > 0 ? String(parsed) : "");
+          setArea(found.area || "");
+          setPhone(found.phone || "");
+          setEmail(found.email || "");
+          setPhotos(Array.isArray(found.media) ? found.media.join("\n") : "");
+          setVideos(Array.isArray(found.videos) ? found.videos.join("\n") : "");
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  if (!source) {
+  if (loading) {
     return (
-      <section className="card">
-        <Heading title={t("vendorNotFound", locale)} />
+      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+        <p className="muted">Loading vendor profile...</p>
       </section>
     );
   }
-  const current = source;
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  if (!vendor) {
+    return (
+      <section className="card">
+        <Heading title="No vendor profile yet" description="Submit your business listing to get started." />
+        <Link className="btn btn-primary" href="/vendor/apply">
+          {t("vendorApplyTitle", locale)}
+        </Link>
+      </section>
+    );
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!vendor) return;
     const next: Record<string, string> = {};
     if (!name.trim()) next.name = t("enterName", locale);
     if (!category) next.category = t("categoryRequired", locale);
@@ -64,33 +113,48 @@ export function VendorListingEditor() {
       setMessage(t("nextStepHint", locale));
       return;
     }
+
     setStatus("loading");
     setMessage("");
-    window.setTimeout(() => {
-      const applicationStatus =
-        current.applicationStatus === "Needs changes" ? "Pending" : current.applicationStatus;
-      demo.saveVendor({
-        ...current,
-        name: name.trim(),
-        category,
-        description: description.trim(),
-        services: services.split(",").map((value) => value.trim()).filter(Boolean),
-        startingPrice: Number(price),
-        area: area.trim(),
-        contact: contact.trim() || undefined,
-        media: splitLines(photos),
-        videos: splitLines(videos),
-        applicationStatus,
-        status: current.status,
+    try {
+      const res = await fetch(`/api/vendors/${encodeURIComponent(vendor.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          category,
+          description: description.trim(),
+          services: services
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean),
+          startingPriceEtb: Math.round(Number(price)),
+          area: area.trim(),
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+          media: splitLines(photos),
+          videos: splitLines(videos),
+        }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to save vendor listing");
+      setVendor(data.vendor);
       setStatus("success");
-      setMessage(t("vendorSaved", locale));
-    }, 250);
+      setMessage("Vendor profile updated.");
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to save vendor listing");
+    }
   }
+
+  const categoryOptions = Array.from(new Set([...categories, category].filter(Boolean)));
 
   return (
     <div className="page-stack narrow-form">
-      <Heading title={t("vendorListingEditorTitle", locale)} description={t("vendorListingEditorHelp", locale)} />
+      <Heading
+        title={t("vendorListingEditorTitle", locale)}
+        description="Update the details customers see on your public vendor listing."
+      />
       <FormState status={status} locale={locale} message={message}>
         <form className="card form-card" onSubmit={submit} noValidate>
           <div className="form-grid-2col">
@@ -118,7 +182,7 @@ export function VendorListingEditor() {
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
               >
-                {demo.categories.map((value) => (
+                {categoryOptions.map((value) => (
                   <option value={value} key={value}>
                     {categoryLabel(value, locale)}
                   </option>
@@ -154,7 +218,7 @@ export function VendorListingEditor() {
               {errors.area && <p className="field-error-text">{errors.area}</p>}
             </div>
 
-            <div>
+            <div className="form-grid-full">
               <label className="label" htmlFor="vendor-edit-services">
                 {t("vendorServicesLabel", locale)} *
               </label>
@@ -168,14 +232,28 @@ export function VendorListingEditor() {
             </div>
 
             <div>
-              <label className="label" htmlFor="vendor-edit-contact">
-                {t("vendorContactLabel", locale)}
+              <label className="label" htmlFor="vendor-edit-phone">
+                {t("phoneNumber", locale)}
               </label>
               <input
-                id="vendor-edit-contact"
+                id="vendor-edit-phone"
                 className="field"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="label" htmlFor="vendor-edit-email">
+                {t("emailLabel", locale)}
+              </label>
+              <input
+                id="vendor-edit-email"
+                className="field"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
             </div>
 
@@ -220,7 +298,7 @@ export function VendorListingEditor() {
           <div className="form-actions">
             <button className="btn btn-primary" type="submit" disabled={status === "loading"}>
               <Save size={15} aria-hidden="true" />
-              {t("saveChanges", locale)}
+              {status === "loading" ? t("saving", locale) : t("saveChanges", locale)}
             </button>
             <Link className="btn btn-secondary" href="/vendor/listing-preview">
               <Eye size={15} aria-hidden="true" />
@@ -234,46 +312,83 @@ export function VendorListingEditor() {
 }
 
 export function VendorListingPreview() {
-  const demo = useDemo();
-  const { locale } = demo;
-  const vendor = getPreviewVendor(demo);
-  if (!vendor) {
+  const { locale } = useDemo();
+  const [loading, setLoading] = useState(true);
+  const [vendor, setVendor] = useState<OwnedVendor | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/vendors?mine=true")
+      .then((res) => (res.ok ? res.json() : { vendors: [] }))
+      .then((data) => {
+        if (!cancelled) {
+          setVendor(Array.isArray(data.vendors) ? data.vendors[0] ?? null : null);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loading) {
     return (
-      <section className="card">
-        <Heading title={t("vendorNotFound", locale)} />
+      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+        <p className="muted">Loading listing...</p>
       </section>
     );
   }
+
+  if (!vendor) {
+    return (
+      <section className="card">
+        <Heading title="No vendor profile yet" />
+        <Link className="btn btn-primary" href="/vendor/apply">
+          {t("vendorApplyTitle", locale)}
+        </Link>
+      </section>
+    );
+  }
+
+  const priceDisplay =
+    vendor.startingPriceEtb && vendor.startingPriceEtb > 0
+      ? formatETB(vendor.startingPriceEtb, locale)
+      : vendor.priceRange || "Price on request";
+
   return (
     <div className="page-stack">
-      <Heading title={t("vendorPreviewTitle", locale)} description={t("sampleStaticContent", locale)} />
+      <Heading
+        title={t("vendorPreviewTitle", locale)}
+        description="This is how your published listing appears to customers."
+      />
       <article className="card vendor-preview-card">
         <p className="eyebrow">
-          {categoryLabel(vendor.category, locale)} · {vendor.area}
+          {categoryLabel(vendor.category, locale)} · {vendor.area || "Addis Ababa"}
         </p>
         <h2>{vendor.name}</h2>
         <p>{vendor.description}</p>
         <div className="tag-list">
-          {vendor.services.map((service) => (
+          {(vendor.services?.length ? vendor.services : [vendor.category]).map((service) => (
             <span className="tag" key={service}>
               {service}
             </span>
           ))}
         </div>
         <p>
-          {t("startingAt", locale)} <strong>{formatETB(vendor.startingPrice, locale)}</strong>
+          {t("startingAt", locale)} <strong>{priceDisplay}</strong>
         </p>
-        <p>
-          {demo.contactVendorAfterAcceptance
-            ? t("contactHiddenVendor", locale)
-            : vendor.contact || t("contactDemoValue", locale)}
-        </p>
+        {(vendor.phone || vendor.email) && (
+          <p>{[vendor.phone, vendor.email].filter(Boolean).join(" · ")}</p>
+        )}
         {vendor.media?.length ? (
           <div className="vendor-gallery">
             {vendor.media.map((image, index) => (
               <img
                 src={image}
-                alt={`${vendor.name} sample ${formatNumber(index + 1, locale)}`}
+                alt={`${vendor.name} image ${formatNumber(index + 1, locale)}`}
                 key={`${image}-${index}`}
               />
             ))}

@@ -9,7 +9,7 @@ import { AdminOnboardTab } from "@/components/admin/AdminOnboardTab";
 import { AdminOpsStaffTab } from "@/components/admin/AdminOpsStaffTab";
 import { AdminTicketsTab } from "@/components/admin/AdminTicketsTab";
 import { AdminAuditTab } from "@/components/admin/AdminAuditTab";
-import { AdminSimulatorTab } from "@/components/admin/AdminSimulatorTab";
+import { AdminVendorsTab } from "@/components/admin/AdminVendorsTab";
 import type {
   Account,
   AuditLogItem,
@@ -61,10 +61,6 @@ function SuperAdminContent() {
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [ticketStatusFilter, setTicketStatusFilter] = useState<string>("all");
   const [ticketsLoading, setTicketsLoading] = useState(false);
-  const [ticketCategory, setTicketCategory] = useState("booking_dispute");
-  const [ticketSubject, setTicketSubject] = useState("");
-  const [ticketMessage, setTicketMessage] = useState("");
-  const [submittingTicket, setSubmittingTicket] = useState(false);
   const [editingNotes, setEditingNotes] = useState<Record<string, string>>({});
   const [updatingTicketId, setUpdatingTicketId] = useState<string | null>(null);
 
@@ -107,12 +103,12 @@ function SuperAdminContent() {
   useEffect(() => {
     const validTabs: TabKey[] = [
       "overview",
+      "vendors",
       "settlements",
       "onboard",
       "ops",
       "tickets",
       "audit",
-      "simulator",
     ];
     const tabParam = searchParams.get("tab") as TabKey | null;
     if (tabParam && validTabs.includes(tabParam)) {
@@ -325,46 +321,6 @@ function SuperAdminContent() {
     }
   };
 
-  const handleCreateTicketSimulator = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ticketSubject.trim() || !ticketMessage.trim()) {
-      setStatusMessage({ type: "error", text: "Please enter both subject and message." });
-      return;
-    }
-    setSubmittingTicket(true);
-    setStatusMessage(null);
-    try {
-      const res = await fetch("/api/support/tickets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category: ticketCategory,
-          subject: ticketSubject.trim(),
-          message: ticketMessage.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setStatusMessage({
-          type: "success",
-          text: `Support ticket #${data.ticket.id.slice(0, 8)} submitted successfully!`,
-        });
-        setTicketSubject("");
-        setTicketMessage("");
-        loadTickets();
-        loadOverview();
-        loadAuditLogs();
-        switchTab("tickets");
-      } else {
-        setStatusMessage({ type: "error", text: data.error || "Failed to submit ticket" });
-      }
-    } catch (err: unknown) {
-      setStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setSubmittingTicket(false);
-    }
-  };
-
   const handleOnboardPartner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!partnerVenueName) return;
@@ -567,16 +523,14 @@ function SuperAdminContent() {
         />
       )}
 
-      {activeTab === "simulator" && (
-        <AdminSimulatorTab
-          ticketCategory={ticketCategory}
-          setTicketCategory={setTicketCategory}
-          ticketSubject={ticketSubject}
-          setTicketSubject={setTicketSubject}
-          ticketMessage={ticketMessage}
-          setTicketMessage={setTicketMessage}
-          submittingTicket={submittingTicket}
-          onSubmit={handleCreateTicketSimulator}
+      {activeTab === "vendors" && (
+        <AdminVendorsTab
+          isSuperAdmin={isSuperAdmin}
+          onStatusMessage={(msg) => setStatusMessage(msg)}
+          onRefreshOverview={() => {
+            loadOverview();
+            if (isSuperAdmin) loadAuditLogs();
+          }}
         />
       )}
     </AdminFrame>

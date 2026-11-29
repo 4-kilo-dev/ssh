@@ -21,8 +21,9 @@ export async function GET(req: NextRequest) {
     const payouts = await listVenuePayoutsForAdmin(auth.account.id, { status, venueId });
     return NextResponse.json({ status: "ok", payouts });
   } catch (err: any) {
+    console.error("[/api/admin/payouts]", err);
     return NextResponse.json(
-      { error: err.message || "Failed to load payouts" },
+      { error: "Failed to load payouts" },
       { status: 500 }
     );
   }

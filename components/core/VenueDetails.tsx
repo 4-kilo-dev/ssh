@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useRouter } from "@/lib/nav";
-import { ArrowRight, CalendarDays, MapPin, ShieldAlert, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Mail, MapPin, MessageSquare, Phone, ShieldCheck, Users } from "lucide-react";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatMonthYear, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { amenityLabel, venueTypeLabel } from "@/lib/venues";
@@ -16,6 +17,22 @@ export type VenueCalendarSlotProps = {
   venueId: string;
 };
 
+interface ServerHall {
+  id: string;
+  name: string;
+  capacity: number;
+  pricePerDayEtb: number;
+}
+
+interface ServerPackage {
+  id: string;
+  hallId?: string | null;
+  name: string;
+  priceEtb: number;
+  description?: string | null;
+  pricingModel?: "flat" | "per_guest";
+}
+
 export function VenueDetails({
   venueId,
   calendar,
@@ -23,22 +40,122 @@ export function VenueDetails({
   venueId: string;
   calendar?: (props: VenueCalendarSlotProps) => React.ReactNode;
 }) {
-  const { locale, bookings, venues, vendors, customers, contactVenueAfterDeposit } = useDemo();
-  const customerName = customers.find((item) => item.id === "customer-1")?.name || "Hana Bekele";
+  const { locale, venues, vendors } = useDemo();
+  const { status: sessionStatus } = useSession();
   const router = useRouter();
-  const venue = venues.find((item) => item.id === venueId);
+
+  const catalogVenue = venues.find((item) => item.id === venueId);
+  const [serverVenue, setServerVenue] = useState<any>(null);
+  const [halls, setHalls] = useState<ServerHall[]>([]);
+  const [serverPackages, setServerPackages] = useState<ServerPackage[]>([]);
+  const [heldDates, setHeldDates] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+
   const [selectedDate, setSelectedDate] = useState("");
+  const [inquirySubject, setInquirySubject] = useState("");
+  const [inquiryBody, setInquiryBody] = useState("");
+  const [inquirySending, setInquirySending] = useState(false);
+  const [inquiryFeedback, setInquiryFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
   const today = new Date();
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
   const monthDays = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
 
-  if (!venue) {
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setNotFound(false);
+
+    const fromDate = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
+    const toDateObj = new Date(today.getFullYear(), today.getMonth(), 1);
+    toDateObj.setDate(toDateObj.getDate() + 59);
+    const toDate = toDateObj.toISOString().slice(0, 10);
+
+    Promise.all([
+      fetch(`/api/venues/${encodeURIComponent(venueId)}`),
+      fetch(`/api/venues/${encodeURIComponent(venueId)}/availability?from=${fromDate}&to=${toDate}`),
+    ])
+      .then(async ([venueRes, availRes]) => {
+        if (cancelled) return;
+        if (!venueRes.ok) {
+          setNotFound(true);
+          return;
+        }
+        const vData = await venueRes.json();
+        setServerVenue(vData.venue || null);
+        setHalls(Array.isArray(vData.halls) ? vData.halls : []);
+        setServerPackages(Array.isArray(vData.packages) ? vData.packages : []);
+
+        if (availRes.ok) {
+          const aData = await availRes.json();
+          const days = Array.isArray(aData.days) ? aData.days : [];
+          const fullDates = days
+            .filter(
+              (d: any) =>
+                Array.isArray(d.halls) &&
+                d.halls.length > 0 &&
+                d.halls.every((h: any) => !h.fullDay && !h.morning && !h.evening)
+            )
+            .map((d: any) => d.date as string);
+          setHeldDates(fullDates);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && !catalogVenue) setNotFound(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venueId]);
+
+  const venue = serverVenue
+    ? {
+        id: serverVenue.id,
+        name: serverVenue.name,
+        area: serverVenue.area,
+        type: serverVenue.type,
+        capacity:
+          halls.length > 0
+            ? Math.max(...halls.map((h) => h.capacity))
+            : catalogVenue?.capacity ?? 0,
+        price: Number(serverVenue.startingPriceEtb ?? catalogVenue?.price ?? 0),
+        description: serverVenue.description || "",
+        amenities: Array.isArray(serverVenue.amenities) ? serverVenue.amenities : [],
+        photos: Array.isArray(serverVenue.photos) ? serverVenue.photos : [],
+        policies: serverVenue.policies || undefined,
+        contactPhone: serverVenue.contactPhone || undefined,
+        contactEmail: serverVenue.contactEmail || undefined,
+        verified: Boolean(serverVenue.verified),
+        rating: catalogVenue?.rating,
+        mapLink: catalogVenue?.mapLink,
+        videos: catalogVenue?.videos,
+      }
+    : catalogVenue;
+
+  if (loading && !venue) {
     return (
       <div className="page-stack">
         <section className="card not-found" style={{ textAlign: "center", padding: "48px 24px" }}>
-          <h2>Loading Venue Details...</h2>
+          <h2>Loading venue details...</h2>
+          <p className="muted">Retrieving venue and hall availability from the server.</p>
+        </section>
+      </div>
+    );
+  }
+
+  if (notFound || !venue) {
+    return (
+      <div className="page-stack">
+        <section className="card not-found" style={{ textAlign: "center", padding: "48px 24px" }}>
+          <h2>{t("pageNotFound", locale)}</h2>
           <p className="muted" style={{ marginBottom: "20px" }}>
-            Retrieving real-time venue and hall information from the server.
+            This venue listing could not be found.
           </p>
           <Link className="btn btn-secondary" href="/venues">
             Back to Venues
@@ -49,10 +166,21 @@ export function VenueDetails({
   }
 
   const packages =
-    venue.packages && venue.packages.length > 0
-      ? venue.packages
+    serverPackages.length > 0
+      ? serverPackages.map((pkg) => ({
+          id: pkg.id,
+          hallId: pkg.hallId ?? null,
+          name: pkg.name,
+          price: Number(pkg.priceEtb ?? 0),
+          description: pkg.description || (pkg.pricingModel === "per_guest" ? "Per guest package" : "Venue package"),
+          pricingModel: pkg.pricingModel ?? ("flat" as const),
+        }))
+      : catalogVenue?.packages && catalogVenue.packages.length > 0
+      ? catalogVenue.packages
       : [
           {
+            id: undefined,
+            hallId: null,
             name: "Standard Hall Reservation",
             price: venue.price || 0,
             description: "Full hall hire and event access",
@@ -60,16 +188,40 @@ export function VenueDetails({
           },
         ];
 
-  const heldDates = bookings
-    .filter((b) => b.venueId === venue.id && (b.status === "Reserved" || b.status === "Confirmed"))
-    .map((b) => b.eventDate);
-  const depositPaid = bookings.some(
-    (b) =>
-      b.venueId === venue.id &&
-      b.customer === customerName &&
-      (b.status === "Reserved" || b.status === "Confirmed" || b.status === "Completed")
-  );
-  const canRevealContact = !contactVenueAfterDeposit || depositPaid;
+  const heroSrc = venue.photos?.[0] || venueImage(venue);
+
+  async function submitVenueInquiry(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inquiryBody.trim() || !venue) return;
+    setInquirySending(true);
+    setInquiryFeedback(null);
+    try {
+      const res = await fetch("/api/inquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          venueId: venue.id,
+          subject: inquirySubject.trim() || `Inquiry for ${venue.name}`,
+          initialMessage: inquiryBody.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to send inquiry");
+      setInquirySubject("");
+      setInquiryBody("");
+      setInquiryFeedback({
+        type: "success",
+        text: "Message sent! View replies in My Inquiries.",
+      });
+    } catch (err) {
+      setInquiryFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to send inquiry",
+      });
+    } finally {
+      setInquirySending(false);
+    }
+  }
 
   return (
     <div className="page-stack">
@@ -79,7 +231,7 @@ export function VenueDetails({
         <span>{venue.name}</span>
       </div>
       <div className="detail-hero">
-        <img src={venueImage(venue)} alt={`${venue.area} venue`} />
+        <img src={heroSrc} alt={`${venue.name} — ${venue.area}`} />
         <div className="detail-hero-caption">
           <span className="eyebrow">{venueTypeLabel(venue.type, locale)}</span>
           <h1>{venue.name}</h1>
@@ -97,9 +249,18 @@ export function VenueDetails({
             <div className="key-facts">
               <span>
                 <Users size={17} aria-hidden="true" />
-                {formatNumber(venue.capacity, locale)} {t("capacity", locale)}
+                {venue.capacity > 0
+                  ? `${formatNumber(venue.capacity, locale)} ${t("capacity", locale)}`
+                  : "Contact for capacity"}
               </span>
-              <span>★ {venue.rating.toFixed(1)} / 5</span>
+              {venue.verified && (
+                <span>
+                  <ShieldCheck size={16} aria-hidden="true" /> Verified Venue
+                </span>
+              )}
+              {typeof venue.rating === "number" && (
+                <span>★ {venue.rating.toFixed(1)} / 5</span>
+              )}
               <span>
                 {venue.price > 0
                   ? `${t("startingAt", locale)} ${formatETB(venue.price, locale)}`
@@ -107,16 +268,37 @@ export function VenueDetails({
               </span>
             </div>
           </section>
-          <section className="card">
-            <h2>{t("amenities", locale)}</h2>
-            <div className="tag-list">
-              {venue.amenities.map((value) => (
-                <span className="tag" key={value}>
-                  {amenityLabel(value, locale)}
-                </span>
-              ))}
-            </div>
-          </section>
+
+          {halls.length > 0 && (
+            <section className="card">
+              <h2>Halls &amp; Spaces ({halls.length})</h2>
+              <div className="package-grid">
+                {halls.map((h) => (
+                  <article className="package-card" key={h.id}>
+                    <h3>{h.name}</h3>
+                    <p>{formatNumber(h.capacity, locale)} guests max</p>
+                    <strong>
+                      {h.pricePerDayEtb > 0 ? formatETB(h.pricePerDayEtb, locale) : "Price on request"}
+                    </strong>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {venue.amenities.length > 0 && (
+            <section className="card">
+              <h2>{t("amenities", locale)}</h2>
+              <div className="tag-list">
+                {venue.amenities.map((value: string) => (
+                  <span className="tag" key={value}>
+                    {amenityLabel(value, locale)}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="card">
             <h2>{t("packages", locale)}</h2>
             <div className="package-grid">
@@ -146,8 +328,9 @@ export function VenueDetails({
               ))}
             </div>
           </section>
+
           <section className="card">
-            <h2>{t("mapPlaceholder", locale)}</h2>
+            <h2>{t("location", locale)}</h2>
             <div className="map-placeholder">
               <MapPin size={24} aria-hidden="true" />
               <span>{venue.area}, Addis Ababa</span>
@@ -158,64 +341,120 @@ export function VenueDetails({
               )}
             </div>
           </section>
+
           <section className="card">
             <h2>{t("policies", locale)}</h2>
             <p>{venue.policies || t("dateRule", locale)}</p>
-            <p>{t("maskedContact", locale)}</p>
           </section>
+
           <section className="card">
             <h2>{t("gallery", locale)}</h2>
             {venue.photos?.length ? (
               <div className="vendor-gallery">
-                {venue.photos.map((photo, index) => (
+                {venue.photos.map((photo: string, index: number) => (
                   <img
                     key={`${photo}-${index}`}
                     src={photo}
-                    alt={`${venue.name} gallery ${index + 1}`}
+                    alt={`${venue.name} photo ${index + 1}`}
                     loading="lazy"
                   />
                 ))}
               </div>
             ) : (
-              <p className="muted">{t("sampleGalleryNote", locale)}</p>
+              <p className="muted">No additional gallery photos uploaded yet.</p>
             )}
-            {venue.videos?.length ? (
-              <ul>
-                {venue.videos.map((video, index) => (
-                  <li key={`${video}-${index}`}>
-                    <a href={video} target="_blank" rel="noreferrer">
-                      {t("videoLink", locale)} {formatNumber(index + 1, locale)}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
           </section>
+
           <section className="card">
             <h2>{t("contactInfo", locale)}</h2>
-            <p>{canRevealContact ? venue.contact || t("sampleVenueContact", locale) : t("contactHiddenVenue", locale)}</p>
-          </section>
-          <section className="card">
-            <h2>{t("suggestions", locale)}</h2>
-            <div className="vendor-suggestions">
-              {vendors
-                .filter((vendor) => vendor.status === "Active")
-                .slice(0, 3)
-                .map((vendor) => (
-                  <Link className="suggested-vendor" key={vendor.id} href={`/vendors/${vendor.id}`}>
-                    <span className="avatar-dot">{vendor.name.charAt(0)}</span>
-                    <span>
-                      <strong>{vendor.name}</strong>
-                      <small>
-                        {vendor.category} · {vendor.area}
-                      </small>
-                    </span>
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </Link>
-                ))}
+            {(venue as any).contactPhone || (venue as any).contactEmail || (venue as any).contact ? (
+              <div style={{ display: "grid", gap: "6px", marginBottom: "12px" }}>
+                {((venue as any).contactPhone || (venue as any).contact) && (
+                  <p style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
+                    <Phone size={15} aria-hidden="true" />
+                    <span>{(venue as any).contactPhone || (venue as any).contact}</span>
+                  </p>
+                )}
+                {(venue as any).contactEmail && (
+                  <p style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
+                    <Mail size={15} aria-hidden="true" />
+                    <span>{(venue as any).contactEmail}</span>
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="muted">Send a message below to connect with this venue.</p>
+            )}
+
+            <div style={{ borderTop: "1px solid var(--line)", paddingTop: "14px", marginTop: "10px" }}>
+              <h3 style={{ fontSize: "15px", display: "flex", alignItems: "center", gap: "6px", margin: "0 0 8px" }}>
+                <MessageSquare size={15} aria-hidden="true" /> Ask Venue a Question
+              </h3>
+              {sessionStatus !== "authenticated" ? (
+                <Link className="btn btn-secondary" href={`/login?redirect=/venues/${venue.id}`}>
+                  Sign in to message venue
+                </Link>
+              ) : (
+                <form onSubmit={submitVenueInquiry} style={{ display: "grid", gap: "8px" }}>
+                  {inquiryFeedback && (
+                    <div className={inquiryFeedback.type === "error" ? "conflict-alert" : "success-message"}>
+                      {inquiryFeedback.text}{" "}
+                      {inquiryFeedback.type === "success" && (
+                        <Link className="text-link" href="/my-inquiries">
+                          Go to My Inquiries
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                  <input
+                    className="field"
+                    value={inquirySubject}
+                    onChange={(e) => setInquirySubject(e.target.value)}
+                    placeholder="Subject (e.g. Catering or dates)"
+                  />
+                  <textarea
+                    className="field textarea"
+                    value={inquiryBody}
+                    onChange={(e) => setInquiryBody(e.target.value)}
+                    placeholder="Ask about availability, seating, or outside vendors..."
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-secondary"
+                    disabled={inquirySending || !inquiryBody.trim()}
+                  >
+                    {inquirySending ? "Sending..." : "Send Message"}
+                  </button>
+                </form>
+              )}
             </div>
           </section>
+
+          {vendors.filter((v) => v.status === "Active").length > 0 && (
+            <section className="card">
+              <h2>{t("suggestions", locale)}</h2>
+              <div className="vendor-suggestions">
+                {vendors
+                  .filter((vendor) => vendor.status === "Active")
+                  .slice(0, 3)
+                  .map((vendor) => (
+                    <Link className="suggested-vendor" key={vendor.id} href={`/vendors/${vendor.id}`}>
+                      <span className="avatar-dot">{vendor.name.charAt(0)}</span>
+                      <span>
+                        <strong>{vendor.name}</strong>
+                        <small>
+                          {vendor.category} · {vendor.area}
+                        </small>
+                      </span>
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </Link>
+                  ))}
+              </div>
+            </section>
+          )}
         </div>
+
         <aside className="card availability-panel">
           <h2>
             <CalendarDays size={18} aria-hidden="true" />
@@ -265,10 +504,6 @@ export function VenueDetails({
               {t("requestBooking", locale)} · {formatDate(selectedDate, locale)}
             </button>
           )}
-          <p className="small-note">
-            <ShieldAlert size={14} aria-hidden="true" />
-            {t("demoNotice", locale)}
-          </p>
         </aside>
       </div>
     </div>

@@ -27,6 +27,7 @@ import {
 import { getPlatformSettings } from "./settlement-service";
 import { isPlatformOpsRole, listVenuesForAccount } from "./venue-staff-service";
 import { logAuditEvent } from "./audit-service";
+import { createNotification } from "./notification-service";
 
 const ALLOWED_SUBSCRIPTION_STATUSES = new Set<SubscriptionStatus>([
   "onboarding_grace",
@@ -354,10 +355,18 @@ export async function createManualFeeStatement(input: {
   }
 
   if (input.partnerType === "venue") {
-    const [v] = await db.select({ id: venues.id }).from(venues).where(eq(venues.id, input.partnerId)).limit(1);
+    const [v] = await db
+      .select({ id: venues.id, managerId: venues.managerId, name: venues.name })
+      .from(venues)
+      .where(eq(venues.id, input.partnerId))
+      .limit(1);
     if (!v) throw new Error("Venue not found");
   } else {
-    const [v] = await db.select({ id: vendors.id }).from(vendors).where(eq(vendors.id, input.partnerId)).limit(1);
+    const [v] = await db
+      .select({ id: vendors.id, ownerId: vendors.ownerId, name: vendors.name })
+      .from(vendors)
+      .where(eq(vendors.id, input.partnerId))
+      .limit(1);
     if (!v) throw new Error("Vendor not found");
   }
 
@@ -386,6 +395,38 @@ export async function createManualFeeStatement(input: {
       totalAmountEtb: input.totalAmountEtb,
     },
   });
+
+  if (input.partnerType === "vendor") {
+    const [v] = await db
+      .select({ ownerId: vendors.ownerId, name: vendors.name })
+      .from(vendors)
+      .where(eq(vendors.id, input.partnerId))
+      .limit(1);
+    if (v?.ownerId) {
+      await createNotification({
+        accountId: v.ownerId,
+        kind: "payment",
+        title: "New fee statement issued",
+        body: `ETB ${input.totalAmountEtb.toLocaleString()} statement created for ${v.name}.`,
+        href: `/vendor/fee-statements/${created.id}`,
+      });
+    }
+  } else {
+    const [v] = await db
+      .select({ managerId: venues.managerId, name: venues.name })
+      .from(venues)
+      .where(eq(venues.id, input.partnerId))
+      .limit(1);
+    if (v?.managerId) {
+      await createNotification({
+        accountId: v.managerId,
+        kind: "payment",
+        title: "New fee statement issued",
+        body: `ETB ${input.totalAmountEtb.toLocaleString()} statement created for ${v.name}.`,
+        href: `/manager/venue?venueId=${input.partnerId}`,
+      });
+    }
+  }
 
   return created;
 }

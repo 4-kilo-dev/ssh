@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ auditLogs: logs });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("[/api/admin/audit-logs]", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

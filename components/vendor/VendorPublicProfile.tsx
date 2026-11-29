@@ -1,28 +1,80 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useRouter } from "@/lib/nav";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, CheckCircle2, ShieldAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
 import { vendorGallery, vendorImage } from "@/lib/images";
 import { Heading, localCategory } from "./shared";
 
+interface ServerVendor {
+  id: string;
+  ownerId: string;
+  name: string;
+  category: string;
+  description: string | null;
+  priceRange: string | null;
+  startingPriceEtb: number | null;
+  phone: string | null;
+  email: string | null;
+  area: string | null;
+  services?: string[];
+  media?: string[];
+  videos?: string[];
+  verified: boolean;
+  boostStatus: "standard" | "boosted";
+}
+
 export function VendorProfile({ vendorId }: { vendorId: string }) {
-  const {
-    locale,
-    vendors,
-    customers,
-    inquiries,
-    savedVendors,
-    toggleSaved,
-    contactVendorAfterAcceptance,
-  } = useDemo();
-  const vendor = vendors.find((item) => item.id === vendorId && item.status === "Active");
-  if (!vendor) {
+  const { locale, savedVendors, toggleSaved } = useDemo();
+  const [vendor, setVendor] = useState<ServerVendor | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setNotFound(false);
+    fetch(`/api/vendors/${encodeURIComponent(vendorId)}`)
+      .then(async (res) => {
+        if (!res.ok) {
+          if (!cancelled) setNotFound(true);
+          return null;
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!cancelled && data?.vendor) {
+          setVendor(data.vendor);
+        } else if (!cancelled && !data?.vendor) {
+          setNotFound(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setNotFound(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [vendorId]);
+
+  if (loading) {
+    return (
+      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+        <p className="muted">Loading vendor profile...</p>
+      </section>
+    );
+  }
+
+  if (notFound || !vendor) {
     return (
       <section className="card">
         <h1>{t("pageNotFound", locale)}</h1>
@@ -32,14 +84,22 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
       </section>
     );
   }
+
   const isSaved = savedVendors.includes(vendor.id);
-  const accepted = inquiries.some(
-    (item) =>
-      item.vendorId === vendor.id &&
-      item.customer === (customers.find((customer) => customer.id === "customer-1")?.name || "Hana Bekele") &&
-      item.status === "Confirmed"
-  );
-  const showContact = !contactVendorAfterAcceptance || accepted;
+  const services =
+    Array.isArray(vendor.services) && vendor.services.length > 0
+      ? vendor.services
+      : [vendor.category];
+  const gallery =
+    Array.isArray(vendor.media) && vendor.media.length > 0
+      ? vendor.media
+      : vendorGallery(vendor.category);
+  const heroImage = gallery[0] || vendorImage(vendor.category);
+  const startingPriceText =
+    vendor.startingPriceEtb && vendor.startingPriceEtb > 0
+      ? formatETB(vendor.startingPriceEtb, locale)
+      : vendor.priceRange || "Price on request";
+
   return (
     <div className="page-stack">
       <div className="breadcrumbs">
@@ -48,15 +108,30 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
         <span>{vendor.name}</span>
       </div>
       <div className="vendor-profile-hero card">
-        <img src={vendorImage(vendor.category)} alt={`${vendor.name} portfolio sample`} />
+        <img
+          src={heroImage}
+          alt={`${vendor.name} — ${localCategory(vendor.category, locale)}`}
+          onError={(event) => {
+            event.currentTarget.src = "/images/vendor-generic-1.svg";
+          }}
+        />
         <div>
-          <p className="eyebrow">{localCategory(vendor.category, locale)}</p>
+          <p className="eyebrow">
+            {localCategory(vendor.category, locale)}
+            {vendor.verified && (
+              <span style={{ marginLeft: "8px", color: "#059669", display: "inline-flex", alignItems: "center", gap: "3px" }}>
+                <ShieldCheck size={13} aria-hidden="true" /> Verified
+              </span>
+            )}
+          </p>
           <h1>{vendor.name}</h1>
-          <p>{vendor.description}</p>
+          <p>{vendor.description || "Event service provider in Addis Ababa."}</p>
           <div className="vendor-card-facts">
-            <span>{vendor.area}, Addis Ababa</span>
             <span>
-              {t("startingAt", locale)} <strong>{formatETB(vendor.startingPrice, locale)}</strong>
+              <MapPin size={14} aria-hidden="true" /> {vendor.area || "Addis Ababa"}
+            </span>
+            <span>
+              {t("startingAt", locale)} <strong>{startingPriceText}</strong>
             </span>
           </div>
           <div className="hero-actions">
@@ -78,35 +153,63 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
         <section className="card">
           <h2>{t("services", locale)}</h2>
           <div className="tag-list">
-            {vendor.services.map((service) => (
+            {services.map((service) => (
               <span className="tag" key={service}>
                 {service}
               </span>
             ))}
           </div>
           <h2 className="mt-6">{t("serviceAreasLabel", locale)}</h2>
-          <p>{vendor.area} · Addis Ababa</p>
+          <p>{vendor.area || "Addis Ababa"} · Addis Ababa</p>
           <h2>{t("gallery", locale)}</h2>
           <div className="vendor-gallery">
-            {vendorGallery(vendor.category).map((image, index) => (
+            {gallery.map((image, index) => (
               <img
-                key={image}
+                key={`${image}-${index}`}
                 src={image}
-                alt={`${vendor.name} portfolio example ${index + 1}`}
+                alt={`${vendor.name} photo ${index + 1}`}
                 loading="lazy"
+                onError={(event) => {
+                  event.currentTarget.src = "/images/vendor-generic-1.svg";
+                }}
               />
             ))}
           </div>
+          {Array.isArray(vendor.videos) && vendor.videos.length > 0 && (
+            <>
+              <h2 className="mt-6">{t("videoLink", locale)}</h2>
+              <ul>
+                {vendor.videos.map((video, index) => (
+                  <li key={`${video}-${index}`}>
+                    <a href={video} target="_blank" rel="noreferrer">
+                      {t("videoLink", locale)} {formatNumber(index + 1, locale)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
         <aside className="card">
           <h2>{t("contactInfo", locale)}</h2>
-          <p className="muted">
-            {showContact ? vendor.contact || t("contactDemoValue", locale) : t("contactHiddenVendor", locale)}
-          </p>
-          <p className="small-note">
-            <ShieldAlert size={14} aria-hidden="true" />
-            {t("accessNotice", locale)}
-          </p>
+          {vendor.phone || vendor.email ? (
+            <div style={{ display: "grid", gap: "8px", marginBottom: "14px" }}>
+              {vendor.phone && (
+                <p style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
+                  <Phone size={15} aria-hidden="true" />
+                  <span>{vendor.phone}</span>
+                </p>
+              )}
+              {vendor.email && (
+                <p style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
+                  <Mail size={15} aria-hidden="true" />
+                  <span>{vendor.email}</span>
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="muted">Send an inquiry to connect directly with {vendor.name}.</p>
+          )}
           <Link className="btn btn-primary full-width" href={`/inquiries/new?vendor=${vendor.id}`}>
             {t("sendInquiry", locale)}
           </Link>
@@ -117,21 +220,44 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
 }
 
 export function InquiryRequest() {
-  const demo = useDemo();
-  const { locale, createInquiry } = demo;
+  const { locale } = useDemo();
+  const { account } = useSession();
   const params = useSearchParams();
   const router = useRouter();
   const initialVendor = params.get("vendor") || "";
+  const [vendors, setVendors] = useState<ServerVendor[]>([]);
+  const [vendorsLoading, setVendorsLoading] = useState(true);
   const [selected, setSelected] = useState<string[]>(initialVendor ? [initialVendor] : []);
-  const [customer, setCustomer] = useState(
-    demo.customers.find((item) => item.id === "customer-1")?.name || "Hana Bekele"
-  );
+  const [customer, setCustomer] = useState(account?.name || "");
   const [eventDate, setEventDate] = useState("");
   const [detail, setDetail] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const vendors = demo.vendors.filter((vendor) => vendor.status === "Active");
+
+  useEffect(() => {
+    if (account?.name && !customer) {
+      setCustomer(account.name);
+    }
+  }, [account?.name, customer]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/vendors?limit=100")
+      .then((res) => (res.ok ? res.json() : { vendors: [] }))
+      .then((data) => {
+        if (!cancelled) {
+          setVendors(Array.isArray(data.vendors) ? data.vendors : []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setVendorsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function toggle(vendorId: string) {
     setSelected((current) =>
@@ -139,7 +265,7 @@ export function InquiryRequest() {
     );
   }
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: Record<string, string> = {};
     if (!customer.trim()) next.customer = t("nameRequired", locale);
@@ -153,16 +279,48 @@ export function InquiryRequest() {
       setMessage(t("fixFields", locale));
       return;
     }
+
     setStatus("loading");
     setMessage("");
-    window.setTimeout(() => {
-      selected.forEach((vendorId) =>
-        createInquiry({ vendorId, customer: customer.trim(), eventDate, detail: detail.trim() })
+    try {
+      const responses = await Promise.all(
+        selected.map((vendorId) =>
+          fetch("/api/vendor-inquiries", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              vendorId,
+              eventDate,
+              detail: detail.trim(),
+            }),
+          })
+        )
       );
+
+      for (const res of responses) {
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(
+            res.status >= 500
+              ? "Unable to send inquiry right now. Please try again."
+              : data.error || "Unable to send inquiry"
+          );
+        }
+      }
+
       setStatus("success");
       setMessage(t("inquirySuccess", locale));
-      window.setTimeout(() => router.push(`/inquiries/sent?count=${selected.length}`), 240);
-    }, 280);
+      router.push(`/inquiries/sent?count=${selected.length}`);
+    } catch (err) {
+      setStatus("error");
+      setMessage(
+        err instanceof TypeError
+          ? "Unable to connect. Check your internet connection and try again."
+          : err instanceof Error
+          ? err.message
+          : "Unable to send inquiry"
+      );
+    }
   }
 
   return (
@@ -215,23 +373,29 @@ export function InquiryRequest() {
               {t("chooseVendors", locale)} <span aria-hidden="true">*</span>
             </legend>
             <p className="field-help">{t("chooseVendorsHelp", locale)}</p>
-            <div className="checkbox-grid">
-              {vendors.map((vendor) => (
-                <label className="checkbox-card" key={vendor.id}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(vendor.id)}
-                    onChange={() => toggle(vendor.id)}
-                  />
-                  <span>
-                    <strong>{vendor.name}</strong>
-                    <small>
-                      {localCategory(vendor.category, locale)} · {vendor.area}
-                    </small>
-                  </span>
-                </label>
-              ))}
-            </div>
+            {vendorsLoading ? (
+              <p className="muted">Loading vendors...</p>
+            ) : vendors.length === 0 ? (
+              <p className="muted">No active vendors available right now.</p>
+            ) : (
+              <div className="checkbox-grid">
+                {vendors.map((vendor) => (
+                  <label className="checkbox-card" key={vendor.id}>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(vendor.id)}
+                      onChange={() => toggle(vendor.id)}
+                    />
+                    <span>
+                      <strong>{vendor.name}</strong>
+                      <small>
+                        {localCategory(vendor.category, locale)} · {vendor.area || "Addis Ababa"}
+                      </small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
             {errors.vendors && (
               <p className="field-error-text" role="alert">
                 {errors.vendors}
@@ -263,7 +427,6 @@ export function InquiryRequest() {
               {t("sendInquiry", locale)} <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
-          <p className="small-note">{t("demoOnlyForm", locale)}</p>
         </form>
       </FormState>
     </div>
@@ -277,7 +440,7 @@ export function InquirySent() {
   return (
     <section className="card success-panel">
       <CheckCircle2 size={34} aria-hidden="true" />
-      <p className="eyebrow">{t("formSuccess", locale)}</p>
+      <p className="eyebrow">{t("inquirySentTitle", locale)}</p>
       <h1>{t("inquirySentTitle", locale)}</h1>
       <p>
         {formatNumber(count, locale)} {t(count === 1 ? "vendor" : "vendors", locale)} ·{" "}

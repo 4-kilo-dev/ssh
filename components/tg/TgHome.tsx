@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarCheck, CalendarDays, MapPin, Search } from "lucide-react";
 import { Link, useRouter } from "@/lib/nav";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { formatDate } from "@/lib/format";
 import { VenueCard } from "@/components/CoreFlow";
@@ -11,30 +12,42 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { FALLBACK_LANDING_HERO_IMAGE, LANDING_HERO_IMAGE } from "@/lib/images";
 import { getTelegramDisplayName, isTelegramMiniApp } from "@/lib/telegram";
 
-/**
- * Compact Mini App home: greeting, search, area chips, a My Event shortcut and
- * featured venues. The web LandingPage is a desktop marketing layout, so this
- * is a phone-first screen built from the same copy keys, the same VenueCard and
- * the same shared state.
- */
 export function TgHome() {
-  const { locale, venues, customers, bookings } = useDemo();
+  const { locale, venues } = useDemo();
+  const { account, status: sessionStatus } = useSession();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [telegramName, setTelegramName] = useState<string | null>(null);
   const [heroImage, setHeroImage] = useState(LANDING_HERO_IMAGE);
+  const [latestBooking, setLatestBooking] = useState<any | null>(null);
 
-  useEffect(() => { if (isTelegramMiniApp()) setTelegramName(getTelegramDisplayName()); }, []);
+  useEffect(() => {
+    if (isTelegramMiniApp()) setTelegramName(getTelegramDisplayName());
+  }, []);
 
-  const customer = customers.find((item) => item.id === "customer-1") || customers[0];
-  const greetingName = (telegramName || customer?.name || "").split(" ")[0];
+  useEffect(() => {
+    if (sessionStatus !== "authenticated") {
+      setLatestBooking(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/bookings")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data) && data.length > 0) {
+          setLatestBooking(data[0]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionStatus]);
+
+  const greetingName = (telegramName || account?.name || "").split(" ")[0];
   const areas = useMemo(() => Array.from(new Set(venues.map((venue) => venue.area))).slice(0, 6), [venues]);
   const featured = venues.slice(0, 4);
-  const latest = useMemo(() => {
-    const mine = bookings.filter((booking) => booking.customer === customer?.name);
-    return [...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0];
-  }, [bookings, customer?.name]);
-  const latestVenue = venues.find((venue) => venue.id === latest?.venueId);
+  const latestVenueName = latestBooking?.venue?.name || venues.find((v) => v.id === latestBooking?.venueId)?.name;
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,8 +100,25 @@ export function TgHome() {
       <span className="avatar-dot" aria-hidden="true"><CalendarCheck size={18} /></span>
       <span className="tg-shortcut-copy">
         <strong>{t("myEventTitle", locale)}</strong>
-        <small>{latest && latestVenue ? `${latestVenue.name} · ${formatDate(latest.eventDate, locale)}` : t("noBookings", locale)}</small>
-        {latest && <span className="tg-shortcut-status"><StatusBadge status={latest.status} locale={locale} /></span>}
+        <small>
+          {latestBooking && latestVenueName
+            ? `${latestVenueName} · ${formatDate((latestBooking.startTime || "").slice(0, 10), locale)}`
+            : t("noBookings", locale)}
+        </small>
+        {latestBooking && (
+          <span className="tg-shortcut-status">
+            <StatusBadge
+              status={
+                latestBooking.status === "confirmed"
+                  ? "Confirmed"
+                  : latestBooking.status === "cancelled"
+                  ? "Canceled"
+                  : "Requested"
+              }
+              locale={locale}
+            />
+          </span>
+        )}
       </span>
       <ArrowRight size={18} className="tg-shortcut-arrow" aria-hidden="true" />
     </Link>

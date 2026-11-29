@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import { useDemo } from "@/lib/store";
@@ -8,23 +8,55 @@ import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, ListState, type FormStatus } from "@/components/StatePatterns";
 import { StatusBadge } from "@/components/StatusBadge";
-import { customerAccount, PageHeading, useLoading } from "./shared";
+import { PageHeading } from "./shared";
+
+function toDisplayStatus(serverStatus: string): "Requested" | "Confirmed" | "Canceled" | "Completed" {
+  switch (serverStatus) {
+    case "confirmed":
+      return "Confirmed";
+    case "cancelled":
+      return "Canceled";
+    case "completed":
+      return "Completed";
+    default:
+      return "Requested";
+  }
+}
 
 export function CustomerBookings() {
-  const demo = useDemo();
-  const { locale } = demo;
-  const loading = useLoading();
-  const name = customerAccount(demo).name;
+  const { locale } = useDemo();
+  const [loading, setLoading] = useState(true);
+  const [bookings, setBookings] = useState<any[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const mine = demo.bookings.filter((booking) => booking.customer === name);
-  const filtered = mine.filter(
-    (booking) =>
-      (!statusFilter || booking.status === statusFilter) &&
-      `${booking.id} ${demo.venues.find((venue) => venue.id === booking.venueId)?.name || ""} ${booking.eventDate}`
-        .toLowerCase()
-        .includes(query.toLowerCase())
-  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/bookings")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!cancelled) {
+          setBookings(Array.isArray(data) ? data : []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filtered = bookings.filter((booking) => {
+    const displayStatus = toDisplayStatus(booking.status);
+    const eventDate = (booking.startTime || "").slice(0, 10);
+    const venueName = booking.venue?.name || "";
+    return (
+      (!statusFilter || displayStatus === statusFilter) &&
+      `${booking.id} ${venueName} ${eventDate}`.toLowerCase().includes(query.toLowerCase())
+    );
+  });
 
   return (
     <div className="page-stack">
@@ -50,7 +82,7 @@ export function CustomerBookings() {
           onChange={(event) => setStatusFilter(event.target.value)}
         >
           <option value="">{t("allStatuses", locale)}</option>
-          {["Requested", "Reserved", "Confirmed", "Completed", "Canceled"].map((value) => (
+          {["Requested", "Confirmed", "Completed", "Canceled"].map((value) => (
             <option value={value} key={value}>
               {t(value.toLowerCase(), locale)}
             </option>
@@ -66,23 +98,27 @@ export function CustomerBookings() {
       >
         <div className="stacked-list">
           {filtered.map((booking) => {
-            const venue = demo.venues.find((item) => item.id === booking.venueId);
+            const displayStatus = toDisplayStatus(booking.status);
+            const eventDate = (booking.startTime || "").slice(0, 10);
             return (
               <article className="card inquiry-row" key={booking.id}>
                 <div>
                   <p className="eyebrow">
-                    {booking.id} · {t("sample", locale)}
+                    {booking.id.slice(0, 8)}
+                    {Array.isArray(booking.hallNames) && booking.hallNames.length > 0
+                      ? ` · ${booking.hallNames.join(", ")}`
+                      : ""}
                   </p>
-                  <h2>{venue?.name || t("venue", locale)}</h2>
+                  <h2>{booking.venue?.name || t("venue", locale)}</h2>
                   <p>
                     <CalendarDays size={15} aria-hidden="true" />
-                    {formatDate(booking.eventDate, locale)} · {formatNumber(booking.guests, locale)}{" "}
-                    {t("guests", locale)}
+                    {eventDate ? formatDate(eventDate, locale) : "—"} ·{" "}
+                    {formatNumber(booking.guestCount ?? 0, locale)} {t("guests", locale)}
                   </p>
-                  <p>{formatETB(booking.total, locale)}</p>
+                  <p>{formatETB(Number(booking.subtotalEtb ?? 0), locale)}</p>
                 </div>
                 <div className="inquiry-row-side">
-                  <StatusBadge status={booking.status} locale={locale} />
+                  <StatusBadge status={displayStatus} locale={locale} />
                   <Link className="btn btn-secondary" href={`/my-bookings/${booking.id}`}>
                     {t("viewDetails", locale)}
                   </Link>
@@ -97,12 +133,48 @@ export function CustomerBookings() {
 }
 
 export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
-  const demo = useDemo();
-  const { locale } = demo;
-  const name = customerAccount(demo).name;
-  const booking = demo.bookings.find((item) => item.id === bookingId && item.customer === name);
+  const { locale } = useDemo();
+  const [loading, setLoading] = useState(true);
+  const [booking, setBooking] = useState<any>(null);
+  const [checkoutInfo, setCheckoutInfo] = useState<any>(null);
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
+
+  const loadBooking = async () => {
+    setLoading(true);
+    try {
+      const [bRes, cRes] = await Promise.all([
+        fetch(`/api/bookings/${encodeURIComponent(bookingId)}`),
+        fetch(`/api/payments/checkout-info?bookingId=${encodeURIComponent(bookingId)}`),
+      ]);
+      if (bRes.ok) {
+        setBooking(await bRes.json());
+      } else {
+        setBooking(null);
+      }
+      if (cRes.ok) {
+        setCheckoutInfo(await cRes.json());
+      }
+    } catch {
+      setBooking(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadBooking();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingId]);
+
+  if (loading) {
+    return (
+      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+        <p className="muted">Loading booking details...</p>
+      </section>
+    );
+  }
+
   if (!booking) {
     return (
       <section className="card">
@@ -113,15 +185,33 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
       </section>
     );
   }
-  const venue = demo.venues.find((item) => item.id === booking.venueId);
-  const payment = demo.payments.find((item) => item.bookingId === booking.id);
-  const depositPaid =
-    booking.status === "Reserved" || booking.status === "Confirmed" || booking.status === "Completed";
-  const showContact = !demo.contactVenueAfterDeposit || depositPaid;
-  function cancel() {
-    demo.setBookingStatus(bookingId, "Canceled");
-    setStatus("success");
-    setMessage(t("bookingCanceledDemo", locale));
+
+  const displayStatus = toDisplayStatus(booking.status);
+  const latestPayment = checkoutInfo?.existingPayments?.[0] || null;
+  const depositRemaining =
+    checkoutInfo?.booking?.depositRemainingEtb ??
+    Math.max(0, Number(booking.depositRequiredEtb ?? 0) - Number(booking.amountPaidEtb ?? 0));
+  const eventDate = (booking.startTime || "").slice(0, 10);
+  const createdDate = (booking.createdAt || "").slice(0, 10);
+
+  async function cancel() {
+    setStatus("loading");
+    setMessage("");
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to cancel booking");
+      setStatus("success");
+      setMessage("Booking canceled and date released.");
+      await loadBooking();
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to cancel booking");
+    }
   }
 
   return (
@@ -129,40 +219,44 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
       <div className="breadcrumbs">
         <Link href="/my-bookings">{t("myBookings", locale)}</Link>
         <span aria-hidden="true">/</span>
-        <span>{booking.id}</span>
+        <span>{booking.id.slice(0, 8)}</span>
       </div>
       <FormState status={status} locale={locale} message={message}>
         <section className="card detail-record">
           <div className="card-title-row">
             <div>
-              <p className="eyebrow">
-                {t("sample", locale)} · {booking.id}
-              </p>
-              <h1>{venue?.name || t("venue", locale)}</h1>
-              <p>{formatDate(booking.eventDate, locale)}</p>
+              <p className="eyebrow">{booking.id.slice(0, 8)}</p>
+              <h1>{booking.venue?.name || t("venue", locale)}</h1>
+              <p>{eventDate ? formatDate(eventDate, locale) : "—"}</p>
             </div>
-            <StatusBadge status={booking.status} locale={locale} />
+            <StatusBadge status={displayStatus} locale={locale} />
           </div>
           <dl className="summary-dl">
             <div>
               <dt>{t("guestLabel", locale)}</dt>
-              <dd>{formatNumber(booking.guests, locale)}</dd>
+              <dd>{formatNumber(booking.guestCount ?? 0, locale)}</dd>
             </div>
+            {Array.isArray(booking.hallNames) && booking.hallNames.length > 0 && (
+              <div>
+                <dt>Halls</dt>
+                <dd>{booking.hallNames.join(", ")}</dd>
+              </div>
+            )}
             <div>
               <dt>{t("package", locale)}</dt>
-              <dd>{booking.packageName}</dd>
+              <dd>{booking.packageName || "Hall Reservation"}</dd>
             </div>
             <div>
               <dt>{t("amount", locale)}</dt>
-              <dd>{formatETB(booking.total, locale)}</dd>
+              <dd>{formatETB(Number(booking.subtotalEtb ?? 0), locale)}</dd>
             </div>
             <div>
               <dt>{t("deposit", locale)}</dt>
-              <dd>{formatETB(booking.deposit, locale)}</dd>
+              <dd>{formatETB(Number(booking.depositRequiredEtb ?? 0), locale)}</dd>
             </div>
             <div>
-              <dt>{t("paymentStatus", locale)}</dt>
-              <dd>{payment ? <StatusBadge status={payment.status} locale={locale} /> : t("pending", locale)}</dd>
+              <dt>Paid So Far</dt>
+              <dd>{formatETB(Number(booking.amountPaidEtb ?? 0), locale)}</dd>
             </div>
           </dl>
           {booking.notes && (
@@ -173,41 +267,57 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
           )}
           <h2>{t("statusTimeline", locale)}</h2>
           <div className="timeline">
-            <span>
-              <i />
-              {t("requested", locale)} · {formatDate(booking.createdAt, locale)}
-            </span>
-            {payment && (
+            {createdDate && (
               <span>
                 <i />
-                {t("paymentStatus", locale)} · <StatusBadge status={payment.status} locale={locale} />
+                {t("requested", locale)} · {formatDate(createdDate, locale)}
               </span>
             )}
-            <span>
-              <i />
-              {t(booking.status.toLowerCase(), locale)} · {formatDate(booking.eventDate, locale)}
-            </span>
+            {latestPayment && (
+              <span>
+                <i />
+                {t("paymentStatus", locale)} ·{" "}
+                <StatusBadge
+                  status={
+                    latestPayment.status === "succeeded"
+                      ? "Confirmed"
+                      : latestPayment.status === "rejected"
+                      ? "Declined"
+                      : "Pending"
+                  }
+                  locale={locale}
+                />
+              </span>
+            )}
+            {eventDate && (
+              <span>
+                <i />
+                {t(displayStatus.toLowerCase(), locale)} · {formatDate(eventDate, locale)}
+              </span>
+            )}
           </div>
-          <section className="response-box">
-            <h2>{t("bookingContactTitle", locale)}</h2>
-            <p>
-              {showContact
-                ? venue?.contact || t("contactDemoValue", locale)
-                : t("contactHiddenUntilDeposit", locale)}
-            </p>
-          </section>
           <div className="form-actions">
             <Link className="btn btn-secondary" href="/my-bookings">
               <ArrowLeft size={15} aria-hidden="true" />
               {t("back", locale)}
             </Link>
-            {payment && (
-              <Link className="btn btn-secondary" href={`/payments/receipt?booking=${booking.id}`}>
-                {t("viewReceipt", locale)}
+            {booking.status !== "cancelled" && depositRemaining > 0 && (
+              <Link className="btn btn-primary" href={`/payments/deposit?booking=${booking.id}`}>
+                Pay Deposit ({formatETB(depositRemaining, locale)})
               </Link>
             )}
-            {!(["Canceled", "Completed"] as string[]).includes(booking.status) && (
-              <button className="btn btn-danger" type="button" onClick={cancel}>
+            {latestPayment && (
+              <Link className="btn btn-secondary" href={`/payments/receipt?booking=${booking.id}`}>
+                View Receipt
+              </Link>
+            )}
+            {!(["Canceled", "Completed"] as string[]).includes(displayStatus) && (
+              <button
+                className="btn btn-danger"
+                type="button"
+                disabled={status === "loading"}
+                onClick={cancel}
+              >
                 {t("cancelBookingRequest", locale)}
               </button>
             )}

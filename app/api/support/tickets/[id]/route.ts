@@ -25,10 +25,11 @@ export async function GET(
 
     return NextResponse.json({ ticket });
   } catch (err: any) {
+    console.error("[/api/support/tickets/[id]]", err);
     if (err.message?.includes("Not authorized")) {
       return NextResponse.json({ error: err.message }, { status: 403 });
     }
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }
 
@@ -71,9 +72,10 @@ export async function PATCH(
 
     return NextResponse.json({ ticket: updated });
   } catch (err: any) {
+    console.error("[/api/support/tickets/[id]]", err);
     if (err.message?.includes("Ticket not found")) {
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

@@ -6,17 +6,13 @@ import type { PaymentRecord } from "./types";
 
 interface PaymentsQueueCardProps {
   payments: PaymentRecord[];
-  isSuperAdmin: boolean;
   busyId: string | null;
-  onSimulateSplit: (paymentId: string) => void;
   onVerifyPayment: (paymentId: string, action: "approve" | "reject") => void;
 }
 
 export function PaymentsQueueCard({
   payments,
-  isSuperAdmin,
   busyId,
-  onSimulateSplit,
   onVerifyPayment,
 }: PaymentsQueueCardProps) {
   const pendingCount = payments.filter((p) => p.status === "pending_verification").length;
@@ -62,17 +58,9 @@ export function PaymentsQueueCard({
               {p.status === "pending_verification" && (
                 <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                   {p.collector === "gateway" ? (
-                    isSuperAdmin && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={busyId === p.id}
-                        onClick={() => onSimulateSplit(p.id)}
-                        style={{ fontSize: "11px", padding: "5px 10px" }}
-                      >
-                        Simulate Signed Split Webhook
-                      </button>
-                    )
+                    <span className="muted" style={{ fontSize: "11px" }}>
+                      Awaiting gateway webhook
+                    </span>
                   ) : (
                     <>
                       <button

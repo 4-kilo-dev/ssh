@@ -4,7 +4,6 @@
  * Proves the backend additions the native mobile app relies on:
  * 1. Bearer-token sessions (Authorization header) and token-in-body for the mobile client header.
  * 2. Customer self sign-up with Ethiopian phone normalization.
- * 3. Demo sign-in routes are disabled in production unless ALLOW_DEMO_AUTH=true.
  * 4. Venue availability calendar (free day parts per hall, private claims for the owner only).
  * 5. Enriched lists: bookings (venue, hall names, customer for manager),
  *    conversations (venue, last message, unread count) and read receipts.
@@ -24,7 +23,6 @@ import { addDays, addisTime, todayInAddis } from "@/lib/services/venue-calendar-
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { GET as meRoute } from "@/app/api/auth/me/route";
 import { POST as registerRoute } from "@/app/api/auth/register/route";
-import { POST as demoAdminRoute } from "@/app/api/auth/demo-admin/route";
 import { GET as venueAvailabilityRoute } from "@/app/api/venues/[id]/availability/route";
 import { GET as listVenuesRoute } from "@/app/api/venues/route";
 import { GET as listBookingsRoute } from "@/app/api/bookings/route";
@@ -143,21 +141,6 @@ describe("Mobile API support", () => {
         jsonPost("/api/auth/register", { name: "Short", phone: "0913000000", password: "short" })
       );
       expect(shortPass.status).toBe(400);
-    });
-  });
-
-  describe("demo sign-in guard", () => {
-    it("is disabled in production", async () => {
-      vi.stubEnv("NODE_ENV", "production");
-      const res = await demoAdminRoute();
-      expect(res.status).toBe(404);
-    });
-
-    it("can be re-enabled with ALLOW_DEMO_AUTH=true", async () => {
-      vi.stubEnv("NODE_ENV", "production");
-      vi.stubEnv("ALLOW_DEMO_AUTH", "true");
-      const res = await demoAdminRoute();
-      expect(res.status).toBe(200);
     });
   });
 

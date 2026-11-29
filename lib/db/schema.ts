@@ -33,7 +33,12 @@ export const accounts = pgTable("accounts", {
   role: accountRoleEnum("role").notNull(),
   name: text("name").notNull(),
   phone: text("phone").notNull().unique(),
+  email: text("email"),
   telegramId: text("telegram_id").unique(),
+  notificationPreferences: jsonb("notification_preferences")
+    .$type<Record<string, boolean>>()
+    .notNull()
+    .default({ booking: true, inquiry: true, payment: true, vendor: true }),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -604,6 +609,32 @@ export const supportTickets = pgTable(
 export type SupportTicket = typeof supportTickets.$inferSelect;
 export type NewSupportTicket = typeof supportTickets.$inferInsert;
 
+export const vendorStatusEnum = pgEnum("vendor_status", [
+  "pending",
+  "active",
+  "suspended",
+]);
+
+export type VendorStatus = (typeof vendorStatusEnum.enumValues)[number];
+
+export const vendorApplicationStatusEnum = pgEnum("vendor_application_status", [
+  "pending",
+  "needs_changes",
+  "approved",
+  "rejected",
+]);
+
+export type VendorApplicationStatus = (typeof vendorApplicationStatusEnum.enumValues)[number];
+
+export const vendorInquiryStatusEnum = pgEnum("vendor_inquiry_status", [
+  "new",
+  "responded",
+  "confirmed",
+  "declined",
+]);
+
+export type VendorInquiryStatus = (typeof vendorInquiryStatusEnum.enumValues)[number];
+
 // Phase 8: Vendors Table (Strictly Isolated from Booking/Venue Core)
 export const vendors = pgTable("vendors", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -614,9 +645,18 @@ export const vendors = pgTable("vendors", {
   category: text("category").notNull(),
   description: text("description"),
   priceRange: text("price_range"),
+  startingPriceEtb: integer("starting_price_etb"),
   phone: text("phone"),
   email: text("email"),
   area: text("area"),
+  services: jsonb("services").$type<string[]>().notNull().default([]),
+  media: jsonb("media").$type<string[]>().notNull().default([]),
+  videos: jsonb("videos").$type<string[]>().notNull().default([]),
+  status: vendorStatusEnum("status").notNull().default("active"),
+  applicationStatus: vendorApplicationStatusEnum("application_status")
+    .notNull()
+    .default("approved"),
+  reviewNote: text("review_note"),
   verified: boolean("verified").notNull().default(false),
   boostStatus: vendorBoostStatusEnum("boost_status").notNull().default("standard"),
   boostScore: integer("boost_score").notNull().default(0),
@@ -853,3 +893,93 @@ export const subscriptions = pgTable(
 
 export type Subscription = typeof subscriptions.$inferSelect;
 export type NewSubscription = typeof subscriptions.$inferInsert;
+
+// Vendor Inquiries — customer inquiries sent directly to event service vendors
+export const vendorInquiries = pgTable(
+  "vendor_inquiries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    vendorId: uuid("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    eventDate: text("event_date"),
+    detail: text("detail").notNull(),
+    status: vendorInquiryStatusEnum("status").notNull().default("new"),
+    response: text("response"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("vendor_inquiries_vendor_created_idx").on(table.vendorId, table.createdAt),
+    index("vendor_inquiries_customer_created_idx").on(table.customerId, table.createdAt),
+  ]
+);
+
+export type VendorInquiry = typeof vendorInquiries.$inferSelect;
+export type NewVendorInquiry = typeof vendorInquiries.$inferInsert;
+
+// Saved Venues — persisted favorites per account
+export const savedVenues = pgTable(
+  "saved_venues",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    venueId: uuid("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("saved_venues_account_venue_idx").on(table.accountId, table.venueId),
+  ]
+);
+
+export type SavedVenue = typeof savedVenues.$inferSelect;
+export type NewSavedVenue = typeof savedVenues.$inferInsert;
+
+// Saved Vendors — persisted favorites per account
+export const savedVendors = pgTable(
+  "saved_vendors",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    vendorId: uuid("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("saved_vendors_account_vendor_idx").on(table.accountId, table.vendorId),
+  ]
+);
+
+export type SavedVendor = typeof savedVendors.$inferSelect;
+export type NewSavedVendor = typeof savedVendors.$inferInsert;
+
+// Notifications — persisted per-account event inbox
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    href: text("href"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("notifications_account_created_idx").on(table.accountId, table.createdAt)]
+);
+
+export type NotificationRow = typeof notifications.$inferSelect;
+export type NewNotificationRow = typeof notifications.$inferInsert;

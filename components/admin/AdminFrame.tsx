@@ -11,7 +11,6 @@ import {
   LayoutDashboard,
   LogOut,
   RotateCcw,
-  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -42,12 +41,12 @@ interface AdminFrameProps {
 
 const TAB_TITLES: Record<TabKey, string> = {
   overview: "Dashboard",
+  vendors: "Vendors & Applications",
   settlements: "Settlements, Payouts & Revenue Controls",
   onboard: "Venue & Concierge Onboarding",
   ops: "Operations Concierge Staff",
   tickets: "Support tickets",
   audit: "Activity log",
-  simulator: "Ticket simulator",
 };
 
 export function AdminFrame({
@@ -132,17 +131,6 @@ export function AdminFrame({
               Return to Public Site
             </Link>
           </div>
-          <div
-            style={{
-              marginTop: "1.75rem",
-              paddingTop: "1.25rem",
-              borderTop: "1px dashed var(--line)",
-              fontSize: "12px",
-              color: "var(--muted)",
-            }}
-          >
-            Default Admin credentials: <code>+251911000000</code> / <code>password123</code>
-          </div>
         </div>
       </div>
     );
@@ -205,6 +193,18 @@ export function AdminFrame({
           <button
             type="button"
             onClick={() => {
+              switchTab("vendors");
+              setMobileSidebarOpen(false);
+            }}
+            className={`admin-frame-nav-link ${activeTab === "vendors" ? "active" : ""}`}
+          >
+            <Sparkles size={16} />
+            <span>Vendors</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               switchTab("settlements");
               setMobileSidebarOpen(false);
             }}
@@ -260,18 +260,6 @@ export function AdminFrame({
                 <FileText size={16} />
                 <span>Activity log</span>
                 <span className="admin-nav-badge">{overview?.auditLogsCount ?? 0}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  switchTab("simulator");
-                  setMobileSidebarOpen(false);
-                }}
-                className={`admin-frame-nav-link ${activeTab === "simulator" ? "active" : ""}`}
-              >
-                <Send size={16} />
-                <span>Ticket simulator</span>
               </button>
             </>
           )}

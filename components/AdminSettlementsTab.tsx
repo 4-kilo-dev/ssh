@@ -176,28 +176,6 @@ export function AdminSettlementsTab({
     }
   };
 
-  const handleSimulateSplit = async (paymentId: string) => {
-    setBusyId(paymentId);
-    try {
-      const res = await fetch(`/api/payments/${paymentId}/simulate-split`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: "charge.success" }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Split simulation failed");
-      onStatusMessage({
-        type: "success",
-        text: "Signed gateway split webhook processed — commission & payout settled atomically.",
-      });
-      await loadAll();
-    } catch (err: unknown) {
-      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const handleDisbursePayout = async (payoutId: string, status: "processing" | "paid") => {
     const transferReference = payoutRefInputs[payoutId]?.trim() || "";
     if (status === "paid" && !transferReference) {
@@ -412,9 +390,7 @@ export function AdminSettlementsTab({
 
       <PaymentsQueueCard
         payments={payments}
-        isSuperAdmin={isSuperAdmin}
         busyId={busyId}
-        onSimulateSplit={handleSimulateSplit}
         onVerifyPayment={handleVerifyPayment}
       />
 

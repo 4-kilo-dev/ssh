@@ -17,8 +17,9 @@ export async function GET(req: NextRequest) {
     const statements = await listFeeStatementsForCaller(auth.account.id);
     return NextResponse.json({ status: "ok", statements });
   } catch (err: any) {
+    console.error("[/api/fee-statements]", err);
     return NextResponse.json(
-      { error: err.message || "Failed to list fee statements" },
+      { error: "Failed to list fee statements" },
       { status: 500 }
     );
   }

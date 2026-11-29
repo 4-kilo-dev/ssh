@@ -39,7 +39,8 @@ export async function GET(req: Request, { params }: RouteParams) {
     const blocks = await getSlotBlocksByHall(hallId);
     return NextResponse.json({ status: "ok", blocks });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to list slot blocks";
+    console.error("[/api/venues/[id]/halls/[hallId]/blocks]", err);
+    const message = "Failed to list slot blocks";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

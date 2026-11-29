@@ -15,8 +15,9 @@ export async function GET(req: NextRequest) {
     const result = await listSubscriptionsForCaller(auth.account.id);
     return NextResponse.json({ status: "ok", ...result });
   } catch (err: any) {
+    console.error("[/api/subscriptions]", err);
     return NextResponse.json(
-      { error: err.message || "Failed to load subscriptions" },
+      { error: "Failed to load subscriptions" },
       { status: 500 }
     );
   }

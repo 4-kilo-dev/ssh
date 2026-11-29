@@ -12,6 +12,7 @@ import {
   paymentTransactions,
   slotClaims,
   subscriptions,
+  vendorInquiries,
   vendors,
   venuePackages,
   venuePayouts,
@@ -320,7 +321,8 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
   }
 
   const now = new Date();
-  const [allRanked, categoryRanked, subRows, statementRows, paymentRows] = await Promise.all([
+  const todayIso = now.toISOString().slice(0, 10);
+  const [allRanked, categoryRanked, subRows, statementRows, paymentRows, inquiryRows] = await Promise.all([
     listVendors({ limit: 500 }),
     listVendors({ category: vendor.category, limit: 500 }),
     db
@@ -341,7 +343,21 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
           eq(paymentTransactions.partnerId, vendor.id)
         )
       ),
+    db
+      .select()
+      .from(vendorInquiries)
+      .where(eq(vendorInquiries.vendorId, vendor.id)),
   ]);
+
+  const newInquiriesCount = inquiryRows.filter((i) => i.status === "new").length;
+  const respondedInquiriesCount = inquiryRows.filter((i) => i.status === "responded").length;
+  const confirmedInquiriesCount = inquiryRows.filter((i) => i.status === "confirmed").length;
+  const declinedInquiriesCount = inquiryRows.filter((i) => i.status === "declined").length;
+  const upcomingConfirmedCount = inquiryRows.filter(
+    (i) => i.status === "confirmed" && (!i.eventDate || i.eventDate >= todayIso)
+  ).length;
+  const inquiryConversionRatePct =
+    inquiryRows.length > 0 ? Math.round((confirmedInquiriesCount / inquiryRows.length) * 100) : 0;
 
   const overallIdx = allRanked.findIndex((v) => v.id === vendor!.id);
   const categoryIdx = categoryRanked.findIndex((v) => v.id === vendor!.id);
@@ -397,6 +413,15 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
         ),
         settledPaymentsEtb,
       },
+      inquiries: {
+        totalCount: inquiryRows.length,
+        newCount: newInquiriesCount,
+        respondedCount: respondedInquiriesCount,
+        confirmedCount: confirmedInquiriesCount,
+        declinedCount: declinedInquiriesCount,
+        upcomingConfirmedCount,
+        conversionRatePct: inquiryConversionRatePct,
+      },
     },
   };
 }
@@ -407,7 +432,7 @@ export async function getCustomerEventKpis(callerId: string) {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const twentyFourHoursOut = new Date(now.getTime() + 24 * 3600 * 1000);
 
-  const [myBookings, myPayments, myConvs] = await Promise.all([
+  const [myBookings, myPayments, myConvs, myVendorInquiries] = await Promise.all([
     db
       .select()
       .from(bookings)
@@ -424,6 +449,13 @@ export async function getCustomerEventKpis(callerId: string) {
       })
       .from(inquiryConversations)
       .where(eq(inquiryConversations.customerId, callerId)),
+    db
+      .select({
+        id: vendorInquiries.id,
+        status: vendorInquiries.status,
+      })
+      .from(vendorInquiries)
+      .where(eq(vendorInquiries.customerId, callerId)),
   ]);
 
   const activeBookings = myBookings.filter((b) => b.status !== "cancelled");
@@ -501,6 +533,10 @@ export async function getCustomerEventKpis(callerId: string) {
     }
   }
 
+  const vendorRepliesCount = myVendorInquiries.filter(
+    (v) => v.status === "responded" || v.status === "confirmed"
+  ).length;
+
   return {
     countdown: {
       nextEventDays: nextBooking
@@ -523,8 +559,8 @@ export async function getCustomerEventKpis(callerId: string) {
       confirmedBookingsCount: myBookings.filter((b) => b.status === "confirmed").length,
       requestedBookingsCount: myBookings.filter((b) => b.status === "requested").length,
       expiringHoldsCount,
-      totalInquiriesCount: myConvs.length,
-      unreadRepliesCount,
+      totalInquiriesCount: myConvs.length + myVendorInquiries.length,
+      unreadRepliesCount: unreadRepliesCount + vendorRepliesCount,
     },
   };
 }

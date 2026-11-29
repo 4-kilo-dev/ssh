@@ -14,14 +14,6 @@ interface ManagerInquiriesTabProps {
   onRefreshInquiries: () => void;
   onSelectInquiry: (inq: InquiryItem) => void;
   onSendReply: (e: React.FormEvent) => void;
-  simCustomer: "A" | "B";
-  setSimCustomer: (val: "A" | "B") => void;
-  simSubject: string;
-  setSimSubject: (val: string) => void;
-  simMessage: string;
-  setSimMessage: (val: string) => void;
-  simSubmitting: boolean;
-  onSendSimulatedInquiry: (e: React.FormEvent) => void;
 }
 
 export function ManagerInquiriesTab({
@@ -34,14 +26,6 @@ export function ManagerInquiriesTab({
   onRefreshInquiries,
   onSelectInquiry,
   onSendReply,
-  simCustomer,
-  setSimCustomer,
-  simSubject,
-  setSimSubject,
-  simMessage,
-  setSimMessage,
-  simSubmitting,
-  onSendSimulatedInquiry,
 }: ManagerInquiriesTabProps) {
   return (
     <div className="card" style={{ padding: "24px" }}>
@@ -79,9 +63,6 @@ export function ManagerInquiriesTab({
         >
           <MessageSquare size={28} style={{ margin: "0 auto 8px", opacity: 0.5 }} />
           <p style={{ margin: 0 }}>No customer inquiries yet for this venue.</p>
-          <p style={{ margin: "4px 0 0", fontSize: "12px" }}>
-            Use the inquiry simulator form below to submit a question as a customer.
-          </p>
         </div>
       ) : (
         <div className="manager-split-layout">
@@ -215,69 +196,6 @@ export function ManagerInquiriesTab({
           </div>
         </div>
       )}
-
-      <form
-        onSubmit={onSendSimulatedInquiry}
-        style={{
-          marginTop: "20px",
-          padding: "16px",
-          background: "var(--paper)",
-          borderRadius: "8px",
-          border: "1px solid var(--line)",
-        }}
-      >
-        <h5 style={{ margin: "0 0 10px", fontSize: "13px", fontWeight: 700 }}>
-          Simulate Customer Sending an Inquiry to this Venue
-        </h5>
-        <div className="form-grid-2col">
-          <div>
-            <label className="label" htmlFor="sim-cust" style={{ fontSize: "11px" }}>From Customer</label>
-            <select
-              id="sim-cust"
-              className="field"
-              value={simCustomer}
-              onChange={(e) => setSimCustomer(e.target.value as "A" | "B")}
-            >
-              <option value="A">Customer Dawit (+251915112233)</option>
-              <option value="B">Customer Sara (+251915999902)</option>
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="sim-subj" style={{ fontSize: "11px" }}>Subject</label>
-            <input
-              id="sim-subj"
-              className="field"
-              value={simSubject}
-              onChange={(e) => setSimSubject(e.target.value)}
-              placeholder="e.g. Wedding decor policy"
-              required
-            />
-          </div>
-          <div className="form-grid-full">
-            <label className="label" htmlFor="sim-msg" style={{ fontSize: "11px" }}>Message</label>
-            <input
-              id="sim-msg"
-              className="field"
-              value={simMessage}
-              onChange={(e) => setSimMessage(e.target.value)}
-              placeholder="e.g. Can we bring our own lighting and florist?"
-              required
-            />
-          </div>
-        </div>
-
-        <div style={{ marginTop: "12px", display: "flex", justifyContent: "flex-end" }}>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={simSubmitting || !simMessage.trim()}
-            style={{ padding: "6px 14px", fontSize: "12px" }}
-          >
-            <Send size={13} aria-hidden="true" />
-            {simSubmitting ? "Sending Inquiry..." : "Send Inquiry as Customer"}
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

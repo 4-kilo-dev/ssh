@@ -86,7 +86,8 @@ export async function GET(req: Request) {
       staff,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load managed venue";
+    console.error("[/api/venues/managed]", err);
+    const message = "Failed to load managed venue";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

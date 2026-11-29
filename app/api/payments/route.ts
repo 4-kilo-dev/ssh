@@ -24,8 +24,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ status: "ok", payments });
   } catch (err: any) {
+    console.error("[/api/payments]", err);
     return NextResponse.json(
-      { error: err.message || "Failed to load payments" },
+      { error: "Failed to load payments" },
       { status: 500 }
     );
   }

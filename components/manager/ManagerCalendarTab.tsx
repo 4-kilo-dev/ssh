@@ -26,22 +26,6 @@ interface ManagerCalendarTabProps {
   onRefreshBookings: () => void;
   onConfirmBooking: (id: string) => void;
   onCancelBooking: (id: string) => void;
-  testCustomerPreset: "A" | "B";
-  setTestCustomerPreset: (val: "A" | "B") => void;
-  testBookingDate: string;
-  setTestBookingDate: (val: string) => void;
-  testBookingStart: string;
-  setTestBookingStart: (val: string) => void;
-  testBookingEnd: string;
-  setTestBookingEnd: (val: string) => void;
-  testSelectedHalls: string[];
-  setTestSelectedHalls: (val: string[]) => void;
-  testGuestCount: string;
-  setTestGuestCount: (val: string) => void;
-  testNotes: string;
-  setTestNotes: (val: string) => void;
-  testSubmitting: boolean;
-  onCreateCustomerBooking: (e: React.FormEvent) => void;
 }
 
 export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
@@ -67,22 +51,6 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
     onRefreshBookings,
     onConfirmBooking,
     onCancelBooking,
-    testCustomerPreset,
-    setTestCustomerPreset,
-    testBookingDate,
-    setTestBookingDate,
-    testBookingStart,
-    setTestBookingStart,
-    testBookingEnd,
-    setTestBookingEnd,
-    testSelectedHalls,
-    setTestSelectedHalls,
-    testGuestCount,
-    setTestGuestCount,
-    testNotes,
-    setTestNotes,
-    testSubmitting,
-    onCreateCustomerBooking,
   } = props;
 
   const activeHall = selectedHall || halls[0] || null;
@@ -313,9 +281,6 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
           >
             <CalendarCheck size={28} style={{ margin: "0 auto 8px", opacity: 0.5 }} />
             <p style={{ margin: 0 }}>No booking requests yet for this venue.</p>
-            <p style={{ margin: "4px 0 0", fontSize: "12px" }}>
-              Use the customer booking simulator below to submit a multi-hall reservation request.
-            </p>
           </div>
         ) : (
           <div className="manager-cards-grid">
@@ -462,172 +427,6 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
             })}
           </div>
         )}
-      </div>
-
-      {/* Customer Booking Request Simulator */}
-      <div className="card" style={{ padding: "24px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "16px" }}>
-          <Users size={20} style={{ color: "var(--teal)" }} />
-          <div>
-            <h3 style={{ margin: 0, fontSize: "17px" }}>Test booking request</h3>
-            <p style={{ margin: "2px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-              Submit a multi-space booking request as a customer to verify reservation and confirmation flows.
-            </p>
-          </div>
-        </div>
-
-        <form
-          onSubmit={onCreateCustomerBooking}
-          style={{
-            background: "var(--paper)",
-            padding: "20px",
-            borderRadius: "8px",
-            border: "1px solid var(--line)",
-          }}
-        >
-          <div className="form-grid-2col">
-            <div>
-              <label className="label" htmlFor="cust-preset">Acting Customer</label>
-              <select
-                id="cust-preset"
-                className="field"
-                value={testCustomerPreset}
-                onChange={(e) => setTestCustomerPreset(e.target.value as "A" | "B")}
-              >
-                <option value="A">Customer Dawit (+251915112233)</option>
-                <option value="B">Customer Sara (+251915999902)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="label" htmlFor="cust-date">Date</label>
-              <input
-                id="cust-date"
-                className="field"
-                type="date"
-                value={testBookingDate}
-                onChange={(e) => setTestBookingDate(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="label" htmlFor="cust-start">Start Time</label>
-              <select
-                id="cust-start"
-                className="field"
-                value={testBookingStart}
-                onChange={(e) => setTestBookingStart(e.target.value)}
-              >
-                {Array.from({ length: 14 }, (_, i) => i + 8).map((h) => {
-                  const val = `${String(h).padStart(2, "0")}:00`;
-                  return <option key={val} value={val}>{val}</option>;
-                })}
-              </select>
-            </div>
-
-            <div>
-              <label className="label" htmlFor="cust-end">End Time</label>
-              <select
-                id="cust-end"
-                className="field"
-                value={testBookingEnd}
-                onChange={(e) => setTestBookingEnd(e.target.value)}
-              >
-                {Array.from({ length: 14 }, (_, i) => i + 9).map((h) => {
-                  const val = `${String(h).padStart(2, "0")}:00`;
-                  return <option key={val} value={val}>{val}</option>;
-                })}
-              </select>
-            </div>
-          </div>
-
-          <div style={{ marginTop: "14px" }}>
-            <label className="label" style={{ marginBottom: "6px" }}>
-              Select Halls to Book Atomically ({testSelectedHalls.length} selected)
-            </label>
-            {halls.length === 0 ? (
-              <p style={{ fontSize: "12px", color: "var(--muted)", margin: 0 }}>
-                No halls defined yet. Please add at least one hall first.
-              </p>
-            ) : (
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                {halls.map((h) => {
-                  const isChecked = testSelectedHalls.includes(h.id);
-                  return (
-                    <label
-                      key={h.id}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "8px",
-                        padding: "8px 12px",
-                        background: isChecked ? "var(--teal-soft)" : "var(--surface)",
-                        border: `1px solid ${isChecked ? "var(--teal)" : "var(--line)"}`,
-                        borderRadius: "6px",
-                        cursor: "pointer",
-                        fontSize: "13px",
-                        fontWeight: isChecked ? 600 : 400,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setTestSelectedHalls([...testSelectedHalls, h.id]);
-                          } else {
-                            setTestSelectedHalls(testSelectedHalls.filter((id) => id !== h.id));
-                          }
-                        }}
-                      />
-                      <span>{h.name}</span>
-                      <span style={{ color: "var(--muted)", fontSize: "11px" }}>
-                        ({h.capacity} cap, {h.setting})
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="form-grid-2col" style={{ marginTop: "14px" }}>
-            <div>
-              <label className="label" htmlFor="cust-guests">Guest Count</label>
-              <input
-                id="cust-guests"
-                className="field"
-                type="number"
-                min={1}
-                value={testGuestCount}
-                onChange={(e) => setTestGuestCount(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="label" htmlFor="cust-notes">Customer Notes</label>
-              <input
-                id="cust-notes"
-                className="field"
-                value={testNotes}
-                onChange={(e) => setTestNotes(e.target.value)}
-                placeholder="e.g. Wedding banquet with catering"
-              />
-            </div>
-          </div>
-
-          <div style={{ marginTop: "18px", display: "flex", justifyContent: "flex-end" }}>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={testSubmitting || testSelectedHalls.length === 0}
-              style={{ padding: "8px 16px" }}
-            >
-              <CalendarCheck size={15} aria-hidden="true" />
-              {testSubmitting ? "Submitting Booking..." : "Submit Booking Request as Customer"}
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   );

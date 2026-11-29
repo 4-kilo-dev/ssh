@@ -60,7 +60,8 @@ export async function GET(_req: Request, { params }: RouteParams) {
     }
     return NextResponse.json({ status: "ok", photos: venue.photos || [] });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to get venue photos";
+    console.error("[/api/venues/[id]/photos]", err);
+    const message = "Failed to get venue photos";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -243,7 +244,8 @@ export async function DELETE(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", photos: updated.photos, venue: updated });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to delete photo";
+    console.error("[/api/venues/[id]/photos]", err);
+    const message = "Failed to delete photo";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

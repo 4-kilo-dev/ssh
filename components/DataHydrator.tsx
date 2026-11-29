@@ -7,7 +7,7 @@ import { useSession } from "@/components/SessionProvider";
 
 export function DataHydrator() {
   const pathname = usePathname();
-  const { hydrateFromServer, hydrateCatalogFromServer } = useDemo();
+  const { hydrateFromServer, hydrateCatalogFromServer, setRole, setSavedState } = useDemo();
   const { status: sessionStatus, account } = useSession();
 
   const customerOnly = [
@@ -23,8 +23,15 @@ export function DataHydrator() {
     "/bookings",
   ].some((route) => pathname === route || pathname.startsWith(`${route}/`));
 
+  // Keep the legacy store role in step with the real session role.
   useEffect(() => {
-    // Always synchronize live database catalog (venues & vendors) from PostgreSQL
+    if (sessionStatus !== "authenticated" || !account) return;
+    const r = account.role;
+    setRole(r === "vendor" ? "vendor" : r === "super_admin" || r === "ops_admin" ? "admin" : "customer");
+  }, [sessionStatus, account, setRole]);
+
+  // Catalog hydration: once on mount (actions are stable, so this never re-fires).
+  useEffect(() => {
     Promise.all([fetch("/api/venues"), fetch("/api/vendors?limit=100")])
       .then(async ([venueResponse, vendorResponse]) => {
         const venueData = venueResponse.ok ? await venueResponse.json() : { venues: [] };
@@ -35,7 +42,29 @@ export function DataHydrator() {
         });
       })
       .catch(() => hydrateCatalogFromServer({ venues: [], vendors: [] }));
+  }, [hydrateCatalogFromServer]);
 
+  // Saved items hydration: synced with authenticated account.
+  useEffect(() => {
+    if (sessionStatus === "authenticated" && account) {
+      fetch("/api/saved")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) {
+            setSavedState({
+              venues: Array.isArray(data.venues) ? data.venues : [],
+              vendors: Array.isArray(data.vendors) ? data.vendors : [],
+            });
+          }
+        })
+        .catch(() => {});
+    } else if (sessionStatus === "unauthenticated") {
+      setSavedState({ venues: [], vendors: [] });
+    }
+  }, [sessionStatus, account, setSavedState]);
+
+  // Session/booking hydration: only when route scope or auth changes.
+  useEffect(() => {
     if (customerOnly && sessionStatus === "authenticated" && account) {
       Promise.all([fetch("/api/venues"), fetch("/api/bookings")])
         .then(async ([venueResponse, bookingResponse]) => {
@@ -49,7 +78,7 @@ export function DataHydrator() {
         })
         .catch(() => {});
     }
-  }, [customerOnly, sessionStatus, account, hydrateFromServer, hydrateCatalogFromServer]);
+  }, [customerOnly, sessionStatus, account, hydrateFromServer]);
 
   return null;
 }

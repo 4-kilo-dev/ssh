@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ tickets });
     }
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("[/api/support/tickets]", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

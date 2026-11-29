@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { VenueCalendarSlotProps } from "@/components/CoreFlow";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { formatDate, formatMonthYear, intlLocale } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -11,46 +12,70 @@ import { StatusBadge } from "@/components/StatusBadge";
 const pad = (value: number) => String(value).padStart(2, "0");
 const dateKey = (year: number, month: number, day: number) => `${year}-${pad(month + 1)}-${pad(day)}`;
 
-/** Locale's first day of week, converted to JS getDay() numbering (0 = Sunday). */
 function firstDayOfWeek(locale: string): number {
   try {
     const info = (new Intl.Locale(locale) as unknown as { weekInfo?: { firstDay?: number } }).weekInfo;
-    const firstDay = info?.firstDay ?? 7; // 1 = Monday … 7 = Sunday
+    const firstDay = info?.firstDay ?? 7;
     return firstDay === 7 ? 0 : firstDay;
   } catch {
     return 0;
   }
 }
 
-/**
- * Compact month calendar with an agenda list underneath, used on the Mini App
- * venue detail in place of the web sidebar grid.
- *
- * The agenda deliberately shows no more than the web app's calendar does: other
- * customers appear only as a held (Reserved/Confirmed) date, never as a bare
- * request and never by name. Your own requests are labelled and shown in full.
- */
 export function TgCalendar({ selectedDate, onSelectDate, heldDates, venueId }: VenueCalendarSlotProps) {
-  const { locale, bookings, customers } = useDemo();
+  const { locale } = useDemo();
+  const { status: sessionStatus } = useSession();
   const today = new Date();
   const todayKey = today.toISOString().slice(0, 10);
   const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() });
+  const [myBookings, setMyBookings] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (sessionStatus !== "authenticated") {
+      setMyBookings([]);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/bookings")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data)) {
+          setMyBookings(data.filter((b: any) => b.venueId === venueId));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionStatus, venueId]);
 
   const monthStart = new Date(cursor.year, cursor.month, 1);
   const daysInMonth = new Date(cursor.year, cursor.month + 1, 0).getDate();
   const weekStart = firstDayOfWeek(intlLocale(locale));
   const lead = (new Date(cursor.year, cursor.month, 1).getDay() - weekStart + 7) % 7;
 
-  const customerName = customers.find((item) => item.id === "customer-1")?.name || "Hana Bekele";
   const monthKey = `${cursor.year}-${pad(cursor.month + 1)}`;
-  const agenda = bookings
-    .filter((booking) => booking.venueId === venueId && booking.eventDate.startsWith(monthKey))
-    .filter((booking) => booking.customer === customerName || booking.status === "Reserved" || booking.status === "Confirmed")
+  const monthHeld = heldDates
+    .filter((d) => d.startsWith(monthKey))
+    .map((d) => ({ id: `held-${d}`, eventDate: d, status: "Reserved" as const, isMine: false }));
+  const mineInMonth = myBookings
+    .filter((b) => (b.startTime || "").startsWith(monthKey))
+    .map((b) => ({
+      id: b.id as string,
+      eventDate: (b.startTime || "").slice(0, 10),
+      status: (b.status === "confirmed" ? "Confirmed" : b.status === "cancelled" ? "Canceled" : "Requested") as
+        | "Confirmed"
+        | "Canceled"
+        | "Requested",
+      isMine: true,
+    }));
+
+  const agenda = [...mineInMonth, ...monthHeld.filter((h) => !mineInMonth.some((m) => m.eventDate === h.eventDate))]
     .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
 
   const weekdays = Array.from({ length: 7 }, (_, index) =>
     new Intl.DateTimeFormat(intlLocale(locale), { weekday: "narrow" })
-      .format(new Date(2024, 0, 7 + index + weekStart))); // 2024-01-07 was a Sunday
+      .format(new Date(2024, 0, 7 + index + weekStart)));
 
   function shiftMonth(delta: number) {
     setCursor((current) => {
@@ -103,7 +128,7 @@ export function TgCalendar({ selectedDate, onSelectDate, heldDates, venueId }: V
           {agenda.map((booking) => <li className="tg-agenda-item" key={booking.id}>
             <span className="tg-agenda-date">{formatDate(booking.eventDate, locale)}</span>
             <StatusBadge status={booking.status} locale={locale} />
-            {booking.customer === customerName && <span className="tag">{t("tgYourRequest", locale)}</span>}
+            {booking.isMine && <span className="tag">{t("tgYourRequest", locale)}</span>}
           </li>)}
         </ul>}
   </div>;

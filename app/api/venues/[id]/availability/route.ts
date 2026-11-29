@@ -54,7 +54,8 @@ export async function GET(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load availability";
+    console.error("[/api/venues/[id]/availability]", err);
+    const message = "Failed to load availability";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

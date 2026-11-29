@@ -55,7 +55,8 @@ export async function GET(req: Request, { params }: RouteParams) {
     ]);
     return NextResponse.json({ status: "ok", venue, halls, packages });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to get venue";
+    console.error("[/api/venues/[id]]", err);
+    const message = "Failed to get venue";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

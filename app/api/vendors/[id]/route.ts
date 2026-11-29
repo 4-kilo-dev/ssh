@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import { getVendorById, updateVendor } from "@/lib/services/vendor-service";
 
 export async function GET(
@@ -14,9 +15,28 @@ export async function GET(
       return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
     }
 
+    if (vendor.status !== "active" || vendor.applicationStatus !== "approved") {
+      let authorized = false;
+      if (getSessionTokenFromRequest(req)) {
+        const auth = await authenticateSession(req);
+        if (
+          auth.account &&
+          (vendor.ownerId === auth.account.id ||
+            auth.account.role === "super_admin" ||
+            auth.account.role === "ops_admin")
+        ) {
+          authorized = true;
+        }
+      }
+      if (!authorized) {
+        return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
+      }
+    }
+
     return NextResponse.json({ vendor });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("[/api/vendors/[id]]", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }
 

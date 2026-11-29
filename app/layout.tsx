@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { DemoProvider } from "@/lib/store";
 import { SessionProvider } from "@/components/SessionProvider";
-import { AppShell } from "@/components/AppShell";
 import { DataHydrator } from "@/components/DataHydrator";
+import { LocaleSync } from "@/components/shell/LocaleSync";
 
 export const metadata: Metadata = {
   title: "Addis Gathering | Find your place in Addis Ababa",
@@ -22,8 +22,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <DemoProvider>
           <SessionProvider>
+            <LocaleSync />
             <DataHydrator />
-            <AppShell>{children}</AppShell>
+            {children}
           </SessionProvider>
         </DemoProvider>
       </body>

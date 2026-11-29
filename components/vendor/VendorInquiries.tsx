@@ -1,27 +1,75 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
 import { BriefcaseBusiness, CalendarDays } from "lucide-react";
-import type { Inquiry } from "@/lib/mock-data";
 import { useDemo } from "@/lib/store";
 import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, ListState, type FormStatus } from "@/components/StatePatterns";
 import { StatusBadge } from "@/components/StatusBadge";
-import { Heading, localCategory, useListLoading } from "./shared";
+import { Heading, localCategory } from "./shared";
+
+interface ServerVendorInquiry {
+  id: string;
+  vendorId: string;
+  vendorName: string;
+  vendorCategory: string;
+  customerName: string;
+  customerPhone: string | null;
+  eventDate: string | null;
+  detail: string;
+  status: "new" | "responded" | "confirmed" | "declined";
+  response: string | null;
+  createdAt: string;
+}
+
+function toDisplayStatus(status: ServerVendorInquiry["status"]): "New" | "Responded" | "Confirmed" | "Declined" {
+  switch (status) {
+    case "responded":
+      return "Responded";
+    case "confirmed":
+      return "Confirmed";
+    case "declined":
+      return "Declined";
+    default:
+      return "New";
+  }
+}
 
 export function VendorInquiries() {
-  const { locale, inquiries, previewVendorId } = useDemo();
-  const loading = useListLoading();
+  const { locale } = useDemo();
+  const [loading, setLoading] = useState(true);
+  const [inquiries, setInquiries] = useState<ServerVendorInquiry[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [query, setQuery] = useState("");
-  const mine = inquiries.filter((item) => item.vendorId === previewVendorId);
-  const filtered = mine.filter(
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/vendor-inquiries")
+      .then((res) => (res.ok ? res.json() : { inquiries: [] }))
+      .then((data) => {
+        if (!cancelled) {
+          setInquiries(Array.isArray(data.inquiries) ? data.inquiries : []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filtered = inquiries.filter(
     (item) =>
       (!statusFilter || item.status === statusFilter) &&
-      `${item.customer} ${item.detail} ${item.eventDate}`.toLowerCase().includes(query.toLowerCase())
+      `${item.customerName} ${item.detail} ${item.eventDate || ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase())
   );
+
   return (
     <div className="page-stack">
       <Heading title={t("inquiries", locale)} description={t("vendorInboxHelp", locale)} />
@@ -46,9 +94,9 @@ export function VendorInquiries() {
           onChange={(e) => setStatusFilter(e.target.value)}
         >
           <option value="">{t("all", locale)}</option>
-          {(["New", "Responded", "Confirmed", "Declined"] as const).map((value) => (
+          {(["new", "responded", "confirmed", "declined"] as const).map((value) => (
             <option key={value} value={value}>
-              {t(value.toLowerCase(), locale)}
+              {t(value, locale)}
             </option>
           ))}
         </select>
@@ -70,17 +118,18 @@ export function VendorInquiries() {
   );
 }
 
-function VendorInquiryRow({ inquiry }: { inquiry: Inquiry }) {
+function VendorInquiryRow({ inquiry }: { inquiry: ServerVendorInquiry }) {
   const { locale } = useDemo();
+  const dateStr = inquiry.eventDate || inquiry.createdAt.slice(0, 10);
   return (
     <article className="card inquiry-row">
       <div>
-        <p className="eyebrow">{formatDate(inquiry.eventDate, locale)}</p>
-        <h2>{inquiry.customer}</h2>
+        <p className="eyebrow">{formatDate(dateStr, locale)}</p>
+        <h2>{inquiry.customerName}</h2>
         <p className="muted line-clamp-2">{inquiry.detail}</p>
       </div>
       <div className="inquiry-row-side">
-        <StatusBadge status={inquiry.status} locale={locale} />
+        <StatusBadge status={toDisplayStatus(inquiry.status)} locale={locale} />
         <Link className="btn btn-secondary" href={`/vendor/inquiries/${inquiry.id}`}>
           {t("viewDetails", locale)}
         </Link>
@@ -90,12 +139,41 @@ function VendorInquiryRow({ inquiry }: { inquiry: Inquiry }) {
 }
 
 export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
-  const { locale, inquiries, vendors, previewVendorId, setInquiryStatus } = useDemo();
-  const inquiry = inquiries.find((item) => item.id === inquiryId && item.vendorId === previewVendorId);
-  const [response, setResponse] = useState(inquiry?.response || "");
+  const { locale } = useDemo();
+  const [loading, setLoading] = useState(true);
+  const [inquiry, setInquiry] = useState<ServerVendorInquiry | null>(null);
+  const [response, setResponse] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/vendor-inquiries/${encodeURIComponent(inquiryId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.inquiry) {
+          setInquiry(data.inquiry);
+          setResponse(data.inquiry.response || "");
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inquiryId]);
+
+  if (loading) {
+    return (
+      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+        <p className="muted">Loading inquiry...</p>
+      </section>
+    );
+  }
+
   if (!inquiry) {
     return (
       <section className="card">
@@ -106,11 +184,10 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
       </section>
     );
   }
-  const activeInquiry = inquiry;
-  const vendor = vendors.find((item) => item.id === inquiry.vendorId);
 
-  function save(nextStatus: "Responded" | "Confirmed" | "Declined") {
-    if (nextStatus !== "Declined" && !response.trim()) {
+  async function save(nextStatus: "responded" | "confirmed" | "declined") {
+    if (!inquiry) return;
+    if (nextStatus !== "declined" && !response.trim()) {
       setStatus("error");
       setError(t("responseRequired", locale));
       setMessage(t("fixFields", locale));
@@ -119,38 +196,54 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
     setError("");
     setStatus("loading");
     setMessage("");
-    window.setTimeout(() => {
-      setInquiryStatus(activeInquiry.id, nextStatus, response.trim() || undefined, "vendor");
+    try {
+      const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(inquiry.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: nextStatus,
+          response: response.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to update inquiry");
+      setInquiry(data.inquiry);
       setStatus("success");
-      setMessage(nextStatus === "Confirmed" ? t("feeCreatedAfterConfirm", locale) : t("responseSaved", locale));
-    }, 260);
+      setMessage(nextStatus === "confirmed" ? "Inquiry confirmed." : t("responseSaved", locale));
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to update inquiry");
+    }
   }
+
+  const dateStr = inquiry.eventDate || inquiry.createdAt.slice(0, 10);
 
   return (
     <div className="page-stack">
       <div className="breadcrumbs">
         <Link href="/vendor/inquiries">{t("inquiries", locale)}</Link>
         <span aria-hidden="true">/</span>
-        <span>{inquiry.id}</span>
+        <span>{inquiry.customerName}</span>
       </div>
       <section className="card inquiry-detail-card">
         <div className="card-title-row">
           <div>
             <p className="eyebrow">
-              {t("inquiryDetail", locale)} · {vendor?.name}
+              {t("inquiryDetail", locale)} · {inquiry.vendorName}
             </p>
-            <h1>{inquiry.customer}</h1>
+            <h1>{inquiry.customerName}</h1>
+            {inquiry.customerPhone && <p className="muted">{inquiry.customerPhone}</p>}
           </div>
-          <StatusBadge status={inquiry.status} locale={locale} />
+          <StatusBadge status={toDisplayStatus(inquiry.status)} locale={locale} />
         </div>
         <div className="detail-facts">
           <span>
             <CalendarDays size={15} aria-hidden="true" />
-            {formatDate(inquiry.eventDate, locale)}
+            {formatDate(dateStr, locale)}
           </span>
           <span>
             <BriefcaseBusiness size={15} aria-hidden="true" />
-            {localCategory(vendor?.category || "", locale)}
+            {localCategory(inquiry.vendorCategory, locale)}
           </span>
         </div>
         <section className="response-box">
@@ -162,7 +255,7 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
             className="response-form"
             onSubmit={(event) => {
               event.preventDefault();
-              save("Responded");
+              save("responded");
             }}
             noValidate
           >
@@ -194,7 +287,7 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
                 className="btn btn-primary"
                 type="button"
                 disabled={status === "loading"}
-                onClick={() => save("Confirmed")}
+                onClick={() => save("confirmed")}
               >
                 {t("confirmInquiry", locale)}
               </button>
@@ -202,12 +295,11 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
                 className="btn btn-danger"
                 type="button"
                 disabled={status === "loading"}
-                onClick={() => save("Declined")}
+                onClick={() => save("declined")}
               >
                 {t("declineInquiry", locale)}
               </button>
             </div>
-            <p className="small-note">{t("feeTimingHint", locale)}</p>
           </form>
         </FormState>
       </section>

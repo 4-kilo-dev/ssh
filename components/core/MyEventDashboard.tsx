@@ -35,89 +35,87 @@ interface CustomerEventKpis {
   };
 }
 
+const emptyKpis: CustomerEventKpis = {
+  countdown: {
+    nextEventDays: null,
+    nextEventDate: null,
+    nextVenueName: null,
+    plannedGuests: 0,
+    bookedHallCapacity: 0,
+  },
+  budget: {
+    totalCommittedSpendEtb: 0,
+    totalDepositsPaidEtb: 0,
+    remainingBalanceDueEtb: 0,
+    pendingVerificationCount: 0,
+    pendingVerificationEtb: 0,
+  },
+  planning: {
+    totalBookingsCount: 0,
+    confirmedBookingsCount: 0,
+    requestedBookingsCount: 0,
+    expiringHoldsCount: 0,
+    totalInquiriesCount: 0,
+    unreadRepliesCount: 0,
+  },
+};
+
 export function MyEventDashboard() {
-  const { locale, bookings, payments, venues, customers, inquiries } = useDemo();
-  const [liveKpis, setLiveKpis] = useState<CustomerEventKpis | null>(null);
+  const { locale, venues } = useDemo();
+  const [loading, setLoading] = useState(true);
+  const [kpis, setKpis] = useState<CustomerEventKpis>(emptyKpis);
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [paymentsCount, setPaymentsCount] = useState(0);
 
   useEffect(() => {
-    fetch("/api/my-event/kpis")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.kpis) setLiveKpis(data.kpis);
+    let cancelled = false;
+    Promise.all([
+      fetch("/api/my-event/kpis"),
+      fetch("/api/bookings"),
+      fetch("/api/payments"),
+    ])
+      .then(async ([kpiRes, bRes, pRes]) => {
+        if (cancelled) return;
+        const kpiData = kpiRes.ok ? await kpiRes.json() : null;
+        const bData = bRes.ok ? await bRes.json() : [];
+        const pData = pRes.ok ? await pRes.json() : { payments: [] };
+        if (kpiData?.kpis) setKpis(kpiData.kpis);
+        setBookings(Array.isArray(bData) ? bData : []);
+        setPaymentsCount(Array.isArray(pData.payments) ? pData.payments.length : 0);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const customerName = customers.find((item) => item.id === "customer-1")?.name || "Hana Bekele";
-  const myBookings = bookings.filter((b) => b.customer === customerName);
-  const myInquiries = inquiries.filter((item) => item.customer === customerName);
-  const myPayments = payments.filter((p) => myBookings.some((b) => b.id === p.bookingId));
-  const latest = [...myBookings].sort(
-    (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
-  )[0];
-  const venue = venues.find((v) => v.id === latest?.venueId);
-
-  // Graceful fallback computed from demo state when unauthenticated or in offline demo mode
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const upcomingDemoBookings = myBookings
-    .filter((b) => b.eventDate >= todayStr && b.status !== "Canceled")
-    .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
-  const nextDemoBooking = upcomingDemoBookings[0] || latest || null;
-  const nextDemoVenue = venues.find((v) => v.id === nextDemoBooking?.venueId);
-  const demoDays =
-    nextDemoBooking && nextDemoBooking.eventDate >= todayStr
-      ? Math.max(
-          0,
-          Math.ceil(
-            (new Date(`${nextDemoBooking.eventDate}T12:00:00`).getTime() - Date.now()) / 86_400_000
-          )
-        )
-      : null;
-
-  const fallbackTotalCommitted = myBookings
-    .filter((b) => b.status !== "Canceled")
-    .reduce((sum, b) => sum + b.total, 0);
-  const fallbackPaid = myPayments
-    .filter((p) => p.status === "Success")
-    .reduce((sum, p) => sum + p.amount, 0);
-  const fallbackPending = myPayments
-    .filter((p) => p.status === "Pending")
-    .reduce((sum, p) => sum + p.amount, 0);
-
-  const kpis: CustomerEventKpis = liveKpis ?? {
-    countdown: {
-      nextEventDays: demoDays,
-      nextEventDate: nextDemoBooking?.eventDate ?? null,
-      nextVenueName: nextDemoVenue?.name ?? null,
-      plannedGuests: nextDemoBooking?.guests ?? 0,
-      bookedHallCapacity: nextDemoVenue?.capacity ?? 0,
-    },
-    budget: {
-      totalCommittedSpendEtb: fallbackTotalCommitted,
-      totalDepositsPaidEtb: fallbackPaid,
-      remainingBalanceDueEtb: Math.max(0, fallbackTotalCommitted - fallbackPaid),
-      pendingVerificationCount: myPayments.filter((p) => p.status === "Pending").length,
-      pendingVerificationEtb: fallbackPending,
-    },
-    planning: {
-      totalBookingsCount: myBookings.length,
-      confirmedBookingsCount: myBookings.filter((b) => b.status === "Confirmed" || b.status === "Completed").length,
-      requestedBookingsCount: myBookings.filter((b) => b.status === "Requested" || b.status === "Reserved").length,
-      expiringHoldsCount: myBookings.filter((b) => b.status === "Requested").length,
-      totalInquiriesCount: myInquiries.length,
-      unreadRepliesCount: myInquiries.filter((i) => i.status === "Responded").length,
-    },
-  };
+  const latest = bookings[0] ?? null;
+  const latestVenue = latest
+    ? latest.venue || venues.find((v) => v.id === latest.venueId) || null
+    : null;
 
   const overCapacity =
     kpis.countdown.bookedHallCapacity > 0 &&
     kpis.countdown.plannedGuests > kpis.countdown.bookedHallCapacity;
 
+  if (loading) {
+    return (
+      <div className="page-stack">
+        <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
+        <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+          <p className="muted">Loading your event summary...</p>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="page-stack">
       <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
 
-      {/* Customer Event KPIs */}
       <section className="kpi-band-stack" aria-label="Event Planner KPIs">
         <div className="kpi-grid-3">
           <article className="kpi-metric-card accent-teal">
@@ -134,7 +132,9 @@ export function MyEventDashboard() {
               {kpis.countdown.nextVenueName ? (
                 <>
                   <strong>{kpis.countdown.nextVenueName}</strong>
-                  {kpis.countdown.nextEventDate ? ` · ${formatDate(kpis.countdown.nextEventDate, locale)}` : ""}
+                  {kpis.countdown.nextEventDate
+                    ? ` · ${formatDate(kpis.countdown.nextEventDate.slice(0, 10), locale)}`
+                    : ""}
                   <br />
                 </>
               ) : null}
@@ -197,7 +197,7 @@ export function MyEventDashboard() {
                 </>
               )}
               <br />
-              Vendor inquiries: <strong>{formatNumber(kpis.planning.totalInquiriesCount, locale)}</strong> · Replies to
+              Inquiries: <strong>{formatNumber(kpis.planning.totalInquiriesCount, locale)}</strong> · Replies to
               review: <strong>{formatNumber(kpis.planning.unreadRepliesCount, locale)}</strong>
             </div>
           </article>
@@ -207,15 +207,15 @@ export function MyEventDashboard() {
       <div className="stats-grid">
         <div className="stat-card">
           <span>{t("myBookings", locale)}</span>
-          <strong>{formatNumber(myBookings.length, locale)}</strong>
+          <strong>{formatNumber(kpis.planning.totalBookingsCount, locale)}</strong>
         </div>
         <div className="stat-card">
           <span>{t("inquiries", locale)}</span>
-          <strong>{formatNumber(myInquiries.length, locale)}</strong>
+          <strong>{formatNumber(kpis.planning.totalInquiriesCount, locale)}</strong>
         </div>
         <div className="stat-card">
           <span>{t("payments", locale)}</span>
-          <strong>{formatNumber(myPayments.length, locale)}</strong>
+          <strong>{formatNumber(paymentsCount, locale)}</strong>
         </div>
       </div>
 
@@ -223,13 +223,22 @@ export function MyEventDashboard() {
         <section className="card my-event-feature">
           <div>
             <p className="eyebrow">{t("recentActivity", locale)}</p>
-            <h2>{venue?.name || "—"}</h2>
+            <h2>{latestVenue?.name || "Venue Reservation"}</h2>
             <p>
               <CalendarDays size={16} aria-hidden="true" />
-              {formatDate(latest.eventDate, locale)} · {formatNumber(latest.guests, locale)}{" "}
+              {formatDate(latest.startTime.slice(0, 10), locale)} · {formatNumber(latest.guestCount, locale)}{" "}
               {t("guests", locale)}
             </p>
-            <StatusBadge status={latest.status} locale={locale} />
+            <StatusBadge
+              status={
+                latest.status === "confirmed"
+                  ? "Confirmed"
+                  : latest.status === "cancelled"
+                  ? "Canceled"
+                  : "Requested"
+              }
+              locale={locale}
+            />
             <div className="form-actions">
               <Link className="btn btn-primary" href={`/my-bookings/${latest.id}`}>
                 {t("bookingDetail", locale)}
@@ -239,7 +248,10 @@ export function MyEventDashboard() {
               </Link>
             </div>
           </div>
-          <img src={venueImage(venue)} alt={venue?.name || "Event venue"} />
+          <img
+            src={latestVenue?.photo || latestVenue?.photos?.[0] || venueImage({ type: latestVenue?.type })}
+            alt={latestVenue?.name || "Event venue"}
+          />
         </section>
       ) : (
         <div className="card">

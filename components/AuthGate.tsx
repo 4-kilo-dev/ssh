@@ -2,38 +2,51 @@
 
 import React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 import { useSession } from "@/components/SessionProvider";
 import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
 
-export function CustomerGate({ children }: { children: React.ReactNode }) {
-  const { status: sessionStatus } = useSession();
-  const { role, locale } = useDemo();
+/**
+ * Role gates. They read the real session (`/api/auth/me`), the same source the
+ * header uses, so navigation and access checks can never disagree.
+ */
+function RoleGate({
+  allow,
+  signInMessage,
+  children,
+}: {
+  allow: (role: string) => boolean;
+  signInMessage: string;
+  children: React.ReactNode;
+}) {
+  const { status, account } = useSession();
+  const { locale } = useDemo();
+  const pathname = usePathname();
 
-  if (sessionStatus === "checking") {
+  if (status === "checking") {
     return (
-      <section className="card">
-        <h1>Connecting your account…</h1>
-        <p>Loading your backend account and customer data.</p>
+      <section className="card" role="status" aria-live="polite">
+        <h1>Loading…</h1>
       </section>
     );
   }
 
-  if (sessionStatus === "unauthenticated") {
+  if (!account) {
     return (
       <section className="card access-denied">
         <LockKeyhole size={27} aria-hidden="true" />
         <h1>Sign in required</h1>
-        <p>Sign in to view your bookings, inquiries, payments, and profile.</p>
-        <Link className="btn btn-primary" href="/login">
+        <p>{signInMessage}</p>
+        <Link className="btn btn-primary" href={`/login?redirect=${encodeURIComponent(pathname || "/")}`}>
           Sign in <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </section>
     );
   }
 
-  if (role !== "customer") {
+  if (!allow(account.role)) {
     return (
       <section className="card access-denied">
         <LockKeyhole size={27} aria-hidden="true" />
@@ -47,42 +60,51 @@ export function CustomerGate({ children }: { children: React.ReactNode }) {
   }
 
   return <>{children}</>;
+}
+
+export function CustomerGate({ children }: { children: React.ReactNode }) {
+  return (
+    <RoleGate allow={(r) => r === "user"} signInMessage="Sign in to view your bookings, inquiries, payments, and profile.">
+      {children}
+    </RoleGate>
+  );
 }
 
 export function VendorGate({ children }: { children: React.ReactNode }) {
-  const { role, locale } = useDemo();
-
-  if (role !== "vendor") {
-    return (
-      <section className="card access-denied">
-        <LockKeyhole size={27} aria-hidden="true" />
-        <h1>{t("accessDenied", locale)}</h1>
-        <p>You do not have permission to view this page.</p>
-        <Link className="btn btn-primary" href="/">
-          {t("backHome", locale)} <ArrowRight size={16} aria-hidden="true" />
-        </Link>
-      </section>
-    );
-  }
-
-  return <>{children}</>;
+  return (
+    <RoleGate allow={(r) => r === "vendor"} signInMessage="Sign in with your vendor account to continue.">
+      {children}
+    </RoleGate>
+  );
 }
 
 export function AdminGate({ children }: { children: React.ReactNode }) {
-  const { role, locale } = useDemo();
+  return (
+    <RoleGate
+      allow={(r) => r === "super_admin" || r === "ops_admin"}
+      signInMessage="Sign in with an admin account to continue."
+    >
+      {children}
+    </RoleGate>
+  );
+}
 
-  if (role !== "admin") {
-    return (
-      <section className="card access-denied">
-        <LockKeyhole size={27} aria-hidden="true" />
-        <h1>{t("accessDenied", locale)}</h1>
-        <p>You do not have permission to view this page.</p>
-        <Link className="btn btn-primary" href="/">
-          {t("backHome", locale)} <ArrowRight size={16} aria-hidden="true" />
-        </Link>
-      </section>
-    );
-  }
+export function ManagerGate({ children }: { children: React.ReactNode }) {
+  return (
+    <RoleGate
+      allow={(r) => r === "venue_manager" || r === "super_admin" || r === "ops_admin"}
+      signInMessage="Sign in with your venue manager account to continue."
+    >
+      {children}
+    </RoleGate>
+  );
+}
 
-  return <>{children}</>;
+/** Any signed-in account, regardless of role (profile, settings, notifications). */
+export function SignedInGate({ children }: { children: React.ReactNode }) {
+  return (
+    <RoleGate allow={() => true} signInMessage="Sign in to view your account.">
+      {children}
+    </RoleGate>
+  );
 }

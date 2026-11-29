@@ -27,7 +27,8 @@ export async function POST(req: Request) {
       }
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Logout error";
+    console.error("[/api/auth/logout]", error);
+    const message = "Logout error";
     return NextResponse.json({ status: "error", error: message }, { status: 500 });
   }
 }

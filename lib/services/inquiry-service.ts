@@ -28,6 +28,7 @@ import { getVenueById } from "./venue-service";
 import { getAccountById } from "./account-service";
 import { checkVenueAccess, listVenuesForAccount } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { createNotification } from "./notification-service";
 import { notifyVenueStaff, notifyAccountViaTelegram } from "@/lib/telegram-bot";
 
 function getBaseAppUrl(): string {
@@ -128,6 +129,16 @@ export async function createConversation(input: CreateConversationInput): Promis
     actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
   }).catch(() => {});
 
+  if (venue.managerId) {
+    createNotification({
+      accountId: venue.managerId,
+      kind: "inquiry",
+      title: `New inquiry — ${venue.name}`,
+      body: `${input.subject || "General inquiry"}: ${trimmedMessage.slice(0, 120)}`,
+      href: `/manager/venue?venueId=${input.venueId}`,
+    }).catch(() => {});
+  }
+
   return result;
 }
 
@@ -202,12 +213,28 @@ export async function sendMessage(input: SendMessageInput): Promise<InquiryMessa
       actionText: "Reply to Customer",
       actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${conv.venueId}`,
     }).catch(() => {});
+    if (conv.managerId) {
+      createNotification({
+        accountId: conv.managerId,
+        kind: "inquiry",
+        title: "New inquiry reply",
+        body: trimmed.slice(0, 140),
+        href: `/manager/venue?venueId=${conv.venueId}`,
+      }).catch(() => {});
+    }
   } else {
     notifyAccountViaTelegram(conv.customerId, {
       title: "Venue Replied to Your Inquiry",
       body: trimmed.slice(0, 140),
       actionText: "View Reply",
       actionUrl: `${getBaseAppUrl()}/my-inquiries/${conv.id}`,
+    }).catch(() => {});
+    createNotification({
+      accountId: conv.customerId,
+      kind: "inquiry",
+      title: "Venue replied to your inquiry",
+      body: trimmed.slice(0, 140),
+      href: `/my-inquiries/venue-${conv.id}`,
     }).catch(() => {});
   }
 

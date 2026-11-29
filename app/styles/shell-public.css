@@ -12,6 +12,15 @@
 .primary-nav a, .footer-links a { color: #445451; text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .primary-nav a:hover, .primary-nav a.active, .footer-links a:hover { color: var(--teal); text-decoration: underline; text-underline-offset: 5px; }
 .header-actions { display: flex; align-items: center; gap: 9px; }
+.header-user-cluster { display: flex; align-items: center; gap: 8px; }
+.header-icon-btn { padding: 6px; }
+.header-workspace-btn { font-size: 12px; padding: 5px 10px; min-height: 34px; gap: 5px; }
+.header-workspace-btn svg { color: var(--teal); }
+.header-profile-pill { font-size: 12px; font-weight: 600; color: var(--teal-dark); background: var(--teal-soft); border: 1px solid rgba(13, 93, 86, 0.15); padding: 4px 10px; min-height: 34px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.header-profile-pill:hover { background: #dfece7; }
+.header-profile-pill svg { color: var(--teal); }
+.header-signout-btn { font-size: 12px; padding: 5px 10px; min-height: 34px; gap: 4px; }
+.header-auth-skeleton { width: 84px; height: 34px; border-radius: 9px; background: #eef3f0; display: inline-block; }
 .icon-link { color: #36504a; padding: 9px; border-radius: 8px; display: inline-flex; }
 .icon-link:hover { background: var(--teal-soft); }
 .language-symbol { display: inline-flex; color: #526560; }

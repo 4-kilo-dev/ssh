@@ -16,7 +16,8 @@ export async function GET(_req: Request, { params }: RouteParams) {
     const halls = await getHallsByVenueId(id);
     return NextResponse.json({ status: "ok", halls });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to list halls";
+    console.error("[/api/venues/[id]/halls]", err);
+    const message = "Failed to list halls";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

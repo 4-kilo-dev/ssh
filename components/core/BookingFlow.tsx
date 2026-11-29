@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useRouter } from "@/lib/nav";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Check, MapPin } from "lucide-react";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
@@ -12,47 +13,166 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { venueImage } from "@/lib/images";
 import { PageHeading } from "./shared";
 
+interface ServerHall {
+  id: string;
+  name: string;
+  capacity: number;
+  pricePerDayEtb: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
+}
+
+interface ServerPackage {
+  id: string;
+  hallId?: string | null;
+  name: string;
+  priceEtb: number;
+  description?: string | null;
+  pricingModel?: "flat" | "per_guest";
+}
+
 export function BookingRequestForm() {
-  const { locale, venues, customers, createBooking, isDateHeld } = useDemo();
+  const { locale, venues } = useDemo();
+  const { account } = useSession();
   const router = useRouter();
   const params = useSearchParams();
-  const venue = venues.find((v) => v.id === params.get("venue")) || venues[0];
 
-  const packages =
-    venue?.packages && venue.packages.length > 0
-      ? venue.packages
-      : [
-          {
-            name: "Standard Hall Reservation",
-            price: venue?.price || 0,
-            description: "Full hall reservation",
-            pricingModel: "flat" as const,
-          },
-        ];
+  const initialVenueId = params.get("venue") || venues[0]?.id || "";
+  const [selectedVenueId, setSelectedVenueId] = useState(initialVenueId);
+  const [serverVenue, setServerVenue] = useState<any>(null);
+  const [halls, setHalls] = useState<ServerHall[]>([]);
+  const [packages, setPackages] = useState<ServerPackage[]>([]);
+  const [selectedHallId, setSelectedHallId] = useState("");
+  const [timeSlot, setTimeSlot] = useState<"full_day" | "morning" | "evening">("full_day");
+  const [heldDates, setHeldDates] = useState<string[]>([]);
+  const [venueLoading, setVenueLoading] = useState(true);
 
-  const initialPackage =
-    packages.find((p) => p.id && p.id === params.get("packageId")) ||
-    packages.find((p) => p.name === params.get("package")) ||
-    packages[0];
-
-  const [customerName, setCustomerName] = useState(
-    customers.find((item) => item.id === "customer-1")?.name || "Hana Bekele"
-  );
+  const [customerName, setCustomerName] = useState(account?.name || "");
   const [eventDate, setEventDate] = useState(params.get("date") || "");
   const [guests, setGuests] = useState("");
-  const [packageName, setPackageName] = useState(initialPackage.name);
+  const [packageName, setPackageName] = useState(params.get("package") || "");
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  useEffect(() => {
+    if (account?.name && !customerName) {
+      setCustomerName(account.name);
+    }
+  }, [account?.name, customerName]);
+
+  useEffect(() => {
+    if (!selectedVenueId && venues.length > 0) {
+      setSelectedVenueId(venues[0].id);
+    }
+  }, [venues, selectedVenueId]);
+
+  useEffect(() => {
+    if (!selectedVenueId) {
+      setVenueLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setVenueLoading(true);
+    const fromDate = new Date().toISOString().slice(0, 10);
+    const toDateObj = new Date();
+    toDateObj.setDate(toDateObj.getDate() + 60);
+    const toDate = toDateObj.toISOString().slice(0, 10);
+
+    Promise.all([
+      fetch(`/api/venues/${encodeURIComponent(selectedVenueId)}`),
+      fetch(`/api/venues/${encodeURIComponent(selectedVenueId)}/availability?from=${fromDate}&to=${toDate}`),
+    ])
+      .then(async ([vRes, aRes]) => {
+        if (cancelled) return;
+        if (vRes.ok) {
+          const data = await vRes.json();
+          setServerVenue(data.venue || null);
+          const nextHalls: ServerHall[] = Array.isArray(data.halls) ? data.halls : [];
+          setHalls(nextHalls);
+          const nextPkgs: ServerPackage[] = Array.isArray(data.packages) ? data.packages : [];
+          setPackages(nextPkgs);
+
+          const matchedPkg =
+            nextPkgs.find((p) => p.id === params.get("packageId")) ||
+            nextPkgs.find((p) => p.name === params.get("package")) ||
+            nextPkgs[0];
+          if (matchedPkg) {
+            setPackageName(matchedPkg.name);
+            if (matchedPkg.hallId && nextHalls.some((h) => h.id === matchedPkg.hallId)) {
+              setSelectedHallId(matchedPkg.hallId);
+            } else if (nextHalls[0]) {
+              setSelectedHallId(nextHalls[0].id);
+            }
+          } else {
+            setPackageName("Standard Hall Reservation");
+            if (nextHalls[0]) setSelectedHallId(nextHalls[0].id);
+          }
+        }
+        if (aRes.ok) {
+          const aData = await aRes.json();
+          const days = Array.isArray(aData.days) ? aData.days : [];
+          setHeldDates(
+            days
+              .filter(
+                (d: any) =>
+                  Array.isArray(d.halls) &&
+                  d.halls.length > 0 &&
+                  d.halls.every((h: any) => !h.fullDay && !h.morning && !h.evening)
+              )
+              .map((d: any) => d.date as string)
+          );
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setVenueLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedVenueId]);
+
+  const catalogVenue = venues.find((v) => v.id === selectedVenueId);
+  const venue = serverVenue
+    ? {
+        id: serverVenue.id,
+        name: serverVenue.name,
+        area: serverVenue.area,
+        type: serverVenue.type,
+        capacity:
+          halls.length > 0
+            ? Math.max(...halls.map((h) => h.capacity))
+            : catalogVenue?.capacity ?? 500,
+        price: Number(serverVenue.startingPriceEtb ?? catalogVenue?.price ?? 0),
+        depositType: serverVenue.depositType === "fixed" ? ("fixed" as const) : ("percentage" as const),
+        depositValue: typeof serverVenue.depositValue === "number" ? serverVenue.depositValue : 25,
+        photos: Array.isArray(serverVenue.photos) ? serverVenue.photos : [],
+        imageLabel: serverVenue.name,
+      }
+    : catalogVenue;
+
+  if (venueLoading && !venue) {
+    return (
+      <div className="page-stack narrow-form">
+        <section className="card not-found" style={{ textAlign: "center", padding: "48px 24px" }}>
+          <h2>Loading booking form...</h2>
+          <p className="muted">Fetching live hall availability and pricing.</p>
+        </section>
+      </div>
+    );
+  }
+
   if (!venue) {
     return (
       <div className="page-stack narrow-form">
         <section className="card not-found" style={{ textAlign: "center", padding: "48px 24px" }}>
-          <h2>Loading Booking Form...</h2>
+          <h2>Select a venue first</h2>
           <p className="muted" style={{ marginBottom: "20px" }}>
-            Please select a venue to begin reservation.
+            Choose a venue from the directory to begin your booking request.
           </p>
           <Link className="btn btn-primary" href="/venues">
             Browse Venues
@@ -62,12 +182,39 @@ export function BookingRequestForm() {
     );
   }
 
-  const chosenPackage = packages.find((item) => item.name === packageName) || packages[0];
+  const packageOptions =
+    packages.length > 0
+      ? packages
+      : [
+          {
+            id: undefined as string | undefined,
+            hallId: null,
+            name: "Standard Hall Reservation",
+            priceEtb: venue.price || 0,
+            description: "Full hall reservation",
+            pricingModel: "flat" as const,
+          },
+        ];
+
+  const chosenPackage =
+    packageOptions.find((item) => item.name === packageName) || packageOptions[0];
+  const chosenHall = halls.find((h) => h.id === selectedHallId) || halls[0] || null;
+  const maxGuests = chosenHall?.capacity || venue.capacity || 1000;
   const guestCountNum = Math.max(0, Number(guests) || 0);
+  const basePackagePrice =
+    chosenPackage.priceEtb > 0
+      ? chosenPackage.priceEtb
+      : chosenHall
+      ? timeSlot === "morning" && chosenHall.morningPriceEtb
+        ? chosenHall.morningPriceEtb
+        : timeSlot === "evening" && chosenHall.eveningPriceEtb
+        ? chosenHall.eveningPriceEtb
+        : chosenHall.pricePerDayEtb
+      : venue.price;
   const estimatedTotal =
     chosenPackage.pricingModel === "per_guest"
-      ? chosenPackage.price * Math.max(1, guestCountNum)
-      : chosenPackage.price;
+      ? basePackagePrice * Math.max(1, guestCountNum)
+      : basePackagePrice;
   const depositType = venue.depositType ?? "percentage";
   const depositValue = venue.depositValue ?? 25;
   const estimatedDeposit =
@@ -79,87 +226,73 @@ export function BookingRequestForm() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!venue) return;
     const next: Record<string, string> = {};
     if (!customerName.trim()) next.customer = t("enterName", locale);
     if (!eventDate) next.date = t("dateRequired", locale);
     else if (eventDate < new Date().toISOString().slice(0, 10)) next.date = t("futureDate", locale);
-    else if (isDateHeld(venue.id, eventDate)) next.date = t("dateError", locale);
+    else if (heldDates.includes(eventDate)) next.date = t("dateError", locale);
     const guestCount = Number(guests);
-    if (!guests || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > venue.capacity)
-      next.guests = t("guestsError", locale);
-    if (!packageName) next.package = t("packageRequired", locale);
+    if (!guests || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuests) {
+      next.guests = `Enter between 1 and ${maxGuests} guests`;
+    }
+    if (!chosenHall?.id) next.hall = "Select an available hall";
     setErrors(next);
     if (Object.keys(next).length) {
       setStatus("error");
       setMessage(t("fixFields", locale));
       return;
     }
+
+    const startTime =
+      timeSlot === "morning"
+        ? `${eventDate}T08:00:00+03:00`
+        : timeSlot === "evening"
+        ? `${eventDate}T15:00:00+03:00`
+        : `${eventDate}T09:00:00+03:00`;
+    const endTime =
+      timeSlot === "morning"
+        ? `${eventDate}T13:00:00+03:00`
+        : `${eventDate}T22:00:00+03:00`;
+
     setStatus("loading");
     setMessage("");
-
-    let serverSubtotal = estimatedTotal;
-    let serverDeposit = estimatedDeposit;
-    let serverBookingId: string | undefined;
-
     try {
-      const vRes = await fetch(`/api/venues/${venue.id}`);
-      let hallId = "";
-      if (vRes.ok) {
-        const vData = await vRes.json();
-        const availableHalls = Array.isArray(vData.halls) ? vData.halls : [];
-        if (chosenPackage.hallId && availableHalls.some((h: { id: string }) => h.id === chosenPackage.hallId)) {
-          hallId = chosenPackage.hallId;
-        } else if (availableHalls.length > 0) {
-          hallId = availableHalls[0].id;
-        }
+      const bRes = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          venueId: venue.id,
+          hallIds: [chosenHall!.id],
+          startTime,
+          endTime,
+          guestCount,
+          packageId: chosenPackage.id ?? null,
+          notes: notes.trim() ? `${chosenPackage.name}: ${notes.trim()}` : chosenPackage.name,
+        }),
+      });
+      const data = await bRes.json().catch(() => ({}));
+      if (!bRes.ok) {
+        throw new Error(
+          bRes.status >= 500
+            ? "Unable to submit booking right now. Please try again."
+            : data.error || "Unable to submit booking request"
+        );
       }
-      if (hallId) {
-        const bRes = await fetch("/api/bookings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            venueId: venue.id,
-            hallIds: [hallId],
-            startTime: `${eventDate}T10:00:00+03:00`,
-            endTime: `${eventDate}T14:00:00+03:00`,
-            guestCount,
-            packageId: chosenPackage.id ?? null,
-            notes: notes.trim() ? `${packageName}: ${notes.trim()}` : packageName,
-          }),
-        });
-        if (bRes.ok) {
-          const serverBooking = await bRes.json();
-          if (typeof serverBooking.id === "string") serverBookingId = serverBooking.id;
-          if (typeof serverBooking.subtotalEtb === "number") serverSubtotal = serverBooking.subtotalEtb;
-          if (typeof serverBooking.depositRequiredEtb === "number")
-            serverDeposit = serverBooking.depositRequiredEtb;
-        } else if (bRes.status !== 401) {
-          const errData = await bRes.json().catch(() => ({}));
-          if (errData?.error) {
-            setStatus("error");
-            setMessage(errData.error);
-            return;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("Backend booking submission:", err);
-    }
 
-    const booking = createBooking({
-      id: serverBookingId,
-      venueId: venue.id,
-      customer: customerName.trim(),
-      eventDate,
-      guests: guestCount,
-      packageName,
-      notes: notes.trim(),
-      total: serverSubtotal,
-      deposit: serverDeposit,
-    });
-    setStatus("success");
-    setMessage(t("bookingSubmitted", locale));
-    window.setTimeout(() => router.push(`/bookings/submitted?booking=${booking.id}`), 350);
+      setStatus("success");
+      setMessage(t("bookingSubmitted", locale));
+      router.push(`/bookings/submitted?booking=${data.id}`);
+    } catch (err) {
+      setStatus("error");
+      setMessage(
+        err instanceof TypeError
+          ? "Unable to connect. Check your internet connection and try again."
+          : err instanceof Error
+          ? err.message
+          : "Unable to submit booking"
+      );
+    }
   }
 
   return (
@@ -171,6 +304,26 @@ export function BookingRequestForm() {
             <div className="form-section">
               <h2>{t("eventDetails", locale)}</h2>
               <div className="form-grid-2col">
+                {venues.length > 1 && (
+                  <div className="form-grid-full">
+                    <label className="label" htmlFor="booking-venue">
+                      {t("venue", locale)}
+                    </label>
+                    <select
+                      id="booking-venue"
+                      className="field"
+                      value={selectedVenueId}
+                      onChange={(e) => setSelectedVenueId(e.target.value)}
+                    >
+                      {venues.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} ({v.area})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <label className="label" htmlFor="booking-customer">
                     {t("fullName", locale)} <span aria-hidden="true">*</span>
@@ -184,13 +337,8 @@ export function BookingRequestForm() {
                       setErrors((v) => ({ ...v, customer: "" }));
                     }}
                     aria-invalid={Boolean(errors.customer)}
-                    aria-describedby={errors.customer ? "customer-error" : undefined}
                   />
-                  {errors.customer && (
-                    <p id="customer-error" className="field-error-text">
-                      {errors.customer}
-                    </p>
-                  )}
+                  {errors.customer && <p className="field-error-text">{errors.customer}</p>}
                 </div>
 
                 <div>
@@ -208,16 +356,48 @@ export function BookingRequestForm() {
                       setErrors((v) => ({ ...v, date: "" }));
                     }}
                     aria-invalid={Boolean(errors.date)}
-                    aria-describedby={errors.date ? "date-error" : "date-help"}
                   />
-                  {errors.date && (
-                    <p id="date-error" className="field-error-text">
-                      {errors.date}
-                    </p>
-                  )}
-                  <p id="date-help" className="field-help">
-                    {t("dateRule", locale)}
-                  </p>
+                  {errors.date && <p className="field-error-text">{errors.date}</p>}
+                </div>
+
+                {halls.length > 0 && (
+                  <div>
+                    <label className="label" htmlFor="booking-hall">
+                      Hall / Space <span aria-hidden="true">*</span>
+                    </label>
+                    <select
+                      id="booking-hall"
+                      className={`field ${errors.hall ? "field-error" : ""}`}
+                      value={chosenHall?.id || ""}
+                      onChange={(e) => {
+                        setSelectedHallId(e.target.value);
+                        setErrors((v) => ({ ...v, hall: "" }));
+                      }}
+                    >
+                      {halls.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name} (up to {h.capacity} guests)
+                        </option>
+                      ))}
+                    </select>
+                    {errors.hall && <p className="field-error-text">{errors.hall}</p>}
+                  </div>
+                )}
+
+                <div>
+                  <label className="label" htmlFor="booking-slot">
+                    Time Slot
+                  </label>
+                  <select
+                    id="booking-slot"
+                    className="field"
+                    value={timeSlot}
+                    onChange={(e) => setTimeSlot(e.target.value as "full_day" | "morning" | "evening")}
+                  >
+                    <option value="full_day">Full Day (09:00 – 22:00)</option>
+                    <option value="morning">Morning (08:00 – 13:00)</option>
+                    <option value="evening">Evening (15:00 – 22:00)</option>
+                  </select>
                 </div>
 
                 <div>
@@ -229,20 +409,15 @@ export function BookingRequestForm() {
                     className={`field ${errors.guests ? "field-error" : ""}`}
                     type="number"
                     min="1"
-                    max={venue.capacity}
+                    max={maxGuests}
                     value={guests}
                     onChange={(e) => {
                       setGuests(e.target.value);
                       setErrors((v) => ({ ...v, guests: "" }));
                     }}
                     aria-invalid={Boolean(errors.guests)}
-                    aria-describedby={errors.guests ? "guests-error" : undefined}
                   />
-                  {errors.guests && (
-                    <p id="guests-error" className="field-error-text">
-                      {errors.guests}
-                    </p>
-                  )}
+                  {errors.guests && <p className="field-error-text">{errors.guests}</p>}
                 </div>
 
                 <div>
@@ -251,24 +426,19 @@ export function BookingRequestForm() {
                   </label>
                   <select
                     id="booking-package"
-                    className={`field ${errors.package ? "field-error" : ""}`}
-                    value={packageName}
-                    onChange={(e) => {
-                      setPackageName(e.target.value);
-                      setErrors((v) => ({ ...v, package: "" }));
-                    }}
-                    aria-invalid={Boolean(errors.package)}
+                    className="field"
+                    value={chosenPackage.name}
+                    onChange={(e) => setPackageName(e.target.value)}
                   >
-                    {packages.map((item) => (
+                    {packageOptions.map((item) => (
                       <option key={item.id || item.name} value={item.name}>
                         {item.name} —{" "}
-                        {item.price > 0
-                          ? `${formatETB(item.price, locale)}${item.pricingModel === "per_guest" ? " / guest" : ""}`
+                        {item.priceEtb > 0
+                          ? `${formatETB(item.priceEtb, locale)}${item.pricingModel === "per_guest" ? " / guest" : ""}`
                           : "Custom Quote"}
                       </option>
                     ))}
                   </select>
-                  {errors.package && <p className="field-error-text">{errors.package}</p>}
                 </div>
 
                 <div className="form-grid-full">
@@ -299,12 +469,11 @@ export function BookingRequestForm() {
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
-            <p className="small-note">{t("noBackend", locale)}</p>
           </form>
         </FormState>
         <aside className="card booking-summary">
           <h2>{t("bookingSummary", locale)}</h2>
-          <img className="summary-image" src={venueImage(venue)} alt={`${venue.area} venue`} />
+          <img className="summary-image" src={venue.photos?.[0] || venueImage(venue)} alt={`${venue.area} venue`} />
           <h3>{venue.name}</h3>
           <p>
             <MapPin size={15} aria-hidden="true" />
@@ -313,8 +482,14 @@ export function BookingRequestForm() {
           <dl>
             <div>
               <dt>{t("package", locale)}</dt>
-              <dd>{packageName}</dd>
+              <dd>{chosenPackage.name}</dd>
             </div>
+            {chosenHall && (
+              <div>
+                <dt>Hall</dt>
+                <dd>{chosenHall.name}</dd>
+              </div>
+            )}
             <div>
               <dt>{t("date", locale)}</dt>
               <dd>{eventDate ? formatDate(eventDate, locale) : "—"}</dd>
@@ -332,7 +507,7 @@ export function BookingRequestForm() {
               <dd>{estimatedDeposit > 0 ? formatETB(estimatedDeposit, locale) : "—"}</dd>
             </div>
           </dl>
-          <p className="muted">{t("availabilityHint", locale)}</p>
+          <p className="muted">{t("dateRule", locale)}</p>
         </aside>
       </div>
     </div>
@@ -340,10 +515,42 @@ export function BookingRequestForm() {
 }
 
 export function BookingSubmitted() {
-  const { locale, bookings, venues } = useDemo();
+  const { locale } = useDemo();
   const params = useSearchParams();
   const router = useRouter();
-  const booking = bookings.find((b) => b.id === params.get("booking"));
+  const bookingId = params.get("booking") || "";
+  const [loading, setLoading] = useState(true);
+  const [booking, setBooking] = useState<any>(null);
+
+  useEffect(() => {
+    if (!bookingId) {
+      setLoading(false);
+      return;
+    }
+    fetch(`/api/bookings/${encodeURIComponent(bookingId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.id) setBooking(data);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [bookingId]);
+
+  if (loading) {
+    return (
+      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+        <p className="muted">Loading booking summary...</p>
+      </section>
+    );
+  }
+
+  const badgeStatus =
+    booking?.status === "confirmed"
+      ? "Confirmed"
+      : booking?.status === "cancelled"
+      ? "Canceled"
+      : "Requested";
+
   return (
     <div className="page-stack narrow-form">
       <div className="success-hero">
@@ -353,22 +560,22 @@ export function BookingSubmitted() {
         <p className="eyebrow">{t("bookingSubmitted", locale)}</p>
         <h1>{t("bookingRequest", locale)}</h1>
         <p>
-          {t("requested", locale)} · {booking?.id || "—"}
+          {t("requested", locale)} · {booking?.id ? booking.id.slice(0, 8) : "—"}
         </p>
       </div>
       {booking && (
         <div className="card booking-summary">
           <h2>{t("bookingSummary", locale)}</h2>
-          <p>{venues.find((v) => v.id === booking.venueId)?.name}</p>
+          <p>{booking.venue?.name || t("venue", locale)}</p>
           <p>
-            {formatDate(booking.eventDate, locale)} · {formatNumber(booking.guests, locale)}{" "}
+            {formatDate(booking.startTime.slice(0, 10), locale)} · {formatNumber(booking.guestCount, locale)}{" "}
             {t("guests", locale)}
           </p>
-          <StatusBadge status={booking.status} locale={locale} />
+          <StatusBadge status={badgeStatus} locale={locale} />
           <p>{t("dateRule", locale)}</p>
           <div className="form-actions">
-            <Link className="btn btn-secondary" href="/venues">
-              {t("venues", locale)}
+            <Link className="btn btn-secondary" href="/my-bookings">
+              {t("myBookings", locale)}
             </Link>
             <button
               className="btn btn-primary"
@@ -376,7 +583,7 @@ export function BookingSubmitted() {
               data-tg-primary
               onClick={() => router.push(`/payments/deposit?booking=${booking.id}`)}
             >
-              {t("payDeposit", locale)} <ArrowRight size={16} aria-hidden="true" />
+              Continue to Deposit Payment <ArrowRight size={16} aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -18,7 +18,19 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { name, category, description, priceRange, phone, email, area } = body;
+    const {
+      name,
+      category,
+      description,
+      priceRange,
+      startingPriceEtb,
+      phone,
+      email,
+      area,
+      services,
+      media,
+      videos,
+    } = body;
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return NextResponse.json({ error: "Vendor name is required" }, { status: 400 });
@@ -33,9 +45,14 @@ export async function POST(req: NextRequest) {
       category: category.trim(),
       description: description?.trim() ?? null,
       priceRange: priceRange?.trim() ?? null,
+      startingPriceEtb:
+        startingPriceEtb !== undefined && startingPriceEtb !== null ? Number(startingPriceEtb) : null,
       phone: phone?.trim() ?? null,
       email: email?.trim() ?? null,
       area: area?.trim() ?? null,
+      services: Array.isArray(services) ? services : undefined,
+      media: Array.isArray(media) ? media : undefined,
+      videos: Array.isArray(videos) ? videos : undefined,
     });
 
     return NextResponse.json({ vendor }, { status: 201 });
@@ -57,7 +74,8 @@ export async function GET(req: NextRequest) {
       const vendors = await listVendorsByOwner(auth.account.id);
       return NextResponse.json({ vendors });
     } catch (err: any) {
-      return NextResponse.json({ error: err.message }, { status: 500 });
+      console.error("[/api/vendors]", err);
+      return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
     }
   }
 
@@ -65,17 +83,32 @@ export async function GET(req: NextRequest) {
   const area = searchParams.get("area") || undefined;
   const verified = searchParams.get("verified");
   const limit = searchParams.get("limit") ? parseInt(searchParams.get("limit")!, 10) : undefined;
+  const includeAll = searchParams.get("includeAll") === "true";
 
   try {
+    let includeAllStatuses = false;
+    if (includeAll) {
+      const auth = await authenticateSession(req);
+      if (
+        !auth.account ||
+        (auth.account.role !== "super_admin" && auth.account.role !== "ops_admin")
+      ) {
+        return NextResponse.json({ error: "Forbidden" }, { status: auth.account ? 403 : auth.status });
+      }
+      includeAllStatuses = true;
+    }
+
     const vendors = await listVendors({
       category,
       area,
       verifiedOnly: verified === "true",
+      includeAllStatuses,
       limit,
     });
 
     return NextResponse.json({ vendors });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("[/api/vendors]", err);
+    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

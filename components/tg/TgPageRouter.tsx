@@ -6,10 +6,9 @@ import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
 import { BookingRequestForm, BookingSubmitted, MyEventDashboard, PaymentScreen, VenueDetails } from "@/components/CoreFlow";
 import { CustomerInquiries, CustomerInquiryDetail, InquiryRequest, InquirySent, VendorProfile } from "@/components/VendorFlow";
-import { ContactPage, CustomerBookingDetail, CustomerBookings, CustomerNotifications, CustomerPayments, CustomerProfileSetup, CustomerSavedVendors, CustomerSettings, CustomerSignIn, StaticCustomerPage } from "@/components/CustomerExtras";
+import { ContactPage, CustomerBookingDetail, CustomerBookings, CustomerNotifications, CustomerPayments, CustomerSavedVendors, CustomerSettings, StaticCustomerPage } from "@/components/CustomerExtras";
 import { TgHome } from "@/components/tg/TgHome";
 import { TgSignIn } from "@/components/tg/TgSignIn";
-import { TgVenueBrowser } from "@/components/tg/TgVenueBrowser";
 import { TgVenueBrowserGate } from "@/components/venues-v2/VenueBrowserGates";
 import { TgCalendar } from "@/components/tg/TgCalendar";
 import { TgStickyAction } from "@/components/tg/TgStickyAction";
@@ -35,9 +34,8 @@ export function TgPageRouter() {
 
   if (logical === "/" && search.get("setup") === "password") return <TgPasswordSetup />;
   if (logical === "/") return <TgHome />;
-  if (logical === "/sign-in" || logical === "/login") return <TgSignIn />;
-  if (logical === "/verify-otp") return <CustomerSignIn otp />;
-  if (logical === "/profile/setup") return <CustomerProfileSetup />;
+  if (logical === "/sign-in" || logical === "/login" || logical === "/verify-otp") return <TgSignIn />;
+  if (logical === "/profile/setup") return <CustomerSettings />;
 
   // key={queryKey} re-applies ?q=/?area=/?type= when arriving from a chip or the home search.
   if (logical === "/venues") return <TgVenueBrowserGate key={queryKey} />;
