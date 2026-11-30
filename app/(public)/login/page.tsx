@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Lock, LogOut, ShieldAlert, UserCheck, UserPlus } from "lucide-react";
-import { getHomeForRole } from "@/components/shell/shell-config";
+import { canRoleAccessPath, getHomeForRole } from "@/components/shell/shell-config";
 import { useSession } from "@/components/SessionProvider";
 
 interface Account {
@@ -19,7 +19,13 @@ function getRoleRedirectPath(role?: string): string {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
     const redirect = params.get("redirect");
-    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//")) {
+    if (
+      redirect &&
+      redirect !== "/" &&
+      redirect.startsWith("/") &&
+      !redirect.startsWith("//") &&
+      canRoleAccessPath(role, redirect)
+    ) {
       return redirect;
     }
   }

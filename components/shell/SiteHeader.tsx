@@ -10,13 +10,14 @@ import { HeaderAccountActions } from "./HeaderAccountActions";
 import { useSession } from "@/components/SessionProvider";
 import { getNavForRole, isNavActive } from "./shell-config";
 
-const brandHref = "/";
 const subtitleKey = "tagline";
 
 export function SiteHeader() {
   const { locale } = useDemo();
   const { account } = useSession();
   const navItems = getNavForRole(account?.role);
+  const brandHref =
+    account?.role === "super_admin" || account?.role === "ops_admin" ? "/admin" : "/";
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 

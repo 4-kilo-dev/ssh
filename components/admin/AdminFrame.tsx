@@ -18,6 +18,7 @@ import {
   UserPlus,
   Wallet,
 } from "lucide-react";
+import { getHomeForRole } from "@/components/shell/shell-config";
 import type { Account, OpsStaffItem, OverviewData, TabKey } from "./types";
 
 interface AdminFrameProps {
@@ -124,12 +125,38 @@ export function AdminFrame({
             operations staff and administrators.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <Link href="/login?redirect=/admin" className="btn btn-primary" style={{ padding: "0.75rem 1.5rem" }}>
-              Sign In
-            </Link>
-            <Link href="/" className="btn btn-secondary" style={{ padding: "0.75rem 1.5rem" }}>
-              Return to Public Site
-            </Link>
+            {account ? (
+              <>
+                <Link
+                  href={getHomeForRole(account.role) === "/" ? "/venues" : getHomeForRole(account.role)}
+                  className="btn btn-primary"
+                  style={{ padding: "0.75rem 1.5rem" }}
+                >
+                  {account.role === "vendor"
+                    ? "Go to Vendor Portal"
+                    : account.role === "venue_manager"
+                    ? "Go to Venue Workspace"
+                    : "Browse Venues"}
+                </Link>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="btn btn-secondary"
+                  style={{ padding: "0.75rem 1.5rem" }}
+                >
+                  Sign Out &amp; Switch Account
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href="/login?redirect=/admin" className="btn btn-primary" style={{ padding: "0.75rem 1.5rem" }}>
+                  Sign In
+                </Link>
+                <Link href="/" className="btn btn-secondary" style={{ padding: "0.75rem 1.5rem" }}>
+                  Return to Public Site
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>

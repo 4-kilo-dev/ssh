@@ -386,7 +386,7 @@ function SuperAdminContent() {
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setAccount(null);
-    window.location.href = "/login?redirect=/admin";
+    window.location.href = "/login";
   };
 
   return (

@@ -362,11 +362,9 @@ function ManagerVenueContent() {
     setStatusMessage(null);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      await refreshData();
-      setStatusMessage({ type: "success", text: "Successfully logged out" });
+      window.location.href = "/login";
     } catch {
       setStatusMessage({ type: "error", text: "Failed to log out" });
-    } finally {
       setLoading(false);
     }
   };
@@ -949,9 +947,11 @@ function ManagerVenueContent() {
             <Link href="/vendors" className="btn btn-outline" style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
               <Sparkles size={14} /> Vendors Directory
             </Link>
-            <Link href="/admin" className="btn btn-outline" style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
-              <ShieldCheck size={14} /> Super Admin Control Center
-            </Link>
+            {(account?.role === "super_admin" || account?.role === "ops_admin") && (
+              <Link href="/admin" className="btn btn-outline" style={{ fontSize: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                <ShieldCheck size={14} /> Super Admin Control Center
+              </Link>
+            )}
           </div>
         </div>
       </header>

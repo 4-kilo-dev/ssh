@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 import { useSession } from "@/components/SessionProvider";
+import { getHomeForRole } from "@/components/shell/shell-config";
 import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
 
@@ -52,7 +53,7 @@ function RoleGate({
         <LockKeyhole size={27} aria-hidden="true" />
         <h1>{t("accessDenied", locale)}</h1>
         <p>You do not have permission to view this page.</p>
-        <Link className="btn btn-primary" href="/">
+        <Link className="btn btn-primary" href={getHomeForRole(account.role)}>
           {t("backHome", locale)} <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </section>
