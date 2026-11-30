@@ -124,9 +124,18 @@ jobs:
               if (s.status !== 0) process.exit(s.status || 1);
               console.log("S3 env check:", { endpoint: Boolean(parsed.S3_ENDPOINT), accessKey: Boolean(parsed.S3_ACCESS_KEY), secretKey: Boolean(parsed.S3_SECRET_KEY), bucket: parsed.S3_BUCKET_NAME || null });
             '
+            HEALTH_URL=$(grep -o 'http://[^ "'"'"']*health[^ "'"'"']*' /home/venue/deploy.sh | head -n 1)
+            HEALTH_URL=${HEALTH_URL:-http://localhost:3000/api/health}
+            echo "Health URL: $HEALTH_URL"
             ok=0
             for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-              if curl -fsS http://localhost:3000/api/health; then ok=1; echo ""; break; fi
+              if curl -fsS "$HEALTH_URL"; then ok=1; echo ""; break; fi
               sleep 5
             done
-            [ "$ok" = "1" ] || { echo "Health check failed after restart"; exit 1; }
+            if [ "$ok" != "1" ]; then
+              echo "Health check failed after restart"
+              echo "--- listening sockets ---"; (ss -tlnp 2>/dev/null || true) | grep -E ":(80|443|300[0-9]|[4-8]000) " || true
+              echo "--- deploy.sh health lines ---"; grep -n -i -E "health|port|curl" /home/venue/deploy.sh || true
+              echo "--- pm2 logs ---"; pm2 logs addisvenue --nostream --lines 40 || true
+              exit 1
+            fi
