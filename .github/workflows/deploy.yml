@@ -44,5 +44,8 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           script: |
+            rm -f /home/venue/addisvenue/TgPageRouter.tsx
+            rm -rf /home/venue/addisvenue/.next/types
             /home/venue/deploy.sh
-            cd /home/venue/addisvenue && pnpm db:seed
+            cd /home/venue/addisvenue && npx drizzle-kit migrate && pnpm db:seed
+            pm2 reload addisvenue --update-env && pm2 save
