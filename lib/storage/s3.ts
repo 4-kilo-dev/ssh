@@ -5,6 +5,8 @@
  * Works seamlessly with MinIO (self-hosted VPS) or AWS S3 / Cloudflare R2 without extra dependencies.
  */
 import { createHmac, createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 export interface UploadOptions {
   buffer: Buffer | Uint8Array;
@@ -12,12 +14,56 @@ export interface UploadOptions {
   contentType?: string;
 }
 
+function readDotEnvFallback(): Record<string, string> {
+  const out: Record<string, string> = {};
+  const candidates = [path.resolve(process.cwd(), ".env"), "/home/venue/addisvenue/.env"];
+  for (const envPath of candidates) {
+    try {
+      if (!existsSync(envPath)) continue;
+      const raw = readFileSync(envPath, "utf8");
+      for (const line of raw.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const eqIdx = trimmed.indexOf("=");
+        if (eqIdx <= 0) continue;
+        const key = trimmed.slice(0, eqIdx).trim();
+        if (out[key]) continue;
+        let val = trimmed.slice(eqIdx + 1).trim();
+        if (
+          (val.startsWith('"') && val.endsWith('"')) ||
+          (val.startsWith("'") && val.endsWith("'"))
+        ) {
+          val = val.slice(1, -1);
+        }
+        if (val) out[key] = val;
+      }
+    } catch {
+      // Ignore filesystem errors and rely on process.env
+    }
+  }
+  return out;
+}
+
 function getEnvConfig() {
-  const endpoint = process.env.S3_ENDPOINT?.trim();
-  const bucket = process.env.S3_BUCKET_NAME?.trim() || "venues";
-  const accessKey = process.env.S3_ACCESS_KEY?.trim();
-  const secretKey = process.env.S3_SECRET_KEY?.trim();
-  const region = process.env.S3_REGION?.trim() || "us-east-1";
+  let endpoint = process.env.S3_ENDPOINT?.trim();
+  let bucket = process.env.S3_BUCKET_NAME?.trim();
+  let accessKey = process.env.S3_ACCESS_KEY?.trim();
+  let secretKey = process.env.S3_SECRET_KEY?.trim();
+  let region = process.env.S3_REGION?.trim();
+  let publicUrlRaw = process.env.S3_PUBLIC_URL?.trim();
+
+  if (!endpoint || !accessKey || !secretKey || !bucket || !region || !publicUrlRaw) {
+    const fallback = readDotEnvFallback();
+    endpoint = endpoint || fallback.S3_ENDPOINT;
+    bucket = bucket || fallback.S3_BUCKET_NAME;
+    accessKey = accessKey || fallback.S3_ACCESS_KEY;
+    secretKey = secretKey || fallback.S3_SECRET_KEY;
+    region = region || fallback.S3_REGION;
+    publicUrlRaw = publicUrlRaw || fallback.S3_PUBLIC_URL;
+  }
+
+  bucket = bucket || "venues";
+  region = region || "us-east-1";
 
   if (!endpoint || !accessKey || !secretKey) {
     throw new Error(
@@ -26,7 +72,7 @@ function getEnvConfig() {
   }
 
   const normalizedEndpoint = endpoint.replace(/\/+$/, "");
-  const publicUrl = (process.env.S3_PUBLIC_URL?.trim() || `${normalizedEndpoint}/${bucket}`).replace(
+  const publicUrl = (publicUrlRaw || `${normalizedEndpoint}/${bucket}`).replace(
     /\/+$/,
     ""
   );
