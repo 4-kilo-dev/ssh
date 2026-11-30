@@ -124,4 +124,9 @@ jobs:
               if (s.status !== 0) process.exit(s.status || 1);
               console.log("S3 env check:", { endpoint: Boolean(parsed.S3_ENDPOINT), accessKey: Boolean(parsed.S3_ACCESS_KEY), secretKey: Boolean(parsed.S3_SECRET_KEY), bucket: parsed.S3_BUCKET_NAME || null });
             '
-            curl -fsS http://localhost:3000/api/health && echo ""
+            ok=0
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+              if curl -fsS http://localhost:3000/api/health; then ok=1; echo ""; break; fi
+              sleep 5
+            done
+            [ "$ok" = "1" ] || { echo "Health check failed after restart"; exit 1; }
