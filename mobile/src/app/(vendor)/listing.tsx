@@ -1,49 +1,122 @@
-import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { partnerApi } from "@/api/partner";
-import { useMyVendors, usePullRefresh } from "@/api/queries";
 import { VendorCard } from "@/features/VendorCard";
-import { etb, Metrics, Panel, partnerContent, readable } from "@/features/PartnerControls";
-import { useT } from "@/i18n";
-import { colors } from "@/theme";
+import { useCurrentVendor } from "@/features/vendor/useCurrentVendor";
+import { Notice, layout } from "@/ui/Layout";
 import { Button } from "@/ui/Button";
-import { Chip } from "@/ui/Chip";
-import { IconButton, Notice, TabHeader, layout } from "@/ui/Layout";
-import { EmptyState, ErrorView, LoadingView } from "@/ui/States";
-import { Text } from "@/ui/Text";
+import { EmptyState } from "@/ui/States";
+import { ActionRow, Badge, FilterTabs, Hero, KeyValue, ListRow, RowGroup, SectionTitle, StatGrid, StatusBadge, etb, label, plural, work } from "@/ui/Work";
+import { WorkPage } from "@/ui/WorkPage";
 
-export default function Listing() {
-  const t = useT();
+/** Vendor home: how the business is doing and what to do next. */
+export default function Business() {
   const router = useRouter();
-  const mine = useMyVendors();
-  const [selectedId, setSelectedId] = useState<string>();
-  const vendor = mine.data?.find(v => v.id === selectedId) ?? mine.data?.[0];
-  const kpis = useQuery({queryKey: ["vendorKpis", vendor?.id], queryFn: () => partnerApi.vendorKpis(vendor!.id), enabled: Boolean(vendor)});
-  const {refreshing, onRefresh} = usePullRefresh(async () => { await Promise.all([mine.refetch(), ...(vendor ? [kpis.refetch()] : [])]); });
-  const header = <TabHeader title={t("listingTitle")} right={<IconButton icon="person-outline" label={t("meTitle")} onPress={() => router.push("/me")} />} />;
-  if (mine.isPending) return <View style={layout.screen}>{header}<LoadingView /></View>;
-  if (mine.isError) return <View style={layout.screen}>{header}<ErrorView error={mine.error} onRetry={() => mine.refetch()} /></View>;
-  if (!vendor) return <View style={layout.screen}>{header}<EmptyState icon="storefront-outline" title="Start your vendor application" body="Tell customers about your business, pricing, services, and portfolio. Applications are reviewed before appearing in the directory." actionLabel="Apply as a vendor" onAction={() => router.push("/vendor-apply")} /></View>;
-  const stats = kpis.data;
-  return <View style={layout.screen}>{header}<ScrollView contentContainerStyle={partnerContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}>
-    {(mine.data?.length ?? 0) > 1 ? <View style={layout.wrap}>{mine.data!.map(v => <Chip key={v.id} label={v.name} selected={v.id === vendor.id} onPress={() => setSelectedId(v.id)} />)}</View> : null}
-    <VendorCard vendor={vendor} />
-    <Notice tone={vendor.applicationStatus === "approved" ? "info" : "warning"}>{`Application: ${readable(vendor.applicationStatus)} · Listing: ${readable(vendor.status)}${vendor.reviewNote ? `\n${vendor.reviewNote}` : ""}`}</Notice>
-    <View style={layout.wrap}>
-      <Button title="Edit profile" icon="create-outline" variant="secondary" onPress={() => router.push({pathname: "/vendor-profile", params: {vendorId: vendor.id}})} />
-      <Button title="Inquiries" icon="chatbubbles-outline" onPress={() => router.push({pathname: "/partner-inquiries", params: {vendorId: vendor.id}})} />
-      <Button title="Billing & promotion" icon="card-outline" variant="secondary" onPress={() => router.push({pathname: "/partner-finance", params: {partnerType: "vendor", partnerId: vendor.id}})} />
-    </View>
-    {kpis.isPending ? <LoadingView /> : kpis.isError ? <ErrorView error={kpis.error} onRetry={() => kpis.refetch()} /> : stats ? <>
-      <Metrics items={[["New inquiries", stats.inquiries.newCount], ["Confirmed events", stats.inquiries.upcomingConfirmedCount], ["Inquiry conversion", `${stats.inquiries.conversionRatePct}%`], ["Directory rank", stats.directoryRank.overallRank]]} />
-      <Panel title="Visibility & billing">
-        <Text>{stats.visibility.verified ? "Verified business" : "Not verified"} · {readable(stats.visibility.boostStatus)}</Text>
-        <Text>{`Subscription: ${readable(stats.billing.subscriptionStatus)}`}</Text>
-        {stats.billing.renewalDaysRemaining !== null ? <Text>{`${stats.billing.renewalDaysRemaining} days until renewal`}</Text> : null}
-        <Text>{`Open fees: ${etb(stats.billing.openStatementsEtb)} · Overdue: ${etb(stats.billing.overdueStatementsEtb)}`}</Text>
-      </Panel>
-    </> : null}
-  </ScrollView></View>;
+  const { mine, vendors, vendor, select } = useCurrentVendor();
+  const kpis = useQuery({ queryKey: ["vendorKpis", vendor?.id], queryFn: () => partnerApi.vendorKpis(vendor!.id), enabled: Boolean(vendor) });
+  const query = { ...mine, refetch: async () => Promise.all([mine.refetch(), ...(vendor ? [kpis.refetch()] : [])]) };
+
+  if (!mine.isPending && !mine.isError && !vendor) {
+    return (
+      <WorkPage title="My business" tab>
+        <EmptyState
+          icon="storefront-outline"
+          title="Start your vendor application"
+          body="Tell customers about your business, prices, services and past work. Our team reviews applications before they appear."
+          actionLabel="Apply as a vendor"
+          onAction={() => router.push("/vendor-apply")}
+        />
+      </WorkPage>
+    );
+  }
+
+  const s = kpis.data;
+  const app = vendor?.applicationStatus;
+  const live = app === "approved" && vendor?.status === "active";
+  const statusLine =
+    app === "approved" ? (vendor?.status === "suspended" ? "Your listing is paused by our team" : "Live in the vendor directory")
+    : app === "needs_changes" ? "Our team asked for a few changes"
+    : app === "rejected" ? "Your application was not approved"
+    : "Your application is being reviewed";
+
+  const tasks = s
+    ? [
+        ...(s.inquiries.newCount ? [{ count: s.inquiries.newCount, title: plural(s.inquiries.newCount, "new inquiry", "new inquiries"), detail: "Reply quickly to win the booking", onPress: () => router.navigate("/inquiries") }] : []),
+        ...(app === "needs_changes" || app === "rejected" ? [{ count: "!", title: "Update your profile", detail: "Make the changes our team asked for", tone: "danger" as const, onPress: () => router.push({ pathname: "/vendor-profile", params: { vendorId: vendor!.id } }) }] : []),
+        ...(s.billing.overdueStatementsEtb > 0 ? [{ count: "!", title: `${etb(s.billing.overdueStatementsEtb)} overdue`, detail: "Pay your fee statement", tone: "danger" as const, onPress: () => router.navigate("/billing") }] : []),
+        ...(["past_due", "suspended", "onboarding_grace"].includes(s.billing.subscriptionStatus) ? [{ count: "!", title: "Pay your subscription", detail: label(s.billing.subscriptionStatus), onPress: () => router.navigate("/billing") }] : []),
+      ]
+    : [];
+
+  return (
+    <WorkPage title="My business" tab query={query}>
+      {vendors.length > 1 && vendor ? (
+        <FilterTabs value={vendor.id} onChange={select} options={vendors.map((v) => ({ key: v.id, label: v.name }))} />
+      ) : null}
+
+      {vendor ? (
+        <>
+          <Hero eyebrow={label(vendor.category)} title={vendor.name} subtitle={statusLine}>
+            <View style={layout.wrap}>
+              {live ? <Badge text="Live" tone="success" /> : <StatusBadge status={(app === "approved" ? vendor.status : app) ?? "pending"} text={app === "pending" ? "In review" : undefined} />}
+              {s?.visibility.verified ? <Badge text="Verified" tone="success" icon="shield-checkmark" /> : null}
+              {s?.visibility.boostStatus === "boosted" ? <Badge text={`Promoted · ${s.visibility.boostDaysRemaining} days left`} tone="info" icon="star" /> : null}
+            </View>
+          </Hero>
+
+          {vendor.reviewNote && (app === "needs_changes" || app === "rejected") ? <Notice tone="warning">{`From our team: ${vendor.reviewNote}`}</Notice> : null}
+
+          {tasks.length ? (
+            <RowGroup title="To do">
+              {tasks.map((t) => (
+                <ActionRow key={t.title} {...t} />
+              ))}
+            </RowGroup>
+          ) : null}
+
+          {s ? (
+            <View style={work.stack}>
+              <SectionTitle>How you're doing</SectionTitle>
+              <StatGrid
+                items={[
+                  { label: "New inquiries", value: s.inquiries.newCount, hint: `${s.inquiries.totalCount} in total`, tone: s.inquiries.newCount ? "warning" : undefined },
+                  { label: "Booked events", value: s.inquiries.upcomingConfirmedCount, hint: "Coming up" },
+                  { label: "Inquiries won", value: `${s.inquiries.conversionRatePct}%`, hint: `${s.inquiries.confirmedCount} booked` },
+                  {
+                    label: "Directory rank",
+                    value: s.directoryRank.overallRank ? `#${s.directoryRank.overallRank}` : "—",
+                    hint: s.directoryRank.categoryRank ? `#${s.directoryRank.categoryRank} of ${s.directoryRank.totalInCategory} in ${label(vendor.category)}` : `of ${s.directoryRank.totalVendors} vendors`,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
+
+          {s ? (
+            <RowGroup title="Visibility and billing">
+              <KeyValue label="Verified" value={s.visibility.verified ? "Yes" : "Not yet"} />
+              <KeyValue label="Promotion" value={s.visibility.boostStatus === "boosted" ? `${s.visibility.boostDaysRemaining} days left` : "Not promoted"} />
+              <KeyValue label="Subscription" value={<StatusBadge status={s.billing.subscriptionStatus} />} />
+              {s.billing.renewalDaysRemaining !== null ? <KeyValue label="Renews in" value={plural(s.billing.renewalDaysRemaining, "day")} /> : null}
+              <KeyValue label="Fees owed" value={etb(s.billing.openStatementsEtb)} />
+            </RowGroup>
+          ) : kpis.isError ? (
+            <Button title="Couldn't load your numbers. Try again" variant="secondary" onPress={() => void kpis.refetch()} />
+          ) : null}
+
+          <RowGroup title="Manage">
+            <ListRow icon="create-outline" title="Edit business profile" subtitle="Services, prices, photos and contact" onPress={() => router.push({ pathname: "/vendor-profile", params: { vendorId: vendor.id } })} />
+            {live ? <ListRow icon="eye-outline" title="See your public page" subtitle="What customers see" onPress={() => router.push(`/vendor/${vendor.id}`)} /> : null}
+            <ListRow icon="star-outline" title="Promote your listing" subtitle="Show up first in search" onPress={() => router.navigate("/billing")} />
+          </RowGroup>
+
+          <View style={work.stack}>
+            <SectionTitle>In the directory</SectionTitle>
+            <VendorCard vendor={vendor} />
+          </View>
+        </>
+      ) : null}
+    </WorkPage>
+  );
 }

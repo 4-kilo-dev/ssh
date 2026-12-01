@@ -5,6 +5,8 @@ import type { VendorProfileInput } from "@/api/partner";
 import { Button } from "@/ui/Button";
 import { Field } from "@/ui/Field";
 import { Notice } from "@/ui/Layout";
+import { SectionTitle, work } from "@/ui/Work";
+import { space } from "@/theme";
 
 const lines = (value: string) => value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 
@@ -37,19 +39,31 @@ export function VendorProfileForm({initial, busy, onSubmit}: {
     setError(null);
     onSubmit({name: name.trim(), category: category.trim(), description: description.trim(), area: area.trim(), phone: phone.trim(), email: email.trim() || null, startingPriceEtb: amount, priceRange: priceRange.trim() || `ETB ${amount.toLocaleString()}+`, services: lines(services), media: lines(media), videos: lines(videos)});
   };
-  return <View>
-    <Field label="Business name" value={name} onChangeText={setName} maxLength={120} />
-    <Field label="Service category" value={category} onChangeText={setCategory} placeholder="Photography, catering, decor…" maxLength={80} />
-    <Field label="Service area" value={area} onChangeText={setArea} maxLength={120} />
-    <Field label="Business phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+251…" />
-    <Field label="Email (optional)" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-    <Field label="Description" value={description} onChangeText={setDescription} multiline maxLength={4000} />
-    <Field label="Starting price (ETB)" value={price} onChangeText={setPrice} keyboardType="number-pad" />
-    <Field label="Price range (optional)" value={priceRange} onChangeText={setPriceRange} />
-    <Field label="Services offered" value={services} onChangeText={setServices} multiline hint="One service per line" />
-    <Field label="Portfolio photo links (optional)" value={media} onChangeText={setMedia} multiline autoCapitalize="none" hint="One HTTPS image link per line" />
-    <Field label="Video links (optional)" value={videos} onChangeText={setVideos} multiline autoCapitalize="none" hint="One HTTPS video link per line" />
+  return <View style={{ gap: space.xl }}>
+    <View style={work.stack}>
+      <SectionTitle>Your business</SectionTitle>
+      <Field label="Business name" value={name} onChangeText={setName} maxLength={120} />
+      <Field label="Service category" value={category} onChangeText={setCategory} placeholder="Photography, catering, decor…" maxLength={80} />
+      <Field label="Area you serve" value={area} onChangeText={setArea} placeholder="e.g. Bole, all of Addis" maxLength={120} />
+      <Field label="Description" value={description} onChangeText={setDescription} multiline maxLength={4000} hint="What makes your work stand out" />
+    </View>
+    <View style={work.stack}>
+      <SectionTitle>Contact</SectionTitle>
+      <Field label="Business phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="09…" />
+      <Field label="Email (optional)" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+    </View>
+    <View style={work.stack}>
+      <SectionTitle>Prices and services</SectionTitle>
+      <Field label="Starting price (ETB)" value={price} onChangeText={setPrice} keyboardType="number-pad" />
+      <Field label="Price range (optional)" value={priceRange} onChangeText={setPriceRange} placeholder="e.g. ETB 20,000 – 60,000" />
+      <Field label="Services" value={services} onChangeText={setServices} multiline hint="One service per line" />
+    </View>
+    <View style={work.stack}>
+      <SectionTitle>Your work</SectionTitle>
+      <Field label="Photo links (optional)" value={media} onChangeText={setMedia} multiline autoCapitalize="none" hint="One https:// image link per line" />
+      <Field label="Video links (optional)" value={videos} onChangeText={setVideos} multiline autoCapitalize="none" hint="One https:// video link per line" />
+    </View>
     {error ? <Notice tone="danger">{error}</Notice> : null}
-    <Button title={initial ? "Save business profile" : "Submit application"} loading={busy} onPress={submit} />
+    <Button title={initial ? "Save changes" : "Submit application"} loading={busy} onPress={submit} />
   </View>;
 }
