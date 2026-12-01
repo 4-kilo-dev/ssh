@@ -43,13 +43,15 @@ export function HeaderAccountActions() {
 
     return (
       <div className="header-user-cluster">
-        <Link
-          href={roleConfig.workspaceHref}
-          className="btn btn-secondary header-workspace-btn"
-        >
-          <RoleIcon size={14} aria-hidden="true" />
-          <span>{t(roleConfig.workspaceLabelKey, locale)}</span>
-        </Link>
+        {account.role !== "user" && (
+          <Link
+            href={roleConfig.workspaceHref}
+            className="btn btn-secondary header-workspace-btn"
+          >
+            <RoleIcon size={14} aria-hidden="true" />
+            <span>{t(roleConfig.workspaceLabelKey, locale)}</span>
+          </Link>
+        )}
 
         <Link
           className="icon-link header-icon-btn"
