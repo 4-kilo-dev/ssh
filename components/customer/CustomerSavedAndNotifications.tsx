@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
-import { ArrowRight, Bell, Check, Heart, MapPin, Search } from "lucide-react";
+import { ArrowRight, Bell, Check, Heart, MapPin } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -79,13 +79,10 @@ export function CustomerSavedVendors() {
     <div className="page-stack saved-page">
       <PageHeading title={t("saved", locale)} description="Saved venues and vendors for your event." />
       <div className="saved-search">
-        <label className="label" htmlFor="saved-vendor-search">
-          <Search size={15} aria-hidden="true" />
-          {t("search", locale)}
-        </label>
         <input
           id="saved-vendor-search"
           className="field"
+          aria-label={t("search", locale)}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("searchPlaceholder", locale)}
