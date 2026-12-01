@@ -4,8 +4,9 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Link } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
-import { BookingRequestForm, BookingSubmitted, MyEventDashboard, PaymentScreen, VenueDetails } from "@/components/CoreFlow";
-import { CustomerInquiries, CustomerInquiryDetail, InquiryRequest, InquirySent, VendorProfile } from "@/components/VendorFlow";
+import { BookingRequestForm, BookingSubmitted, MyEventDashboard, PaymentScreen, VenueBrowser, VenueDetails } from "@/components/CoreFlow";
+import { LandingPage } from "@/components/LandingPage";
+import { CustomerInquiries, CustomerInquiryDetail, CustomerVendorBrowser, InquiryRequest, InquirySent, VendorProfile } from "@/components/VendorFlow";
 import { ContactPage, CustomerBookingDetail, CustomerBookings, CustomerNotifications, CustomerPayments, CustomerSavedVendors, CustomerSettings, StaticCustomerPage } from "@/components/CustomerExtras";
 import { TgHome } from "@/components/tg/TgHome";
 import { TgSignIn } from "@/components/tg/TgSignIn";
@@ -33,17 +34,17 @@ export function TgPageRouter() {
   const queryKey = search.toString();
 
   if (logical === "/" && search.get("setup") === "password") return <TgPasswordSetup />;
-  if (logical === "/") return <TgHome />;
+  if (logical === "/") return <LandingPage />;
   if (logical === "/sign-in" || logical === "/login" || logical === "/verify-otp") return <TgSignIn />;
   if (logical === "/profile/setup") return <CustomerSettings />;
 
   // key={queryKey} re-applies ?q=/?area=/?type= when arriving from a chip or the home search.
-  if (logical === "/venues") return <TgVenueBrowserGate key={queryKey} />;
+  if (logical === "/venues") return <VenueBrowser />;
   if (pieces[0] === "venues" && pieces[1]) {
     return <VenueDetails venueId={pieces[1]} calendar={(slot) => <TgCalendar {...slot} />} />;
   }
 
-  if (logical === "/vendors") return <TgVendorBrowser />;
+  if (logical === "/vendors") return <CustomerVendorBrowser />;
   if (pieces[0] === "vendors" && pieces[1]) return <VendorProfile vendorId={pieces[1]} />;
   if (logical === "/inquiries/new") return <InquiryRequest />;
   if (logical === "/inquiries/sent") return <InquirySent />;
