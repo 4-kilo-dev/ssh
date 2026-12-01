@@ -6,7 +6,7 @@ import type { CopyKey } from "./en";
  */
 export const am: Record<CopyKey, string> = {
   // Common
-  appName: "AddisVenue",
+  appName: "Addis Gathering",
   retry: "እንደገና ሞክር",
   cancel: "ተው",
   save: "አስቀምጥ",
@@ -164,6 +164,7 @@ export const am: Record<CopyKey, string> = {
   role_user: "ደንበኛ",
   role_venue_manager: "የቦታ ኃላፊ",
   role_vendor: "አገልግሎት ሰጪ",
+  role_ops_admin: "Operations administrator",
   role_super_admin: "አስተዳዳሪ",
   version: "ስሪት {v}",
 

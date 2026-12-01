@@ -7,6 +7,7 @@ import { Icon } from "@/ui/Icon";
 import { RemoteImage } from "@/ui/Remote";
 import { Text } from "@/ui/Text";
 import { venueCover } from "@/utils/images";
+import { etb } from "@/api/customer";
 
 export function VenueCard({ venue, onPress }: { venue: VenueListItem; onPress: () => void }) {
   const t = useT();
@@ -20,6 +21,7 @@ export function VenueCard({ venue, onPress }: { venue: VenueListItem; onPress: (
         <Text variant="caption" numberOfLines={1}>
           {venue.area} · {venue.type}
         </Text>
+        {(venue.minPriceEtb ?? venue.startingPriceEtb ?? 0) > 0 ? <Text variant="label" color={colors.teal}>From {etb(venue.minPriceEtb ?? venue.startingPriceEtb)}</Text> : <Text variant="caption">Ask for pricing</Text>}
         <View style={styles.meta}>
           {venue.maxCapacity > 0 ? (
             <View style={styles.metaItem}>

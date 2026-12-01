@@ -32,7 +32,12 @@ export default function MyVenue() {
 
   const create = useMutation({
     mutationFn: venueApi.create,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["venues"] }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["venues"] }),
+        queryClient.invalidateQueries({ queryKey: ["managedVenues"] }),
+      ]);
+    },
     onError: (err) => setCreateError(errorMessage(err)),
   });
 
@@ -92,6 +97,7 @@ export default function MyVenue() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}
       >
+        <Button title="Venue business, packages and team" variant="secondary" onPress={() => router.push("/venue-business")} />
         <Card style={styles.venueCard}>
           <RemoteImage uri={venueCover(venue)} style={styles.image} />
           <View style={styles.venueBody}>

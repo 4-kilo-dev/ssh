@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useChats, useVenue, useVenueCalendar } from "@/api/queries";
+import { useQuery } from "@tanstack/react-query";
+import { keys, useChats, useVenueCalendar } from "@/api/queries";
+import { customerApi, etb } from "@/api/customer";
+import { SaveButton } from "@/features/SaveButton";
 import { firstFreeDate, stripDays } from "@/features/availability";
 import { SETTING_ICON } from "@/features/hallSetting";
 import { useLocale } from "@/i18n";
@@ -26,7 +29,7 @@ export default function VenueScreen() {
   const { t } = useLocale();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const venueQ = useVenue(id);
+  const venueQ = useQuery({ queryKey: keys.venue(id), queryFn: () => customerApi.venue(id), enabled: Boolean(id) });
   const calendarQ = useVenueCalendar(id);
   const chats = useChats();
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -81,6 +84,7 @@ export default function VenueScreen() {
         {/* Title */}
         <View style={styles.titleBlock}>
           <Text variant="title">{venue.name}</Text>
+          <View style={layout.row}><SaveButton type="venue" id={id} />{venue.startingPriceEtb ? <Text variant="label">From {etb(venue.startingPriceEtb)}</Text> : null}</View>
           <View style={layout.row}>
             <Icon name="location-outline" size={16} color={colors.muted} />
             <Text color={colors.muted}>
@@ -132,12 +136,17 @@ export default function VenueScreen() {
                     {t(`setting_${h.setting}`)}
                     {h.notes ? ` · ${h.notes}` : ""}
                   </Text>
+                  {h.pricePerDayEtb ? <Text variant="caption">Full day: {etb(h.pricePerDayEtb)}</Text> : null}
+                  {h.morningPriceEtb != null ? <Text variant="caption">Morning: {etb(h.morningPriceEtb)}</Text> : null}
+                  {h.eveningPriceEtb != null ? <Text variant="caption">Evening: {etb(h.eveningPriceEtb)}</Text> : null}
                 </View>
                 <Text variant="label">{t("guestsCount", { n: h.capacity })}</Text>
               </Card>
             ))}
           </Section>
         ) : null}
+
+        {venueQ.data.packages?.length ? <Section title="Event packages">{venueQ.data.packages.filter((p) => p.isActive).map((p) => <Card key={p.id}><Text variant="heading">{p.name}</Text><Text>{etb(p.priceEtb)}{p.pricingModel === "per_guest" ? " per guest" : " flat rate"}</Text>{p.description ? <Text>{p.description}</Text> : null}{p.hallId ? <Text variant="caption">Hall: {halls.find((h) => h.id === p.hallId)?.name || "Designated hall"}</Text> : null}</Card>)}</Section> : null}
 
         {venue.description ? (
           <Section title={t("about")}>

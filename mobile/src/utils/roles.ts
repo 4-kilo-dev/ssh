@@ -13,6 +13,7 @@ export function sideOfRole(role: Role | null): Side {
       return "manager";
     case "vendor":
       return "vendor";
+    case "ops_admin":
     case "super_admin":
       return "admin";
     default:

@@ -1,36 +1,35 @@
-import { StyleSheet, View } from "react-native";
-import { useRouter } from "expo-router";
-import { useAuth } from "@/auth/AuthProvider";
-import { API_URL } from "@/config";
-import { useT } from "@/i18n";
-import { space } from "@/theme";
-import { Button } from "@/ui/Button";
-import { TabHeader, layout } from "@/ui/Layout";
-import { EmptyState } from "@/ui/States";
-import { openWebsite } from "@/utils/links";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter, type Href } from "expo-router";
+import { adminApi } from "@/api/admin";
+import { AdminPage, adminKeys, MetricCards, useSuperAdmin } from "@/ui/Admin";
+import { Card, Notice } from "@/ui/Layout";
+import { Text } from "@/ui/Text";
 
-/** Admins work on the website; the app only points them there. */
 export default function AdminHome() {
-  const t = useT();
   const router = useRouter();
-  const { account } = useAuth();
-  return (
-    <View style={layout.screen}>
-      <TabHeader title={t("adminTitle")} />
-      <EmptyState
-        icon="desktop-outline"
-        title={account?.name ?? t("adminTitle")}
-        body={t("adminBody")}
-        actionLabel={t("openWebsite")}
-        onAction={() => openWebsite(`${API_URL}/admin`, t("cannotOpen"))}
-      />
-      <View style={styles.footer}>
-        <Button title={t("meTitle")} variant="secondary" icon="person-outline" onPress={() => router.push("/me")} />
-      </View>
-    </View>
-  );
+  const superAdmin = useSuperAdmin();
+  const overview = useQuery({ queryKey: adminKeys("overview"), queryFn: adminApi.overview });
+  const destinations = [
+    ["Partners", "Venue directory, vendor applications and verification", "/admin-partners"],
+    ["Onboard a venue", "Create a partner venue and invite its manager", "/admin-onboard"],
+    ["Payment review", "Verify incoming payments against actual receipts", "/admin-payments"],
+    ["Payouts", "Track venue transfers and settlement references", "/admin-payouts"],
+    ["Subscriptions & fees", "Partner subscriptions and commission statements", "/admin-billing"],
+    ["Settlement settings", "Collection methods, commission and receiving accounts", "/admin-settings"],
+    ...(superAdmin ? [
+      ["Operations team", "Invite staff and manage account access", "/admin-staff"],
+      ["Support tickets", "Review requests and record resolutions", "/admin-tickets"],
+      ["Audit log", "Read the history of administrative changes", "/admin-audit"],
+    ] : []),
+  ];
+  return <AdminPage title={superAdmin ? "Administration" : "Operations"} home>
+    <Notice>Manage the live platform from your account. Actions follow your server permissions.</Notice>
+    {destinations.map(([title, subtitle, path]) => <Card key={path} onPress={() => router.push(path as Href)} accessibilityLabel={title}><Text variant="heading">{title}</Text><Text variant="caption">{subtitle}</Text></Card>)}
+    <Text variant="heading">Platform overview</Text>
+    {overview.isPending ? <Text>Loading metrics…</Text> : overview.isError ? <Card onPress={() => overview.refetch()}><Text>Metrics could not load. Tap to retry.</Text></Card> : overview.data ? <>
+      <MetricCards data={overview.data.overview} />
+      <Text variant="heading">Operations queues</Text><MetricCards data={overview.data.opsMetrics} />
+      {overview.data.superAdminMetrics ? <><Text variant="heading">Business performance</Text><MetricCards data={overview.data.superAdminMetrics} /></> : null}
+    </> : null}
+  </AdminPage>;
 }
-
-const styles = StyleSheet.create({
-  footer: { padding: space.lg, paddingBottom: space.xxl },
-});

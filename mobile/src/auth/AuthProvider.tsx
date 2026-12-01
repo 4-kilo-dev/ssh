@@ -23,6 +23,7 @@ interface AuthContextValue {
   signUp: (name: string, phone: string, password: string) => Promise<Account>;
   activate: (token: string, password: string) => Promise<Account>;
   signOut: () => Promise<void>;
+  refreshAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -90,11 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [forgetSession]);
 
   const finish = useCallback(async (result: AuthResult) => {
-    // Drop personal data from any previous account; keep public data (venues,
-    // availability) so a booking started as a guest can finish after sign-in.
-    for (const key of ["bookings", "booking", "chats", "chat", "myVendors"]) {
-      queryClient.removeQueries({ queryKey: [key] });
-    }
+    // Clear all cached account-specific modules when switching accounts.
+    queryClient.clear();
     await saveSession(result);
     setAccount(result.account);
     queryClient.invalidateQueries();
@@ -117,6 +115,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [finish]
   );
 
+  const refreshAccount = useCallback(async () => {
+    const fresh = await authApi.me();
+    await SecureStore.setItemAsync(ACCOUNT_KEY, JSON.stringify(fresh));
+    setAccount(fresh);
+  }, []);
+
   const signOut = useCallback(async () => {
     try {
       await authApi.logout();
@@ -127,8 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [forgetSession]);
 
   const value = useMemo(
-    () => ({ ready, account, signIn, signUp, activate, signOut }),
-    [ready, account, signIn, signUp, activate, signOut]
+    () => ({ ready, account, signIn, signUp, activate, signOut, refreshAccount }),
+    [ready, account, signIn, signUp, activate, signOut, refreshAccount]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -11,6 +11,9 @@ import { Chip } from "@/ui/Chip";
 import { Icon } from "@/ui/Icon";
 import { IconButton, TabHeader, layout } from "@/ui/Layout";
 import { EmptyState, ErrorView, LoadingView } from "@/ui/States";
+import { Field } from "@/ui/Field";
+import { Button } from "@/ui/Button";
+import { Text } from "@/ui/Text";
 
 const GUEST_FILTERS = [0, 50, 100, 300, 500];
 
@@ -23,6 +26,12 @@ export default function Explore() {
   const [query, setQuery] = useState("");
   const [guests, setGuests] = useState(0);
   const [area, setArea] = useState<string | null>(null);
+  const [type, setType] = useState<string | null>(null);
+  const [amenity, setAmenity] = useState<string | null>(null);
+  const [minimum, setMinimum] = useState("");
+  const [maximum, setMaximum] = useState("");
+  const [sort, setSort] = useState("recommended");
+  const [expanded, setExpanded] = useState(false);
 
   // Wait until typing pauses before searching.
   useEffect(() => {
@@ -38,9 +47,15 @@ export default function Explore() {
     [venues.data]
   );
   const list = useMemo(
-    () => (venues.data ?? []).filter((v) => !area || v.area === area),
-    [venues.data, area]
+    () => (venues.data ?? []).filter((v) => {
+      const price = v.minPriceEtb ?? v.startingPriceEtb ?? 0;
+      return (!area || v.area === area) && (!type || v.type === type) && (!amenity || v.amenities?.includes(amenity)) && (!minimum || price >= Number(minimum)) && (!maximum || (price > 0 && price <= Number(maximum)));
+    }).sort((a, b) => sort === "price_asc" ? (a.minPriceEtb || a.startingPriceEtb || Number.MAX_SAFE_INTEGER) - (b.minPriceEtb || b.startingPriceEtb || Number.MAX_SAFE_INTEGER) : sort === "price_desc" ? (b.minPriceEtb ?? b.startingPriceEtb ?? 0) - (a.minPriceEtb ?? a.startingPriceEtb ?? 0) : sort === "capacity" ? b.maxCapacity - a.maxCapacity : sort === "newest" ? Date.parse(b.createdAt) - Date.parse(a.createdAt) : 0),
+    [venues.data, area, type, amenity, minimum, maximum, sort]
   );
+  const types = [...new Set((venues.data ?? []).map((v) => v.type))].sort();
+  const amenities = [...new Set((venues.data ?? []).flatMap((v) => v.amenities ?? []))].sort();
+  const clear = () => { setSearch(""); setQuery(""); setGuests(0); setArea(null); setType(null); setAmenity(null); setMinimum(""); setMaximum(""); setSort("recommended"); };
 
   const openVenue = (v: VenueListItem) =>
     router.push({ pathname: "/venue/[id]", params: { id: v.id, guests: guests ? String(guests) : "" } });
@@ -85,6 +100,17 @@ export default function Explore() {
           ))}
         </ScrollView>
       ) : null}
+      <View style={[layout.padded, { gap: space.sm, marginBottom: space.md }]}>
+        <View style={layout.row}><Text style={layout.flex}>{list.length} venues</Text><Button title={expanded ? "Hide filters" : "More filters"} compact variant="secondary" icon="options-outline" onPress={() => setExpanded(!expanded)} /></View>
+        {expanded ? <>
+          <Text variant="label">Venue type</Text><View style={layout.wrap}><Chip label="All types" selected={!type} onPress={() => setType(null)} />{types.map((v) => <Chip key={v} label={v} selected={type === v} onPress={() => setType(v)} />)}</View>
+          <Text variant="label">Amenities</Text><View style={layout.wrap}><Chip label="Any amenity" selected={!amenity} onPress={() => setAmenity(null)} />{amenities.map((v) => <Chip key={v} label={v} selected={amenity === v} onPress={() => setAmenity(v)} />)}</View>
+          <View style={layout.row}><View style={layout.flex}><Field label="Min price (ETB)" value={minimum} onChangeText={(v) => setMinimum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View><View style={layout.flex}><Field label="Max price (ETB)" value={maximum} onChangeText={(v) => setMaximum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View></View>
+          <Text variant="caption">Prices are advertised starting rates; final prices depend on the hall, package and guests. Check dates on the venue profile.</Text>
+          <Text variant="label">Sort</Text><View style={layout.wrap}>{[["recommended", "Recommended"], ["price_asc", "Lowest price"], ["price_desc", "Highest price"], ["capacity", "Largest capacity"], ["newest", "Newest"]].map(([value, label]) => <Chip key={value} label={label} selected={sort === value} onPress={() => setSort(value)} />)}</View>
+          <Button title="Clear filters" compact variant="ghost" onPress={clear} />
+        </> : null}
+      </View>
     </View>
   );
 
@@ -122,7 +148,7 @@ export default function Explore() {
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}
           ListEmptyComponent={
-            <EmptyState icon="search-outline" title={t("noVenues")} body={t("noVenuesBody")} />
+            <EmptyState icon="search-outline" title={t("noVenues")} body={t("noVenuesBody")} actionLabel="Clear filters" onAction={clear} />
           }
         />
       )}

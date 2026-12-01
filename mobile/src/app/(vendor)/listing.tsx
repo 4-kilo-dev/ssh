@@ -1,151 +1,49 @@
-import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { vendorApi, type VendorInput } from "@/api/endpoints";
-import { keys, useMyVendors, usePullRefresh } from "@/api/queries";
-import type { Vendor } from "@/api/types";
+import { useQuery } from "@tanstack/react-query";
+import { partnerApi } from "@/api/partner";
+import { useMyVendors, usePullRefresh } from "@/api/queries";
 import { VendorCard } from "@/features/VendorCard";
+import { etb, Metrics, Panel, partnerContent, readable } from "@/features/PartnerControls";
 import { useT } from "@/i18n";
-import { colors, space } from "@/theme";
+import { colors } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Chip } from "@/ui/Chip";
-import { Field } from "@/ui/Field";
 import { IconButton, Notice, TabHeader, layout } from "@/ui/Layout";
-import { ErrorView, LoadingView, useErrorMessage } from "@/ui/States";
+import { EmptyState, ErrorView, LoadingView } from "@/ui/States";
 import { Text } from "@/ui/Text";
 
-const CATEGORIES = ["Photography", "Catering", "Decor", "Music & sound", "Beauty"];
-
-/** Vendor home: preview of the listing as customers see it + edit form. */
 export default function Listing() {
   const t = useT();
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const errorMessage = useErrorMessage();
   const mine = useMyVendors();
-  const vendor: Vendor | null = mine.data?.[0] ?? null;
-  const { refreshing, onRefresh } = usePullRefresh(mine.refetch);
-
-  const [form, setForm] = useState<VendorInput>({ name: "", category: CATEGORIES[0] });
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (vendor) {
-      setForm({
-        name: vendor.name,
-        category: vendor.category,
-        description: vendor.description ?? "",
-        priceRange: vendor.priceRange ?? "",
-        phone: vendor.phone ?? "",
-        email: vendor.email ?? "",
-        area: vendor.area ?? "",
-      });
-    }
-  }, [vendor]);
-
-  const save = useMutation({
-    mutationFn: (input: VendorInput) => (vendor ? vendorApi.update(vendor.id, input) : vendorApi.create(input)),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: keys.myVendors });
-      queryClient.invalidateQueries({ queryKey: ["vendors"] });
-      Alert.alert(t("saved"));
-    },
-    onError: (err) => setError(errorMessage(err)),
-  });
-
-  const set = (key: keyof VendorInput) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
-
-  const submit = () => {
-    setError(null);
-    if (!form.name.trim() || !form.category.trim()) {
-      setError(t("requiredField"));
-      return;
-    }
-    const clean = (v?: string | null) => (v && v.trim() ? v.trim() : null);
-    save.mutate({
-      name: form.name.trim(),
-      category: form.category.trim(),
-      description: clean(form.description),
-      priceRange: clean(form.priceRange),
-      phone: clean(form.phone),
-      email: clean(form.email),
-      area: clean(form.area),
-    });
-  };
-
-  const header = (
-    <TabHeader
-      title={t("listingTitle")}
-      right={<IconButton icon="person-outline" label={t("meTitle")} onPress={() => router.push("/me")} />}
-    />
-  );
-
-  if (mine.isPending) {
-    return (
-      <View style={layout.screen}>
-        {header}
-        <LoadingView />
-      </View>
-    );
-  }
-  if (mine.isError && !mine.data) {
-    return (
-      <View style={layout.screen}>
-        {header}
-        <ErrorView error={mine.error} onRetry={() => mine.refetch()} />
-      </View>
-    );
-  }
-
-  const categories = CATEGORIES.includes(form.category) ? CATEGORIES : [...CATEGORIES, form.category];
-
-  return (
-    <KeyboardAvoidingView behavior="padding" style={layout.screen}>
-      {header}
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}
-      >
-        {vendor ? (
-          <View style={styles.preview}>
-            <Text variant="caption">{t("listingBody")}</Text>
-            <VendorCard vendor={vendor} />
-            {!vendor.verified ? <Notice tone="warning">{`${t("status")}: ${t("notVerified")}`}</Notice> : null}
-          </View>
-        ) : null}
-
-        <Field label={t("listingName")} value={form.name} onChangeText={set("name")} maxLength={120} />
-        <Text variant="label" style={styles.label}>
-          {t("category")}
-        </Text>
-        <View style={[layout.wrap, styles.categories]}>
-          {categories.map((c) => (
-            <Chip key={c} label={c} selected={form.category === c} onPress={() => set("category")(c)} />
-          ))}
-        </View>
-        <Field label={`${t("priceRange")} (${t("optional")})`} value={form.priceRange ?? ""} onChangeText={set("priceRange")} placeholder="ETB 20,000 – 60,000" />
-        <Field label={`${t("area")} (${t("optional")})`} value={form.area ?? ""} onChangeText={set("area")} placeholder={t("venueAreaPlaceholder")} />
-        <Field label={`${t("phone")} (${t("optional")})`} value={form.phone ?? ""} onChangeText={set("phone")} keyboardType="phone-pad" placeholder={t("phonePlaceholder")} />
-        <Field label={`Email (${t("optional")})`} value={form.email ?? ""} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" />
-        <Field label={`${t("description")} (${t("optional")})`} value={form.description ?? ""} onChangeText={set("description")} multiline maxLength={2000} />
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        <Button
-          title={save.isPending ? t("saving") : vendor ? t("save") : t("createListing")}
-          loading={save.isPending}
-          onPress={submit}
-          style={styles.button}
-        />
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
+  const [selectedId, setSelectedId] = useState<string>();
+  const vendor = mine.data?.find(v => v.id === selectedId) ?? mine.data?.[0];
+  const kpis = useQuery({queryKey: ["vendorKpis", vendor?.id], queryFn: () => partnerApi.vendorKpis(vendor!.id), enabled: Boolean(vendor)});
+  const {refreshing, onRefresh} = usePullRefresh(async () => { await Promise.all([mine.refetch(), ...(vendor ? [kpis.refetch()] : [])]); });
+  const header = <TabHeader title={t("listingTitle")} right={<IconButton icon="person-outline" label={t("meTitle")} onPress={() => router.push("/me")} />} />;
+  if (mine.isPending) return <View style={layout.screen}>{header}<LoadingView /></View>;
+  if (mine.isError) return <View style={layout.screen}>{header}<ErrorView error={mine.error} onRetry={() => mine.refetch()} /></View>;
+  if (!vendor) return <View style={layout.screen}>{header}<EmptyState icon="storefront-outline" title="Start your vendor application" body="Tell customers about your business, pricing, services, and portfolio. Applications are reviewed before appearing in the directory." actionLabel="Apply as a vendor" onAction={() => router.push("/vendor-apply")} /></View>;
+  const stats = kpis.data;
+  return <View style={layout.screen}>{header}<ScrollView contentContainerStyle={partnerContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}>
+    {(mine.data?.length ?? 0) > 1 ? <View style={layout.wrap}>{mine.data!.map(v => <Chip key={v.id} label={v.name} selected={v.id === vendor.id} onPress={() => setSelectedId(v.id)} />)}</View> : null}
+    <VendorCard vendor={vendor} />
+    <Notice tone={vendor.applicationStatus === "approved" ? "info" : "warning"}>{`Application: ${readable(vendor.applicationStatus)} · Listing: ${readable(vendor.status)}${vendor.reviewNote ? `\n${vendor.reviewNote}` : ""}`}</Notice>
+    <View style={layout.wrap}>
+      <Button title="Edit profile" icon="create-outline" variant="secondary" onPress={() => router.push({pathname: "/vendor-profile", params: {vendorId: vendor.id}})} />
+      <Button title="Inquiries" icon="chatbubbles-outline" onPress={() => router.push({pathname: "/partner-inquiries", params: {vendorId: vendor.id}})} />
+      <Button title="Billing & promotion" icon="card-outline" variant="secondary" onPress={() => router.push({pathname: "/partner-finance", params: {partnerType: "vendor", partnerId: vendor.id}})} />
+    </View>
+    {kpis.isPending ? <LoadingView /> : kpis.isError ? <ErrorView error={kpis.error} onRetry={() => kpis.refetch()} /> : stats ? <>
+      <Metrics items={[["New inquiries", stats.inquiries.newCount], ["Confirmed events", stats.inquiries.upcomingConfirmedCount], ["Inquiry conversion", `${stats.inquiries.conversionRatePct}%`], ["Directory rank", stats.directoryRank.overallRank]]} />
+      <Panel title="Visibility & billing">
+        <Text>{stats.visibility.verified ? "Verified business" : "Not verified"} · {readable(stats.visibility.boostStatus)}</Text>
+        <Text>{`Subscription: ${readable(stats.billing.subscriptionStatus)}`}</Text>
+        {stats.billing.renewalDaysRemaining !== null ? <Text>{`${stats.billing.renewalDaysRemaining} days until renewal`}</Text> : null}
+        <Text>{`Open fees: ${etb(stats.billing.openStatementsEtb)} · Overdue: ${etb(stats.billing.overdueStatementsEtb)}`}</Text>
+      </Panel>
+    </> : null}
+  </ScrollView></View>;
 }
-
-const styles = StyleSheet.create({
-  content: { padding: space.lg, paddingBottom: space.xxl * 2 },
-  preview: { gap: space.sm, marginBottom: space.xl },
-  label: { marginBottom: space.sm },
-  categories: { marginBottom: space.lg },
-  button: { marginTop: space.md },
-});

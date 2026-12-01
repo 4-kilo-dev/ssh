@@ -4,6 +4,7 @@ import { useFocusEffect } from "expo-router";
 import { bookingApi, chatApi, vendorApi, venueApi } from "./endpoints";
 import { useAuth } from "@/auth/AuthProvider";
 import { addDays, todayAddis } from "@/utils/time";
+import { useManagedVenues } from "./partner";
 
 export { queryClient } from "./queryClient";
 
@@ -49,18 +50,10 @@ export function useVenueCalendar(id: string | undefined, from?: string, to?: str
   });
 }
 
-/** The signed-in manager's venue (each manager owns at most one venue). */
+/** Active venue context, including draft venues and staff memberships. */
 export function useMyVenue() {
-  const { account } = useAuth();
-  const query = useQuery({
-    queryKey: keys.venues({ mine: account?.id }),
-    queryFn: async () => {
-      const all = await venueApi.list();
-      return all.find((v) => v.managerId === account?.id) ?? null;
-    },
-    enabled: account?.role === "venue_manager",
-  });
-  return query;
+  const query = useManagedVenues();
+  return { ...query, data: query.data?.venue, managed: query.data };
 }
 
 /* ---------------- Bookings ---------------- */

@@ -7,13 +7,16 @@ import { Icon } from "@/ui/Icon";
 import { RemoteImage } from "@/ui/Remote";
 import { Text } from "@/ui/Text";
 import { vendorImage } from "@/utils/images";
+import { absoluteUrl } from "@/config";
+import { etb } from "@/api/customer";
 
 export function VendorBadges({ vendor }: { vendor: Vendor }) {
   const t = useT();
-  if (!vendor.verified && vendor.boostStatus !== "boosted") return null;
+  const featured = vendor.boostStatus === "boosted" && (!vendor.boostExpiresAt || new Date(vendor.boostExpiresAt).getTime() > Date.now());
+  if (!vendor.verified && !featured) return null;
   return (
     <View style={styles.badges}>
-      {vendor.boostStatus === "boosted" ? (
+      {featured ? (
         <View style={[styles.badge, { backgroundColor: colors.warningBg }]}>
           <Icon name="star" size={12} color={colors.warning} />
           <Text variant="caption" color={colors.warning} bold>
@@ -38,7 +41,7 @@ export function VendorCard({ vendor, onPress }: { vendor: Vendor; onPress?: () =
   return (
     <Card onPress={onPress} accessibilityLabel={`${vendor.name}, ${meta}`}>
       <View style={styles.row}>
-        <RemoteImage uri={vendorImage(vendor)} style={styles.thumb} />
+        <RemoteImage uri={vendor.media?.[0] ? absoluteUrl(vendor.media[0]) : vendorImage(vendor)} style={styles.thumb} />
         <View style={styles.body}>
           <VendorBadges vendor={vendor} />
           <Text variant="heading" numberOfLines={1}>
@@ -47,9 +50,9 @@ export function VendorCard({ vendor, onPress }: { vendor: Vendor; onPress?: () =
           <Text variant="caption" numberOfLines={1}>
             {meta}
           </Text>
-          {vendor.priceRange ? (
+          {vendor.priceRange || vendor.startingPriceEtb != null ? (
             <Text variant="label" color={colors.teal} numberOfLines={1}>
-              {vendor.priceRange}
+              {vendor.startingPriceEtb != null ? `From ${etb(vendor.startingPriceEtb)}` : vendor.priceRange}
             </Text>
           ) : null}
         </View>

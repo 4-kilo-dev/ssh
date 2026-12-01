@@ -2,6 +2,7 @@ import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { bookingApi } from "@/api/endpoints";
+import { etb } from "@/api/customer";
 import { keys, useBooking, useChats } from "@/api/queries";
 import type { Booking } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
@@ -33,6 +34,8 @@ export default function BookingScreen() {
     queryClient.setQueryData(keys.booking(id), (old: Booking | undefined) => (old ? { ...old, ...updated } : old));
     queryClient.invalidateQueries({ queryKey: keys.bookings });
     queryClient.invalidateQueries({ queryKey: ["calendar"] });
+    queryClient.invalidateQueries({ queryKey: ["myEvent"] });
+    queryClient.invalidateQueries({ queryKey: ["checkout"] });
   };
 
   const cancel = useMutation({
@@ -50,7 +53,7 @@ export default function BookingScreen() {
   if (bookingQ.isError || !bookingQ.data) return <ErrorView error={bookingQ.error} onRetry={() => bookingQ.refetch()} />;
 
   const b = bookingQ.data;
-  const isManager = account?.role === "venue_manager";
+  const isManager = b.customerId !== account?.id && (account?.role === "venue_manager" || account?.role === "super_admin" || account?.role === "ops_admin");
   const ended = new Date(b.endTime).getTime() < Date.now();
   const canCancel = b.status !== "cancelled" && !ended;
   const when = formatWhen(b.startTime, b.endTime, locale, (k) => t(`part_${k}`));
@@ -114,6 +117,17 @@ export default function BookingScreen() {
             value={`${b.customer.name}${b.customer.phone ? ` · ${formatPhone(b.customer.phone)}` : ""}`}
           />
         ) : null}
+      </Card>
+
+      <Card style={styles.gap}>
+        <Text variant="heading">Booking charges</Text>
+        {b.packageName ? <Text>Package: {b.packageName}</Text> : null}
+        <Text>Total: {etb(b.subtotalEtb)}</Text>
+        <Text>Deposit required: {etb(b.depositRequiredEtb)}</Text>
+        <Text>Verified payments: {etb(b.amountPaidEtb)}</Text>
+        <Text>Balance: {etb(Math.max(0, (b.subtotalEtb ?? 0) - (b.amountPaidEtb ?? 0)))}</Text>
+        {b.status === "requested" && b.holdExpiresAt ? <Notice tone="warning">{`Provisional hold expires ${new Date(b.holdExpiresAt).toLocaleString()}. Submit the required deposit reference and await verification.`}</Notice> : null}
+        {b.status !== "cancelled" && (b.subtotalEtb ?? 0) > (b.amountPaidEtb ?? 0) ? <Button title="Payment details / submit reference" icon="receipt-outline" onPress={() => router.push({ pathname: "/payment", params: { bookingId: b.id } })} /> : null}
       </Card>
 
       <View style={styles.actions}>

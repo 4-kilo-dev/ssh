@@ -1,7 +1,7 @@
 /** English copy. Every key must also exist in am.ts (TypeScript enforces it). */
 export const en = {
   // Common
-  appName: "AddisVenue",
+  appName: "Addis Gathering",
   retry: "Try again",
   cancel: "Cancel",
   save: "Save",
@@ -159,6 +159,7 @@ export const en = {
   role_user: "Customer",
   role_venue_manager: "Venue manager",
   role_vendor: "Vendor",
+  role_ops_admin: "Operations administrator",
   role_super_admin: "Admin",
   version: "Version {v}",
 

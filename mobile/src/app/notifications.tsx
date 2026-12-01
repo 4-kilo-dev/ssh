@@ -1,0 +1,40 @@
+import { ScrollView } from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter, type Href } from 'expo-router';
+import { accountApi } from '@/api/account';
+import { useAuth } from '@/auth/AuthProvider';
+import { Card, Notice, layout } from '@/ui/Layout';
+import { Button } from '@/ui/Button';
+import { Text } from '@/ui/Text';
+import { LoadingView, ErrorView, EmptyState, useErrorMessage } from '@/ui/States';
+import { space } from '@/theme';
+
+// Backend links refer to web routes. Only navigate to known native equivalents.
+export function notificationRoute(href: string | null): Href | null {
+  if (!href || !href.startsWith('/') || href.startsWith('//')) return null;
+  const path = href.split('?')[0];
+  const detail = path.match(/^\/(venues|vendors|bookings)\/([\w-]+)$/);
+  if (detail) return `/${({ venues: 'venue', vendors: 'vendor', bookings: 'booking' } as Record<string, string>)[detail[1]]}/${detail[2]}` as Href;
+  const routes: Record<string, Href> = { '/my-event': '/my-event', '/my-event/bookings': '/(customer)/bookings', '/my-event/payments': '/payments', '/my-event/inquiries': '/vendor-inquiries', '/payments': '/payments', '/vendor/inquiries': '/partner-inquiries', '/support': '/tickets' };
+  return routes[path] ?? null;
+}
+export default function Notifications() {
+  const { account } = useAuth(); const router = useRouter(); const cache = useQueryClient(); const message = useErrorMessage();
+  const query = useQuery({ queryKey: ['notifications', account?.id], queryFn: accountApi.notifications, enabled: !!account });
+  const read = useMutation({ mutationFn: accountApi.markRead, onSuccess: () => cache.invalidateQueries({ queryKey: ['notifications'] }) });
+  if (!account) return <Button title="Sign in to view notifications" onPress={() => router.push('/sign-in')} />;
+  if (query.isPending) return <LoadingView />;
+  if (query.error) return <ErrorView error={query.error} onRetry={() => query.refetch()} />;
+  return <ScrollView style={layout.screen} contentContainerStyle={{ padding: space.lg, gap: space.md }}>
+    <Text variant="heading">Notifications · {query.data.unread} unread</Text>
+    {query.data.unread > 0 ? <Button title="Mark all as read" loading={read.isPending} onPress={() => read.mutate(undefined)} /> : null}
+    {read.error ? <Notice tone="danger">{message(read.error)}</Notice> : null}
+    {!query.data.notifications.length ? <EmptyState icon="notifications-outline" title="You're all caught up" /> : null}
+    {query.data.notifications.map(item => <Card key={item.id}>
+      <Text variant="heading">{!item.readAt ? '• ' : ''}{item.title}</Text><Text>{item.body}</Text>
+      <Text variant="caption">{new Date(item.createdAt).toLocaleString()}</Text>
+      {notificationRoute(item.href) ? <Button title="View details" variant="ghost" onPress={() => { if (!item.readAt) read.mutate([item.id]); router.push(notificationRoute(item.href)!); }} /> : null}
+      {!item.readAt ? <Button title="Mark as read" variant="secondary" disabled={read.isPending} onPress={() => read.mutate([item.id])} /> : null}
+    </Card>)}
+  </ScrollView>;
+}

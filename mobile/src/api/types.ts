@@ -3,7 +3,7 @@
  * route handlers in app/api). Dates arrive as ISO strings over JSON.
  */
 
-export type Role = "user" | "venue_manager" | "vendor" | "super_admin";
+export type Role = "user" | "venue_manager" | "vendor" | "ops_admin" | "super_admin";
 
 export interface Account {
   id: string;
@@ -11,6 +11,8 @@ export interface Account {
   phone: string;
   role: Role;
   telegramId: string | null;
+  email?: string | null;
+  notificationPreferences?: Record<string, boolean>;
 }
 
 export type HallSetting = "indoor" | "covered-outdoor" | "uncovered-outdoor";
@@ -27,6 +29,14 @@ export interface Venue {
   policies: string | null;
   amenities: string[] | null;
   photos: string[] | null;
+  startingPriceEtb?: number;
+  listingStatus?: "draft" | "published" | "archived";
+  managementMode?: "concierge_managed" | "co_managed" | "self_managed";
+  depositType?: "fixed" | "percentage";
+  depositValue?: number;
+  verified?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -35,6 +45,7 @@ export interface Venue {
 export interface VenueListItem extends Venue {
   hallCount: number;
   maxCapacity: number;
+  minPriceEtb?: number;
 }
 
 export interface Hall {
@@ -44,6 +55,9 @@ export interface Hall {
   capacity: number;
   setting: HallSetting;
   notes: string | null;
+  pricePerDayEtb?: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -102,6 +116,14 @@ export interface Booking {
   guestCount: number;
   notes: string | null;
   cancellationReason: string | null;
+  packageId?: string | null;
+  packageName?: string | null;
+  unitPriceEtb?: number;
+  subtotalEtb?: number;
+  depositRequiredEtb?: number;
+  amountPaidEtb?: number;
+  currency?: string;
+  holdExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
   halls: { id: string; bookingId: string; hallId: string; slotClaimId: string }[];
@@ -141,6 +163,14 @@ export interface Vendor {
   category: string;
   description: string | null;
   priceRange: string | null;
+  startingPriceEtb?: number | null;
+  services?: string[];
+  media?: string[];
+  videos?: string[];
+  status?: "pending" | "active" | "suspended";
+  applicationStatus?: "pending" | "needs_changes" | "approved" | "rejected";
+  reviewNote?: string | null;
+  boostExpiresAt?: string | null;
   phone: string | null;
   email: string | null;
   area: string | null;

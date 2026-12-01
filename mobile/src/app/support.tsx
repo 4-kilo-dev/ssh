@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supportApi } from "@/api/endpoints";
 import { useT, type CopyKey } from "@/i18n";
 import { colors, space } from "@/theme";
@@ -16,6 +16,7 @@ const TOPICS = ["booking", "payment", "account", "other"] as const;
 
 export default function Support() {
   const t = useT();
+  const cache = useQueryClient();
   const router = useRouter();
   const errorMessage = useErrorMessage();
   const [topic, setTopic] = useState<(typeof TOPICS)[number]>("booking");
@@ -26,6 +27,7 @@ export default function Support() {
   const send = useMutation({
     mutationFn: () => supportApi.create({ category: topic, subject: subject.trim(), message: message.trim() }),
     onSuccess: () => {
+      cache.invalidateQueries({ queryKey: ['tickets'] });
       Alert.alert(t("ticketSent"));
       router.back();
     },

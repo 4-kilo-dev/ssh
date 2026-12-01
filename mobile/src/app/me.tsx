@@ -48,6 +48,16 @@ export default function Me() {
         </View>
       )}
 
+      {account ? <Section title="Your account">
+        {([
+          ['/my-event', 'My event'], ['/saved', 'Saved venues and vendors'],
+          ['/payments', 'Payments'], ['/vendor-inquiries', 'Vendor inquiries'],
+          ['/profile', 'Profile and preferences'], ['/notifications', 'Notifications'], ['/tickets', 'Support tickets'],
+        ] as const).map(([path, title]) => <Button key={path} title={title} variant="secondary" onPress={() => router.push(path)} />)}
+      </Section> : null}
+      <Section title="About Addis Gathering">
+        <Button title="Contact us" variant="secondary" onPress={() => router.push('/contact')} />
+      </Section>
       <Section title={t("language")}>
         <Segmented<Locale>
           options={[

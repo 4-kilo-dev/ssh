@@ -53,6 +53,7 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method,
@@ -61,24 +62,24 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
       credentials: "omit",
       signal: controller.signal,
     });
+    text = await res.text();
   } catch {
     throw new ApiError("network", 0);
   } finally {
     clearTimeout(timer);
   }
 
-  const text = await res.text();
   let data: any = null;
   if (text) {
     try {
       data = JSON.parse(text);
     } catch {
-      data = null;
+      if (res.ok) throw new ApiError("The server returned an invalid response. Please try again.", 502);
     }
   }
 
   if (!res.ok) {
-    if (res.status === 401 && sentToken && onSessionExpired) {
+    if (res.status === 401 && sentToken && sentToken === authToken && onSessionExpired) {
       onSessionExpired();
     }
     const message =
