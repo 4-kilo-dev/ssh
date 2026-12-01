@@ -76,19 +76,21 @@ export function CustomerSavedVendors() {
   );
 
   return (
-    <div className="page-stack">
+    <div className="page-stack saved-page">
       <PageHeading title={t("saved", locale)} description="Saved venues and vendors for your event." />
-      <label className="label" htmlFor="saved-vendor-search">
-        <Search size={15} aria-hidden="true" />
-        {t("search", locale)}
-      </label>
-      <input
-        id="saved-vendor-search"
-        className="field"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t("searchPlaceholder", locale)}
-      />
+      <div className="saved-search">
+        <label className="label" htmlFor="saved-vendor-search">
+          <Search size={15} aria-hidden="true" />
+          {t("search", locale)}
+        </label>
+        <input
+          id="saved-vendor-search"
+          className="field"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t("searchPlaceholder", locale)}
+        />
+      </div>
 
       {loading ? (
         <section className="card" style={{ padding: "24px", textAlign: "center" }}>
@@ -112,9 +114,9 @@ export function CustomerSavedVendors() {
           {filteredVenues.length > 0 && (
             <section className="page-stack">
               <h2>Saved Venues ({filteredVenues.length})</h2>
-              <div className="stacked-list">
+              <div className="stacked-list saved-items-list">
                 {filteredVenues.map((venue) => (
-                  <article className="card inquiry-row" key={venue.id}>
+                  <article className="card inquiry-row saved-item" key={venue.id}>
                     <div>
                       <p className="eyebrow">{venue.type}</p>
                       <h3>{venue.name}</h3>
@@ -148,9 +150,9 @@ export function CustomerSavedVendors() {
           {filteredVendors.length > 0 && (
             <section className="page-stack">
               <h2>Saved Vendors ({filteredVendors.length})</h2>
-              <div className="stacked-list">
+              <div className="stacked-list saved-items-list">
                 {filteredVendors.map((vendor) => (
-                  <article className="card inquiry-row" key={vendor.id}>
+                  <article className="card inquiry-row saved-item" key={vendor.id}>
                     <div>
                       <p className="eyebrow">{vendor.category}</p>
                       <h3>{vendor.name}</h3>
