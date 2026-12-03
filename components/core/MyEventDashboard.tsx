@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
-import { ArrowRight, CalendarDays, CheckCircle2, Clock3, Wallet } from "lucide-react";
+import { ArrowRight, CalendarDays, CheckCircle2, Clock3, MapPin, Store, Wallet } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -65,23 +65,19 @@ export function MyEventDashboard() {
   const [loading, setLoading] = useState(true);
   const [kpis, setKpis] = useState<CustomerEventKpis>(emptyKpis);
   const [bookings, setBookings] = useState<any[]>([]);
-  const [paymentsCount, setPaymentsCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     Promise.all([
       fetch("/api/my-event/kpis"),
       fetch("/api/bookings"),
-      fetch("/api/payments"),
     ])
-      .then(async ([kpiRes, bRes, pRes]) => {
+      .then(async ([kpiRes, bRes]) => {
         if (cancelled) return;
         const kpiData = kpiRes.ok ? await kpiRes.json() : null;
         const bData = bRes.ok ? await bRes.json() : [];
-        const pData = pRes.ok ? await pRes.json() : { payments: [] };
         if (kpiData?.kpis) setKpis(kpiData.kpis);
         setBookings(Array.isArray(bData) ? bData : []);
-        setPaymentsCount(Array.isArray(pData.payments) ? pData.payments.length : 0);
       })
       .catch(() => {})
       .finally(() => {
@@ -115,6 +111,19 @@ export function MyEventDashboard() {
   return (
     <div className="page-stack">
       <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
+
+      <div className="my-event-actions" aria-label="Event planning actions">
+        <Link className="btn btn-primary" href="/venues">
+          <MapPin size={16} aria-hidden="true" />
+          {t("exploreVenues", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+        <Link className="btn btn-secondary" href="/vendors">
+          <Store size={16} aria-hidden="true" />
+          {t("exploreVendors", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
 
       <section className="kpi-band-stack" aria-label="Event Planner KPIs">
         <div className="kpi-grid-3">
@@ -204,21 +213,6 @@ export function MyEventDashboard() {
         </div>
       </section>
 
-      <div className="stats-grid">
-        <div className="stat-card">
-          <span>{t("myBookings", locale)}</span>
-          <strong>{formatNumber(kpis.planning.totalBookingsCount, locale)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>{t("inquiries", locale)}</span>
-          <strong>{formatNumber(kpis.planning.totalInquiriesCount, locale)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>{t("payments", locale)}</span>
-          <strong>{formatNumber(paymentsCount, locale)}</strong>
-        </div>
-      </div>
-
       {latest ? (
         <section className="card my-event-feature">
           <div>
@@ -254,11 +248,20 @@ export function MyEventDashboard() {
           />
         </section>
       ) : (
-        <div className="card">
-          <h2>{t("noBookings", locale)}</h2>
-          <Link className="btn btn-primary" href="/venues">
-            {t("exploreVenues", locale)}
-          </Link>
+        <div className="card my-event-empty">
+          <div>
+            <p className="eyebrow">{t("recentActivity", locale)}</p>
+            <h2>{t("noBookings", locale)}</h2>
+            <p className="muted">Start planning by choosing a venue or finding the right event team.</p>
+          </div>
+          <div className="form-actions">
+            <Link className="btn btn-primary" href="/venues">
+              {t("exploreVenues", locale)}
+            </Link>
+            <Link className="btn btn-secondary" href="/vendors">
+              {t("exploreVendors", locale)}
+            </Link>
+          </div>
         </div>
       )}
 

@@ -53,6 +53,11 @@
 /* Customer self-service and vendor onboarding */
 .page-stack { display: grid; gap: 18px; }
 .page-heading { display: grid; gap: 6px; max-width: 820px; }
+.my-event-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: -4px; }
+.my-event-actions .btn { min-height: 42px; }
+.my-event-empty { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px; border-color: #d4e3dc; background: linear-gradient(120deg, #f2f9f5 0%, #fff 72%); }
+.my-event-empty h2 { margin: 5px 0 6px; font-size: 21px; }
+.my-event-empty p:not(.eyebrow) { margin: 0; }
 .saved-page { gap: 18px; }
 .saved-search { width: min(100%, 520px); }
 .saved-search .field { transition: border-color .16s ease, box-shadow .16s ease; }
@@ -259,6 +264,7 @@ body { font-size: 15px; line-height: 1.5; }
 @media (max-width: 700px) {
   .site-wide-refresh .my-event-feature { grid-template-columns: 1fr; padding: 16px; gap: 18px; }
   .site-wide-refresh .my-event-feature img { height: 185px; order: -1; }
+  .my-event-empty { align-items: flex-start; flex-direction: column; }
 }
 
 /* Card color accents */
