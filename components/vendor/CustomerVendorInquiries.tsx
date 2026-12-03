@@ -117,7 +117,7 @@ export function CustomerInquiries() {
       ) : (
         <div className="stacked-list">
           {threads.map((item) => (
-            <article className="card inquiry-row" key={item.threadId}>
+            <article className="card inquiry-row customer-inquiry-row" key={item.threadId}>
               <div>
                 <p className="eyebrow">
                   {item.kind === "venue" ? "Venue Chat" : "Vendor Chat"} · {item.subtitle}

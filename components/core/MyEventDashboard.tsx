@@ -128,6 +128,11 @@ export function MyEventDashboard() {
           {t("saved", locale)}
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
+        <Link className="btn btn-secondary" href="/my-payments">
+          <Wallet size={16} aria-hidden="true" />
+          {t("payments", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
       </div>
 
       <section className="kpi-band-stack" aria-label="Event Planner KPIs">
@@ -238,14 +243,6 @@ export function MyEventDashboard() {
               }
               locale={locale}
             />
-            <div className="form-actions">
-              <Link className="btn btn-primary" href={`/my-bookings/${latest.id}`}>
-                {t("bookingDetail", locale)}
-              </Link>
-              <Link className="btn btn-secondary" href="/my-bookings">
-                {t("myBookings", locale)}
-              </Link>
-            </div>
           </div>
           <img
             src={latestVenue?.photo || latestVenue?.photos?.[0] || venueImage({ type: latestVenue?.type })}
@@ -270,20 +267,6 @@ export function MyEventDashboard() {
         </div>
       )}
 
-      <div className="link-card-grid">
-        <Link className="card link-card" href="/my-inquiries">
-          <strong>{t("myInquiries", locale)}</strong>
-          <ArrowRight size={17} aria-hidden="true" />
-        </Link>
-        <Link className="card link-card" href="/my-payments">
-          <strong>{t("payments", locale)}</strong>
-          <ArrowRight size={17} aria-hidden="true" />
-        </Link>
-        <Link className="card link-card" href="/saved">
-          <strong>{t("saved", locale)}</strong>
-          <ArrowRight size={17} aria-hidden="true" />
-        </Link>
-      </div>
     </div>
   );
 }

@@ -55,6 +55,7 @@
 .page-heading { display: grid; gap: 6px; max-width: 820px; }
 .my-event-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: -4px; }
 .my-event-actions .btn { min-height: 42px; }
+.my-event-actions .btn { border-radius: 11px; }
 .my-event-empty { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px; border-color: #d4e3dc; background: linear-gradient(120deg, #f2f9f5 0%, #fff 72%); }
 .my-event-empty h2 { margin: 5px 0 6px; font-size: 21px; }
 .my-event-empty p:not(.eyebrow) { margin: 0; }
@@ -69,6 +70,10 @@
 .booking-row > div:first-child > p:last-child { color: var(--muted); }
 .saved-item { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; min-height: 126px; }
 .saved-item-media { width: 92px; height: 92px; border-radius: 12px; object-fit: cover; background: #e7f0eb; }
+.customer-inquiry-row { min-height: 126px; padding: 20px 22px; border-color: #d7e2dd; box-shadow: 0 5px 16px rgba(27, 54, 45, .035); }
+.customer-inquiry-row h2 { margin: 5px 0 7px; font-size: 22px; letter-spacing: -.025em; }
+.customer-inquiry-row > div:first-child > p:not(.eyebrow):not(.small-note) { max-width: 760px; margin: 0; color: var(--muted); line-height: 1.45; }
+.customer-inquiry-row .inquiry-row-side { min-width: 122px; }
 .saved-page { gap: 18px; }
 .saved-search { width: min(100%, 520px); }
 .saved-search .field { transition: border-color .16s ease, box-shadow .16s ease; }
@@ -279,6 +284,8 @@ body { font-size: 15px; line-height: 1.5; }
   .saved-item { grid-template-columns: 68px minmax(0, 1fr); align-items: start; }
   .saved-item-media { width: 68px; height: 68px; }
   .saved-item .inquiry-row-side { grid-column: 2; justify-content: flex-start; }
+  .customer-inquiry-row { align-items: flex-start; }
+  .customer-inquiry-row .inquiry-row-side { width: 100%; min-width: 0; justify-content: flex-start; flex-direction: row !important; align-items: center !important; }
 }
 
 /* Card color accents */
