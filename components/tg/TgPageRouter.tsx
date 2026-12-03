@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Link } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
-import { BookingRequestForm, BookingSubmitted, MyEventDashboard, PaymentScreen, VenueBrowser, VenueDetails } from "@/components/CoreFlow";
+import { BookingRequestForm, BookingSubmitted, MyEventDashboard, PaymentScreen, VenueDetails } from "@/components/CoreFlow";
 import { LandingPage } from "@/components/LandingPage";
 import { CustomerInquiries, CustomerInquiryDetail, CustomerVendorBrowser, InquiryRequest, InquirySent, VendorProfile } from "@/components/VendorFlow";
 import { ContactPage, CustomerBookingDetail, CustomerBookings, CustomerNotifications, CustomerPayments, CustomerSavedVendors, CustomerSettings, StaticCustomerPage } from "@/components/CustomerExtras";
@@ -39,7 +39,7 @@ export function TgPageRouter() {
   if (logical === "/profile/setup") return <CustomerSettings />;
 
   // key={queryKey} re-applies ?q=/?area=/?type= when arriving from a chip or the home search.
-  if (logical === "/venues") return <VenueBrowser />;
+  if (logical === "/venues") return <TgVenueBrowserGate key={queryKey} />;
   if (pieces[0] === "venues" && pieces[1]) {
     return <VenueDetails venueId={pieces[1]} calendar={(slot) => <TgCalendar {...slot} />} />;
   }
