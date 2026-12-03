@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ export default function ChatScreen() {
   const queryClient = useQueryClient();
   const errorMessage = useErrorMessage();
   const chatQ = useChat(id);
+  const [moderationWarning, setModerationWarning] = useState<string | null>(null);
 
   // Opening a chat marks it read on the server — refresh the list badges.
   useEffect(() => {
@@ -35,6 +36,7 @@ export default function ChatScreen() {
   const onSend = async (content: string) => {
     try {
       const message = await chatApi.send(id, content);
+      setModerationWarning(message.moderationWarning ?? null);
       queryClient.setQueryData(keys.chat(id), (old: ChatData | undefined) =>
         old ? { ...old, messages: [...old.messages, message] } : old
       );
@@ -49,7 +51,14 @@ export default function ChatScreen() {
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ChatThread messages={messages} myId={account?.id} initialDraft={text ?? ""} onSend={onSend} />
+      <ChatThread
+        messages={messages}
+        myId={account?.id}
+        initialDraft={text ?? ""}
+        moderationWarning={moderationWarning}
+        isManagerRole={isManager}
+        onSend={onSend}
+      />
     </>
   );
 }

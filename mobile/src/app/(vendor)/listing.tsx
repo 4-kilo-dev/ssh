@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Alert, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { vendorApi, type VendorInput } from "@/api/endpoints";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { creditApi, vendorApi, type VendorInput } from "@/api/endpoints";
 import { keys, useMyVendors, usePullRefresh } from "@/api/queries";
 import type { Vendor } from "@/api/types";
 import { VendorCard } from "@/features/VendorCard";
@@ -25,6 +25,11 @@ export default function Listing() {
   const errorMessage = useErrorMessage();
   const mine = useMyVendors();
   const vendor: Vendor | null = mine.data?.[0] ?? null;
+  const creditQ = useQuery({
+    queryKey: ["credit-wallet", "vendor", vendor?.id],
+    queryFn: () => creditApi.wallet("vendor", vendor!.id),
+    enabled: Boolean(vendor?.id),
+  });
   const { refreshing, onRefresh } = usePullRefresh(mine.refetch);
 
   const [form, setForm] = useState<VendorInput>({ name: "", category: CATEGORIES[0] });
@@ -112,6 +117,20 @@ export default function Listing() {
           <View style={styles.preview}>
             <Text variant="caption">{t("listingBody")}</Text>
             <VendorCard vendor={vendor} />
+            {creditQ.data?.wallet ? (
+              <Notice tone={creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0 ? "info" : "warning"}>
+                Commission Credits: ETB {creditQ.data.wallet.balanceEtb.toLocaleString()} (
+                {creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0
+                  ? "Listed"
+                  : "Delisted — Top up via web portal"}
+                )
+              </Notice>
+            ) : null}
+            {creditQ.data?.subscriptionLocked ? (
+              <Notice tone="danger">
+                Annual subscription locked — renew via the Vendor Web Portal to keep your listing live.
+              </Notice>
+            ) : null}
             {!vendor.verified ? <Notice tone="warning">{`${t("status")}: ${t("notVerified")}`}</Notice> : null}
           </View>
         ) : null}

@@ -1,46 +1,52 @@
 /**
- * Booking Service — Phase 5
- *
- * Implements the core booking lifecycle & multi-hall atomic reservation:
- * 1. State machine:
- *    - `requested`: initial state submitted by customer.
- *    - `confirmed`: manager re-verifies and confirms (after off-platform deposit).
- *    - `cancelled`: cancelled by customer or manager; atomically releases all slot claims.
- * 2. Multi-hall Atomic Rule (All-or-Nothing):
- *    - A booking covers 1..N halls of the same venue.
- *    - Handled in a single Postgres transaction: if any hall suffers an exclusion violation,
- *      the entire transaction rolls back cleanly with zero claims created.
- * 3. Strict ownership boundaries:
- *    - Only the owning manager can confirm bookings for their venue.
- *    - Customer who created the booking or the venue's manager can cancel.
+ * Booking Service — Phase 5 + Prepaid Credit & Two-Stage Hold
  */
 
-import { eq, inArray, desc } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, notInArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
-  bookings,
-  bookingHalls,
-  slotClaims,
-  halls,
-  venues,
-  venuePackages,
   accounts,
-  commissionLedger,
+  bookingHalls,
+  bookings,
+  halls,
+  partnerCreditWallets,
+  paymentTransactions,
+  slotClaims,
+  venuePackages,
   type Booking,
-  type BookingStatus,
   type BookingHall,
 } from "../db/schema";
+import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
+import {
+  deductCreditForConfirmedDeal,
+  dispatchCreditAlertNotifications,
+  resolvePartnerMonetizationConfig,
+} from "./credit-service";
+import { listPartnerReceivingAccounts } from "./receiving-account-service";
+import { getPlatformSettings } from "./settlement/settings";
+import {
+  assertPartnerSubscriptionUnlockedForAccount,
+  getEffectivePartnerSubscription,
+} from "./subscription-guard";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
-import {
-  computeBookingCommissionSplit,
-  resolveVenueSettlementConfig,
-} from "./settlement-service";
-import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
-import { notifyVenueStaff, notifyAccountViaTelegram } from "@/lib/telegram-bot";
+import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
 
 function getBaseAppUrl(): string {
   return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
+}
+
+export class ConflictError extends Error {
+  readonly statusCode = 409;
+  readonly code: string;
+  readonly retryAfterMinutes?: number;
+
+  constructor(code: string, message: string, retryAfterMinutes?: number) {
+    super(message);
+    this.name = "ConflictError";
+    this.code = code;
+    this.retryAfterMinutes = retryAfterMinutes;
+  }
 }
 
 export interface BookingWithHalls extends Booking {
@@ -55,6 +61,7 @@ export interface CreateBookingInput {
   endTime: Date;
   guestCount?: number;
   packageId?: string | null;
+  inquiryConversationId?: string | null;
   notes?: string;
 }
 
@@ -69,83 +76,151 @@ export interface CancelBookingInput {
   reason?: string;
 }
 
-/**
- * Creates a new booking in 'requested' status across 1..N halls atomically.
- */
-export async function createBooking(input: CreateBookingInput): Promise<BookingWithHalls> {
-  if (input.startTime >= input.endTime) {
-    throw new Error("Start time must be strictly before end time");
-  }
-
-  if (!input.hallIds || input.hallIds.length === 0) {
-    throw new Error("Booking must include at least one hall");
+export async function assertPartnerPubliclyBookable(
+  partnerType: "venue" | "vendor",
+  partnerId: string
+) {
+  const sub = await getEffectivePartnerSubscription(partnerType, partnerId);
+  if (sub.isLocked) {
+    throw new Error(
+      `${partnerType === "venue" ? "Venue" : "Vendor"} is temporarily unavailable (subscription inactive)`
+    );
   }
 
   const db = getDb();
-
-  // Validate customer existence
-  const [customer] = await db
+  const [wallet] = await db
     .select()
-    .from(accounts)
-    .where(eq(accounts.id, input.customerId))
+    .from(partnerCreditWallets)
+    .where(
+      and(
+        eq(partnerCreditWallets.partnerType, partnerType),
+        eq(partnerCreditWallets.partnerId, partnerId)
+      )
+    )
     .limit(1);
 
-  if (!customer) {
-    throw new Error("Customer account not found");
+  if (wallet && (!wallet.isCreditListed || wallet.balanceEtb <= 0)) {
+    throw new Error(
+      `${partnerType === "venue" ? "Venue" : "Vendor"} is temporarily unlisted and cannot accept new bookings until credit is topped up`
+    );
   }
+}
 
-  // Validate venue existence & listing status
-  const venue = await getVenueById(input.venueId);
-  if (!venue) {
-    throw new Error("Venue not found");
-  }
+/**
+ * Lazily releases expired 10-minute checkout holds where no payment reference
+ * was submitted so waiting customers can proceed cleanly.
+ */
+export async function releaseExpiredCheckoutHolds(): Promise<number> {
+  const db = getDb();
+  const now = new Date();
 
-  if (venue.listingStatus !== "published") {
-    throw new Error("Venue is not currently open for bookings");
-  }
+  const expired = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.status, "requested"),
+        eq(bookings.holdStage, "checkout_hold"),
+        lte(bookings.checkoutHoldExpiresAt, now)
+      )
+    );
 
-  // Validate all halls belong to this venue
+  if (expired.length === 0) return 0;
+
+  const expiredIds = expired.map((b) => b.id);
+  const protectedPayments = await db
+    .select({ bookingId: paymentTransactions.bookingId })
+    .from(paymentTransactions)
+    .where(
+      and(
+        inArray(paymentTransactions.bookingId, expiredIds),
+        inArray(paymentTransactions.status, ["pending_verification", "succeeded"])
+      )
+    );
+
+  const protectedSet = new Set(
+    protectedPayments.map((p) => p.bookingId).filter((x): x is string => Boolean(x))
+  );
+  const toCancelIds = expiredIds.filter((id) => !protectedSet.has(id));
+  if (toCancelIds.length === 0) return 0;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(bookings)
+      .set({
+        status: "cancelled",
+        holdStage: "expired",
+        cancellationReason: "10-minute checkout hold expired before payment submission",
+        updatedAt: now,
+      })
+      .where(inArray(bookings.id, toCancelIds));
+
+    const attached = await tx
+      .select({ slotClaimId: bookingHalls.slotClaimId })
+      .from(bookingHalls)
+      .where(inArray(bookingHalls.bookingId, toCancelIds));
+
+    const claimIds = attached.map((a) => a.slotClaimId);
+    if (claimIds.length > 0) {
+      await tx
+        .update(slotClaims)
+        .set({ status: "released", updatedAt: now })
+        .where(inArray(slotClaims.id, claimIds));
+    }
+  });
+
+  return toCancelIds.length;
+}
+
+async function computeVenueBookingPricing(params: {
+  venue: NonNullable<Awaited<ReturnType<typeof getVenueById>>>;
+  hallIds: string[];
+  startTime: Date;
+  endTime: Date;
+  guestCount: number;
+  packageId?: string | null;
+}) {
+  const db = getDb();
   const selectedHalls = await db
     .select()
     .from(halls)
-    .where(inArray(halls.id, input.hallIds));
+    .where(inArray(halls.id, params.hallIds));
 
-  if (selectedHalls.length !== input.hallIds.length) {
+  if (selectedHalls.length !== params.hallIds.length) {
     throw new Error("One or more selected halls do not exist");
   }
 
   for (const h of selectedHalls) {
-    if (h.venueId !== input.venueId) {
-      throw new Error(`Hall '${h.name}' does not belong to venue '${venue.name}'`);
+    if (h.venueId !== params.venue.id) {
+      throw new Error(`Hall '${h.name}' does not belong to venue '${params.venue.name}'`);
     }
   }
 
-  const guests = Math.max(0, Math.trunc(input.guestCount ?? 0));
   let resolvedPackageId: string | null = null;
   let resolvedPackageName: string | null = null;
   let unitPriceEtb = 0;
   let subtotalEtb = 0;
 
-  if (input.packageId && typeof input.packageId === "string" && input.packageId.trim()) {
+  if (params.packageId && typeof params.packageId === "string" && params.packageId.trim()) {
     const [pkg] = await db
       .select()
       .from(venuePackages)
-      .where(eq(venuePackages.id, input.packageId.trim()))
+      .where(eq(venuePackages.id, params.packageId.trim()))
       .limit(1);
 
-    if (!pkg || pkg.venueId !== input.venueId || !pkg.isActive) {
+    if (!pkg || pkg.venueId !== params.venue.id || !pkg.isActive) {
       throw new Error("Selected package is not available for this venue");
     }
 
-    if (pkg.hallId && !input.hallIds.includes(pkg.hallId)) {
+    if (pkg.hallId && !params.hallIds.includes(pkg.hallId)) {
       throw new Error("Selected package requires booking its designated hall");
     }
 
-    if (pkg.minGuests !== null && guests < pkg.minGuests) {
+    if (pkg.minGuests !== null && params.guestCount < pkg.minGuests) {
       throw new Error(`Guest count is below package minimum (${pkg.minGuests})`);
     }
 
-    if (pkg.maxGuests !== null && guests > pkg.maxGuests) {
+    if (pkg.maxGuests !== null && params.guestCount > pkg.maxGuests) {
       throw new Error(`Guest count exceeds package maximum (${pkg.maxGuests})`);
     }
 
@@ -153,17 +228,19 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
     resolvedPackageName = pkg.name;
     unitPriceEtb = pkg.priceEtb;
     subtotalEtb =
-      pkg.pricingModel === "per_guest" ? pkg.priceEtb * Math.max(1, guests) : pkg.priceEtb;
+      pkg.pricingModel === "per_guest"
+        ? pkg.priceEtb * Math.max(1, params.guestCount)
+        : pkg.priceEtb;
   } else {
     const EAT_MS = 3 * 3600 * 1000;
-    const startEat = new Date(input.startTime.getTime() + EAT_MS);
-    const endEat = new Date(input.endTime.getTime() + EAT_MS);
+    const startEat = new Date(params.startTime.getTime() + EAT_MS);
+    const endEat = new Date(params.endTime.getTime() + EAT_MS);
     const sameEatDay = startEat.toISOString().slice(0, 10) === endEat.toISOString().slice(0, 10);
     const startHour = startEat.getUTCHours() + startEat.getUTCMinutes() / 60;
     const endHour = endEat.getUTCHours() + endEat.getUTCMinutes() / 60;
     const daysSpanned = Math.max(
       1,
-      Math.ceil((input.endTime.getTime() - input.startTime.getTime()) / (24 * 3600 * 1000))
+      Math.ceil((params.endTime.getTime() - params.startTime.getTime()) / (24 * 3600 * 1000))
     );
 
     let hallsSubtotal = 0;
@@ -177,8 +254,8 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
       }
     }
 
-    if (hallsSubtotal === 0 && (venue.startingPriceEtb ?? 0) > 0) {
-      hallsSubtotal = venue.startingPriceEtb * daysSpanned;
+    if (hallsSubtotal === 0 && (params.venue.startingPriceEtb ?? 0) > 0) {
+      hallsSubtotal = params.venue.startingPriceEtb * daysSpanned;
     }
 
     unitPriceEtb = hallsSubtotal;
@@ -187,49 +264,174 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
 
   let depositRequiredEtb = 0;
   if (subtotalEtb > 0) {
-    if (venue.depositType === "fixed") {
-      depositRequiredEtb = Math.min(subtotalEtb, Math.max(0, venue.depositValue));
+    if (params.venue.depositType === "fixed") {
+      depositRequiredEtb = Math.min(subtotalEtb, Math.max(0, params.venue.depositValue));
     } else {
       depositRequiredEtb = Math.round(
-        (subtotalEtb * Math.min(100, Math.max(0, venue.depositValue))) / 100
+        (subtotalEtb * Math.min(100, Math.max(0, params.venue.depositValue))) / 100
       );
     }
   }
 
-  const settlementConfig = await resolveVenueSettlementConfig(input.venueId);
+  return {
+    resolvedPackageId,
+    resolvedPackageName,
+    unitPriceEtb,
+    subtotalEtb,
+    depositRequiredEtb,
+  };
+}
+
+async function buildOverlapConflictError(
+  hallIds: string[],
+  startTime: Date,
+  endTime: Date
+): Promise<ConflictError> {
+  const db = getDb();
+  const activeClaims = await db
+    .select()
+    .from(slotClaims)
+    .where(and(inArray(slotClaims.hallId, hallIds), eq(slotClaims.status, "active")));
+
+  const overlapping = activeClaims.filter(
+    (c) => c.startTime < endTime && c.endTime > startTime
+  );
+
+  const refIds = overlapping
+    .map((c) => c.referenceId)
+    .filter((x): x is string => Boolean(x));
+
+  if (refIds.length > 0) {
+    const conflictingBookings = await db
+      .select()
+      .from(bookings)
+      .where(inArray(bookings.id, refIds));
+
+    const now = Date.now();
+    const activeHold = conflictingBookings.find(
+      (b) =>
+        b.status === "requested" &&
+        b.holdStage === "checkout_hold" &&
+        b.checkoutHoldExpiresAt &&
+        b.checkoutHoldExpiresAt.getTime() > now
+    );
+    if (activeHold?.checkoutHoldExpiresAt) {
+      const minsLeft = Math.max(
+        1,
+        Math.ceil((activeHold.checkoutHoldExpiresAt.getTime() - now) / 60000)
+      );
+      return new ConflictError(
+        "CHECKOUT_HOLD_ACTIVE",
+        `Another customer is currently completing a payment transfer for this hall and time (hold expires in ${minsLeft} min).`,
+        minsLeft
+      );
+    }
+
+    const pendingVerification = conflictingBookings.find(
+      (b) => b.status === "requested" && b.holdStage === "pending_verification"
+    );
+    if (pendingVerification) {
+      return new ConflictError(
+        "PAYMENT_PENDING_VERIFICATION",
+        "Another customer has already submitted a payment transfer for this hall and time and is awaiting provider confirmation."
+      );
+    }
+  }
+
+  return new ConflictError(
+    "SLOT_UNAVAILABLE",
+    "Time slot conflict: One or more selected halls are already booked or held during this time window"
+  );
+}
+
+/**
+ * Creates a new booking in 'requested' status across 1..N halls atomically.
+ */
+export async function createBooking(
+  input: CreateBookingInput,
+  options?: { initialHoldStage?: "requested" | "checkout_hold"; checkoutHoldExpiresAt?: Date | null }
+): Promise<BookingWithHalls> {
+  if (input.startTime >= input.endTime) {
+    throw new Error("Start time must be strictly before end time");
+  }
+
+  if (!input.hallIds || input.hallIds.length === 0) {
+    throw new Error("Booking must include at least one hall");
+  }
+
+  await releaseExpiredCheckoutHolds();
+
+  const db = getDb();
+
+  const [customer] = await db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.id, input.customerId))
+    .limit(1);
+
+  if (!customer) {
+    throw new Error("Customer account not found");
+  }
+
+  const venue = await getVenueById(input.venueId);
+  if (!venue) {
+    throw new Error("Venue not found");
+  }
+
+  if (venue.listingStatus !== "published") {
+    throw new Error("Venue is not currently open for bookings");
+  }
+
+  await assertPartnerPubliclyBookable("venue", venue.id);
+
+  const guests = Math.max(0, Math.trunc(input.guestCount ?? 0));
+  const pricing = await computeVenueBookingPricing({
+    venue,
+    hallIds: input.hallIds,
+    startTime: input.startTime,
+    endTime: input.endTime,
+    guestCount: guests,
+    packageId: input.packageId,
+  });
+
+  const holdStage = options?.initialHoldStage ?? "requested";
+  const checkoutHoldExpiresAt = options?.checkoutHoldExpiresAt ?? null;
   const holdExpiresAt =
-    depositRequiredEtb > 0 ? new Date(Date.now() + 24 * 3600 * 1000) : null;
+    pricing.depositRequiredEtb > 0 ? new Date(Date.now() + 24 * 3600 * 1000) : null;
 
-  // Atomic multi-hall booking in transaction
-  const created = await db.transaction(async (tx) => {
-    // 1. Insert parent booking record
-    const [booking] = await tx
-      .insert(bookings)
-      .values({
-        venueId: input.venueId,
-        customerId: input.customerId,
-        packageId: resolvedPackageId,
-        packageName: resolvedPackageName,
-        unitPriceEtb,
-        subtotalEtb,
-        depositRequiredEtb,
-        currency: "ETB",
-        settlementModeSnapshot: settlementConfig.effectiveSettlementMode,
-        amountPaidEtb: 0,
-        holdExpiresAt,
-        status: "requested",
-        startTime: input.startTime,
-        endTime: input.endTime,
-        guestCount: guests,
-        notes: input.notes?.trim() ?? null,
-      })
-      .returning();
+  let created: BookingWithHalls;
+  try {
+    created = await db.transaction(async (tx) => {
+      const [booking] = await tx
+        .insert(bookings)
+        .values({
+          venueId: input.venueId,
+          customerId: input.customerId,
+          packageId: pricing.resolvedPackageId,
+          packageName: pricing.resolvedPackageName,
+          unitPriceEtb: pricing.unitPriceEtb,
+          subtotalEtb: pricing.subtotalEtb,
+          depositRequiredEtb: pricing.depositRequiredEtb,
+          currency: "ETB",
+          settlementModeSnapshot: "direct_to_venue",
+          amountPaidEtb: 0,
+          agreedTotalEtb: pricing.subtotalEtb,
+          commissionedAmountEtb: 0,
+          holdStage,
+          holdExpiresAt,
+          checkoutHoldExpiresAt,
+          inquiryConversationId: input.inquiryConversationId ?? null,
+          status: "requested",
+          startTime: input.startTime,
+          endTime: input.endTime,
+          guestCount: guests,
+          notes: input.notes?.trim() ?? null,
+        })
+        .returning();
 
-    const createdHalls: BookingHall[] = [];
+      const createdHalls: BookingHall[] = [];
 
-    // 2. Insert slot claim for each hall (exclusion constraint protects against overlaps)
-    for (const hallId of input.hallIds) {
-      try {
+      for (const hallId of input.hallIds) {
         const [claim] = await tx
           .insert(slotClaims)
           .values({
@@ -238,7 +440,7 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
             endTime: input.endTime,
             claimType: "booking",
             status: "active",
-            reason: "Reserved",
+            reason: holdStage === "checkout_hold" ? "Checkout Hold" : "Reserved",
             createdById: input.customerId,
             referenceId: booking.id,
           })
@@ -254,21 +456,19 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
           .returning();
 
         createdHalls.push(bHall);
-      } catch (err: any) {
-        if (err.code === "23P01" || err.message?.includes("slot_claims_no_overlap")) {
-          throw new Error(
-            `Time slot conflict: One or more selected halls are already booked or held during this time window`
-          );
-        }
-        throw err;
       }
-    }
 
-    return {
-      ...booking,
-      halls: createdHalls,
-    };
-  });
+      return {
+        ...booking,
+        halls: createdHalls,
+      };
+    });
+  } catch (err: any) {
+    if (err.code === "23P01" || err.message?.includes("slot_claims_no_overlap")) {
+      throw await buildOverlapConflictError(input.hallIds, input.startTime, input.endTime);
+    }
+    throw err;
+  }
 
   await logAuditEvent({
     actorId: input.customerId,
@@ -278,31 +478,152 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingW
     metadata: {
       venueId: input.venueId,
       hallIds: input.hallIds,
-      packageId: resolvedPackageId,
-      packageName: resolvedPackageName,
-      subtotalEtb,
-      depositRequiredEtb,
+      packageId: pricing.resolvedPackageId,
+      packageName: pricing.resolvedPackageName,
+      subtotalEtb: pricing.subtotalEtb,
+      depositRequiredEtb: pricing.depositRequiredEtb,
+      holdStage,
       startTime: input.startTime.toISOString(),
       endTime: input.endTime.toISOString(),
       guestCount: guests,
-      notes: input.notes?.trim() ?? null,
     },
   });
 
-  // Instant notification to venue staff via Telegram
-  notifyVenueStaff(input.venueId, {
-    title: "New Booking Request Received!",
-    body: `A customer requested a booking for ${guests || "guests"} from ${input.startTime.toISOString().slice(0, 16)} to ${input.endTime.toISOString().slice(0, 16)}. Total: ETB ${subtotalEtb.toLocaleString()}.`,
-    actionText: "Open Manager Dashboard",
-    actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
-  }).catch(() => {});
+  if (holdStage !== "checkout_hold") {
+    notifyVenueStaff(input.venueId, {
+      title: "New Booking Request Received!",
+      body: `A customer requested a booking for ${guests || "guests"} from ${input.startTime.toISOString().slice(0, 16)} to ${input.endTime.toISOString().slice(0, 16)}. Total: ETB ${pricing.subtotalEtb.toLocaleString()}.`,
+      actionText: "Open Manager Dashboard",
+      actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
+    }).catch(() => {});
+  }
 
   return created;
 }
 
-/**
- * Retrieves a booking by its ID, including its associated halls.
- */
+export async function initiateVenueCheckoutHold(input: {
+  callerId: string;
+  bookingId?: string | null;
+  venueId?: string;
+  hallIds?: string[];
+  startTime?: Date;
+  endTime?: Date;
+  guestCount?: number;
+  packageId?: string | null;
+  inquiryConversationId?: string | null;
+  notes?: string;
+}) {
+  await releaseExpiredCheckoutHolds();
+  const db = getDb();
+  const settings = await getPlatformSettings();
+  const holdMinutes = settings.checkoutHoldMinutes ?? 10;
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + holdMinutes * 60_000);
+
+  let booking: BookingWithHalls | null = null;
+
+  if (input.bookingId) {
+    booking = await getBookingById(input.bookingId);
+    if (!booking) throw new Error("Booking not found");
+    if (booking.status === "cancelled") {
+      throw new Error("Cannot start checkout for a cancelled booking");
+    }
+    if (booking.customerId !== input.callerId) {
+      const access = await checkVenueAccess(booking.venueId, input.callerId, "manager");
+      if (!access.authorized) {
+        throw new Error("Forbidden: not authorized to start checkout for this booking");
+      }
+    }
+  }
+
+  const targetVenueId = booking?.venueId ?? input.venueId;
+  if (!targetVenueId) {
+    throw new Error("venueId or bookingId is required");
+  }
+
+  const venue = await getVenueById(targetVenueId);
+  if (!venue || venue.listingStatus !== "published") {
+    throw new Error("Venue is not currently open for bookings");
+  }
+
+  await assertPartnerPubliclyBookable("venue", venue.id);
+
+  const receivingAccounts = await listPartnerReceivingAccounts("venue", venue.id, false);
+  if (receivingAccounts.length === 0) {
+    throw new Error(
+      "This venue has not configured a receiving bank or Telebirr account yet"
+    );
+  }
+
+  if (!booking) {
+    if (!input.hallIds?.length || !input.startTime || !input.endTime) {
+      throw new Error("hallIds, startTime, and endTime are required to hold a venue slot");
+    }
+    booking = await createBooking(
+      {
+        venueId: venue.id,
+        customerId: input.callerId,
+        hallIds: input.hallIds,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        guestCount: input.guestCount,
+        packageId: input.packageId,
+        inquiryConversationId: input.inquiryConversationId,
+        notes: input.notes,
+      },
+      {
+        initialHoldStage: "checkout_hold",
+        checkoutHoldExpiresAt: expiresAt,
+      }
+    );
+  } else if (
+    booking.status === "requested" &&
+    booking.holdStage !== "pending_verification"
+  ) {
+    const nextExpires =
+      booking.holdStage === "checkout_hold" &&
+      booking.checkoutHoldExpiresAt &&
+      booking.checkoutHoldExpiresAt.getTime() > now.getTime()
+        ? booking.checkoutHoldExpiresAt
+        : expiresAt;
+
+    const [updated] = await db
+      .update(bookings)
+      .set({
+        holdStage: "checkout_hold",
+        checkoutHoldExpiresAt: nextExpires,
+        inquiryConversationId: input.inquiryConversationId ?? booking.inquiryConversationId,
+        updatedAt: now,
+      })
+      .where(eq(bookings.id, booking.id))
+      .returning();
+
+    booking = { ...updated, halls: booking.halls };
+  }
+
+  const monetization = await resolvePartnerMonetizationConfig("venue", venue.id);
+  const referencePriceEtb = Math.max(booking.subtotalEtb, venue.startingPriceEtb ?? 0);
+  const minAgreedTotalEtb =
+    referencePriceEtb > 0
+      ? Math.ceil((referencePriceEtb * monetization.minPriceFloorPct) / 100)
+      : 1;
+
+  return {
+    partnerType: "venue" as const,
+    holdMinutes,
+    holdExpiresAt: booking.checkoutHoldExpiresAt,
+    booking,
+    receivingAccounts,
+    priceFloor: {
+      referencePriceEtb,
+      minPriceFloorPct: monetization.minPriceFloorPct,
+      minAgreedTotalEtb,
+      commissionType: monetization.commissionType,
+      commissionValue: monetization.commissionValue,
+    },
+  };
+}
+
 export async function getBookingById(bookingId: string): Promise<BookingWithHalls | null> {
   const db = getDb();
 
@@ -348,55 +669,41 @@ async function attachHallsToBookings(rows: Booking[]): Promise<BookingWithHalls[
   }));
 }
 
-/**
- * Lists all bookings for a customer.
- */
 export async function listBookingsByCustomer(customerId: string): Promise<BookingWithHalls[]> {
   const db = getDb();
-
   const customerBookings = await db
     .select()
     .from(bookings)
     .where(eq(bookings.customerId, customerId))
     .orderBy(desc(bookings.createdAt));
-
   return await attachHallsToBookings(customerBookings);
 }
 
-/**
- * Lists all bookings for a venue.
- */
 export async function listBookingsByVenue(venueId: string): Promise<BookingWithHalls[]> {
   const db = getDb();
-
   const venueBookings = await db
     .select()
     .from(bookings)
     .where(eq(bookings.venueId, venueId))
     .orderBy(desc(bookings.createdAt));
-
   return await attachHallsToBookings(venueBookings);
 }
 
-/**
- * Lists all bookings across multiple venues (multi-venue hospitality groups).
- */
 export async function listBookingsByVenueIds(venueIds: string[]): Promise<BookingWithHalls[]> {
   if (venueIds.length === 0) return [];
   const db = getDb();
-
   const venueBookings = await db
     .select()
     .from(bookings)
     .where(inArray(bookings.venueId, venueIds))
     .orderBy(desc(bookings.createdAt));
-
   return await attachHallsToBookings(venueBookings);
 }
 
 /**
  * Manager re-verifies and confirms a requested booking.
  * Legal transition: 'requested' -> 'confirmed'.
+ * Deducts platform commission credit on the full agreed total (idempotently).
  */
 export async function confirmBooking(input: ConfirmBookingInput): Promise<BookingWithHalls> {
   const booking = await getBookingById(input.bookingId);
@@ -418,68 +725,53 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
     throw new Error("Not authorized: Only the owner manager of this venue can confirm bookings");
   }
 
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, input.callerId);
+
   if (booking.status === "confirmed") {
     return booking;
   }
 
-  const settlementConfig = await resolveVenueSettlementConfig(booking.venueId);
-  const effectiveMode =
-    booking.settlementModeSnapshot ?? settlementConfig.effectiveSettlementMode;
-
+  const targetTotalEtb = Math.max(booking.agreedTotalEtb, booking.subtotalEtb);
   const db = getDb();
-  const updated = await db.transaction(async (tx) => {
-    const [row] = await tx
+
+  const { row, creditResult } = await db.transaction(async (tx) => {
+    const ded = await deductCreditForConfirmedDeal(tx, {
+      partnerType: "venue",
+      partnerId: booking.venueId,
+      dealType: "booking",
+      dealId: booking.id,
+      targetTotalEtb,
+      previousCommissionedEtb: booking.commissionedAmountEtb,
+      actorId: input.callerId,
+    });
+
+    const [updatedRow] = await tx
       .update(bookings)
       .set({
         status: "confirmed",
-        settlementModeSnapshot: effectiveMode,
+        holdStage: "confirmed",
+        checkoutHoldExpiresAt: null,
+        verificationEscalatesAt: null,
+        settlementModeSnapshot: "direct_to_venue",
+        agreedTotalEtb: targetTotalEtb,
+        commissionedAmountEtb: ded.newCommissionedEtb,
         updatedAt: new Date(),
       })
       .where(eq(bookings.id, input.bookingId))
       .returning();
 
-    if (effectiveMode === "direct_to_venue" && booking.subtotalEtb > 0) {
-      const existingLedger = await tx
-        .select({ id: commissionLedger.id })
-        .from(commissionLedger)
-        .where(eq(commissionLedger.bookingId, booking.id))
-        .limit(1);
-
-      if (existingLedger.length === 0) {
-        const baseAmount =
-          settlementConfig.commissionBasis === "subtotal"
-            ? booking.subtotalEtb
-            : booking.depositRequiredEtb > 0
-            ? booking.depositRequiredEtb
-            : booking.subtotalEtb;
-
-        const { platformFeeEtb } = computeBookingCommissionSplit({
-          amountEtb: baseAmount,
-          bookingSubtotalEtb: booking.subtotalEtb,
-          alreadyChargedCommissionEtb: 0,
-          commissionType: settlementConfig.commissionType,
-          commissionValue: settlementConfig.commissionValue,
-          commissionBasis: settlementConfig.commissionBasis,
-        });
-
-        if (platformFeeEtb > 0) {
-          await tx.insert(commissionLedger).values({
-            venueId: booking.venueId,
-            bookingId: booking.id,
-            paymentTransactionId: null,
-            grossBaseEtb: baseAmount,
-            commissionType: settlementConfig.commissionType,
-            commissionValue: settlementConfig.commissionValue,
-            commissionEtb: platformFeeEtb,
-            collectionMethod: "invoiced_to_venue",
-            status: "unbilled",
-          });
-        }
-      }
-    }
-
-    return row;
+    return { row: updatedRow, creditResult: ded };
   });
+
+  if (creditResult.alertEvent) {
+    await dispatchCreditAlertNotifications({
+      partnerType: "venue",
+      partnerId: booking.venueId,
+      newBalanceEtb: creditResult.wallet.balanceEtb,
+      relistingFloorEtb: creditResult.relistingFloorEtb,
+      alertEvent: creditResult.alertEvent,
+    });
+  }
 
   await logAuditEvent({
     actorId: input.callerId,
@@ -488,6 +780,8 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
     targetId: input.bookingId,
     metadata: {
       venueId: booking.venueId,
+      agreedTotalEtb: targetTotalEtb,
+      creditDeductedEtb: creditResult.deductedEtb,
     },
   });
 
@@ -507,14 +801,14 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
   }).catch(() => {});
 
   return {
-    ...updated,
+    ...row,
     halls: booking.halls,
   };
 }
 
 /**
  * Cancels a booking and atomically releases all associated slot claims.
- * Allowed callers: the booking's customer OR the owning venue's manager.
+ * NEVER auto-refunds deducted partner commission credits (admin-only reversal).
  */
 export async function cancelBooking(input: CancelBookingInput): Promise<BookingWithHalls> {
   const booking = await getBookingById(input.bookingId);
@@ -539,21 +833,24 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
     throw new Error("Not authorized: You cannot cancel this booking");
   }
 
+  if (isManager && !isCustomer) {
+    await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, input.callerId);
+  }
+
   const db = getDb();
 
   const cancelled = await db.transaction(async (tx) => {
-    // 1. Update booking status to 'cancelled'
     const [updated] = await tx
       .update(bookings)
       .set({
         status: "cancelled",
+        holdStage: "cancelled",
         cancellationReason: input.reason?.trim() ?? null,
         updatedAt: new Date(),
       })
       .where(eq(bookings.id, input.bookingId))
       .returning();
 
-    // 2. Release all slot claims attached to this booking
     const attachedHalls = await tx
       .select()
       .from(bookingHalls)

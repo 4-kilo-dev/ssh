@@ -2,6 +2,7 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   accounts,
+  partnerReceivingAccounts,
   venuePayoutAccounts,
   venues,
   type PayoutAccountProvider,
@@ -10,6 +11,7 @@ import {
 import { checkVenueAccess, isPlatformOpsRole } from "../venue-staff-service";
 import { logAuditEvent } from "../audit-service";
 import { ALLOWED_PAYOUT_ACCOUNT_PROVIDERS } from "./helpers";
+import { PROVIDER_DISPLAY_LABELS } from "../receiving-account-service";
 
 export async function listVenuePayoutAccounts(venueId: string): Promise<VenuePayoutAccount[]> {
   const db = getDb();
@@ -58,7 +60,9 @@ export async function createVenuePayoutAccount(
   }
 
   if (!ALLOWED_PAYOUT_ACCOUNT_PROVIDERS.has(input.provider)) {
-    throw new Error("Provider must be 'cbe' or 'telebirr'");
+    throw new Error(
+      "Provider must be 'cbe', 'telebirr', 'awash', 'abyssinia', 'dashen', or 'other_bank'"
+    );
   }
 
   const accountHolderName = input.accountHolderName?.trim();
@@ -97,6 +101,44 @@ export async function createVenuePayoutAccount(
         verifiedById: verified ? input.callerId : null,
       })
       .returning();
+
+    if (row.isPrimary) {
+      await tx
+        .update(partnerReceivingAccounts)
+        .set({ isPrimary: false, updatedAt: new Date() })
+        .where(
+          and(
+            eq(partnerReceivingAccounts.partnerType, "venue"),
+            eq(partnerReceivingAccounts.partnerId, input.venueId),
+            ne(partnerReceivingAccounts.id, row.id)
+          )
+        );
+    }
+
+    await tx
+      .insert(partnerReceivingAccounts)
+      .values({
+        id: row.id,
+        partnerType: "venue",
+        partnerId: input.venueId,
+        provider: row.provider,
+        bankName: PROVIDER_DISPLAY_LABELS[row.provider] ?? row.provider,
+        accountHolderName: row.accountHolderName,
+        accountNumber: row.accountNumber,
+        isPrimary: row.isPrimary,
+        isActive: true,
+      })
+      .onConflictDoUpdate({
+        target: partnerReceivingAccounts.id,
+        set: {
+          provider: row.provider,
+          bankName: PROVIDER_DISPLAY_LABELS[row.provider] ?? row.provider,
+          accountHolderName: row.accountHolderName,
+          accountNumber: row.accountNumber,
+          isPrimary: row.isPrimary,
+          updatedAt: new Date(),
+        },
+      });
 
     return row;
   });
@@ -223,7 +265,7 @@ export async function updateVenuePayoutAccount(
   }
 
   const updated = await db.transaction(async (tx) => {
-    if (input.isPrimary === true) {
+    if (patch.isPrimary === true) {
       await tx
         .update(venuePayoutAccounts)
         .set({ isPrimary: false, updatedAt: new Date() })
@@ -240,6 +282,44 @@ export async function updateVenuePayoutAccount(
       .set(patch)
       .where(eq(venuePayoutAccounts.id, input.accountId))
       .returning();
+
+    if (row.isPrimary) {
+      await tx
+        .update(partnerReceivingAccounts)
+        .set({ isPrimary: false, updatedAt: new Date() })
+        .where(
+          and(
+            eq(partnerReceivingAccounts.partnerType, "venue"),
+            eq(partnerReceivingAccounts.partnerId, input.venueId),
+            ne(partnerReceivingAccounts.id, row.id)
+          )
+        );
+    }
+
+    await tx
+      .insert(partnerReceivingAccounts)
+      .values({
+        id: row.id,
+        partnerType: "venue",
+        partnerId: input.venueId,
+        provider: row.provider,
+        bankName: PROVIDER_DISPLAY_LABELS[row.provider] ?? row.provider,
+        accountHolderName: row.accountHolderName,
+        accountNumber: row.accountNumber,
+        isPrimary: row.isPrimary,
+        isActive: true,
+      })
+      .onConflictDoUpdate({
+        target: partnerReceivingAccounts.id,
+        set: {
+          provider: row.provider,
+          bankName: PROVIDER_DISPLAY_LABELS[row.provider] ?? row.provider,
+          accountHolderName: row.accountHolderName,
+          accountNumber: row.accountNumber,
+          isPrimary: row.isPrimary,
+          updatedAt: new Date(),
+        },
+      });
 
     return row;
   });
@@ -286,6 +366,7 @@ export async function deleteVenuePayoutAccount(
   }
 
   await db.delete(venuePayoutAccounts).where(eq(venuePayoutAccounts.id, accountId));
+  await db.delete(partnerReceivingAccounts).where(eq(partnerReceivingAccounts.id, accountId));
 
   await logAuditEvent({
     actorId: callerId,

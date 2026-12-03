@@ -17,6 +17,7 @@ import {
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 
 const ALLOWED_PRICING_MODELS = new Set<PackagePricingModel>(["flat", "per_guest"]);
 
@@ -75,6 +76,7 @@ export async function createVenuePackage(
   if (!access.authorized) {
     throw new Error("Unauthorized: caller cannot manage packages for this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, callerId);
 
   const trimmedName = typeof input.name === "string" ? input.name.trim() : "";
   if (!trimmedName) {
@@ -174,6 +176,7 @@ export async function updateVenuePackage(
   if (!access.authorized) {
     throw new Error("Unauthorized: caller cannot manage packages for this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", pkg.venueId, callerId);
 
   const patch: Partial<typeof venuePackages.$inferInsert> = {
     updatedAt: new Date(),
@@ -264,6 +267,7 @@ export async function deleteVenuePackage(packageId: string, callerId: string): P
   if (!access.authorized) {
     throw new Error("Unauthorized: caller cannot manage packages for this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", pkg.venueId, callerId);
 
   const db = getDb();
   await db.delete(venuePackages).where(eq(venuePackages.id, packageId));

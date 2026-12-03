@@ -2,18 +2,20 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   bookings,
-  commissionLedger,
   paymentTransactions,
+  vendorInquiries,
+  vendors,
   venues,
   type CommissionBasis,
   type CommissionType,
+  type PartnerReceivingAccount,
   type PaymentCollector,
   type SettlementMode,
-  type VenuePayoutAccount,
 } from "../../db/schema";
-import { checkVenueAccess } from "../venue-staff-service";
+import { resolvePartnerMonetizationConfig } from "../credit-service";
+import { listPartnerReceivingAccounts } from "../receiving-account-service";
+import { checkVenueAccess, isPlatformOpsRole } from "../venue-staff-service";
 import { getPlatformSettings } from "./settings";
-import { listVenuePayoutAccounts } from "./payout-accounts";
 
 export interface ResolvedVenueSettlementConfig {
   venueId: string;
@@ -24,14 +26,12 @@ export interface ResolvedVenueSettlementConfig {
   commissionType: CommissionType;
   commissionValue: number;
   commissionBasis: CommissionBasis;
+  minPriceFloorPct: number;
   hasVerifiedVenueAccount: boolean;
   hasSplitSubaccount: boolean;
-  splitAccount: {
-    payoutAccountId: string;
-    gatewayProvider: string | null;
-    gatewaySubaccountId: string;
-  } | null;
-  verifiedVenueAccounts: VenuePayoutAccount[];
+  splitAccount: null;
+  receivingAccounts: PartnerReceivingAccount[];
+  verifiedVenueAccounts: PartnerReceivingAccount[];
   platformReceivingAccounts: {
     telebirrMerchantCode: string;
     telebirrPhone: string;
@@ -49,48 +49,27 @@ export async function resolveVenueSettlementConfig(
     throw new Error("Venue not found");
   }
 
-  const settings = await getPlatformSettings();
-  const payoutAccounts = await listVenuePayoutAccounts(venueId);
-
-  const effectiveSettlementMode: SettlementMode =
-    venue.settlementMode ?? settings.defaultSettlementMode;
-  const collector: PaymentCollector =
-    effectiveSettlementMode === "direct_to_venue"
-      ? "venue"
-      : effectiveSettlementMode === "gateway_split"
-      ? "gateway"
-      : "platform";
-
-  const commissionType: CommissionType =
-    venue.commissionTypeOverride ?? settings.defaultCommissionType;
-  const commissionValue: number =
-    venue.commissionValueOverride ?? settings.defaultCommissionValue;
-  const commissionBasis: CommissionBasis = settings.defaultCommissionBasis;
-
-  const verifiedVenueAccounts = payoutAccounts.filter((a) => a.verified);
-  const splitCandidate = verifiedVenueAccounts.find(
-    (a) => typeof a.gatewaySubaccountId === "string" && a.gatewaySubaccountId.trim().length > 0
-  );
+  const [settings, monetization, receivingAccounts] = await Promise.all([
+    getPlatformSettings(),
+    resolvePartnerMonetizationConfig("venue", venueId),
+    listPartnerReceivingAccounts("venue", venueId, false),
+  ]);
 
   return {
     venueId: venue.id,
     venueName: venue.name,
     venueOverrideSettlementMode: venue.settlementMode ?? null,
-    effectiveSettlementMode,
-    collector,
-    commissionType,
-    commissionValue,
-    commissionBasis,
-    hasVerifiedVenueAccount: verifiedVenueAccounts.length > 0,
-    hasSplitSubaccount: Boolean(splitCandidate),
-    splitAccount: splitCandidate
-      ? {
-          payoutAccountId: splitCandidate.id,
-          gatewayProvider: splitCandidate.gatewayProvider ?? null,
-          gatewaySubaccountId: splitCandidate.gatewaySubaccountId!,
-        }
-      : null,
-    verifiedVenueAccounts,
+    effectiveSettlementMode: "direct_to_venue",
+    collector: "venue",
+    commissionType: monetization.commissionType,
+    commissionValue: monetization.commissionValue,
+    commissionBasis: "subtotal",
+    minPriceFloorPct: monetization.minPriceFloorPct,
+    hasVerifiedVenueAccount: receivingAccounts.length > 0,
+    hasSplitSubaccount: false,
+    splitAccount: null,
+    receivingAccounts,
+    verifiedVenueAccounts: receivingAccounts,
     platformReceivingAccounts: {
       telebirrMerchantCode: settings.platformTelebirrMerchantCode,
       telebirrPhone: settings.platformTelebirrPhone,
@@ -144,36 +123,25 @@ export async function getCheckoutInfoForBooking(bookingId: string, callerId: str
     }
   }
 
+  const [venue] = await db.select().from(venues).where(eq(venues.id, booking.venueId)).limit(1);
+  if (!venue) throw new Error("Venue not found");
+
   const config = await resolveVenueSettlementConfig(booking.venueId);
+  const effectiveTotal = Math.max(booking.agreedTotalEtb, booking.subtotalEtb);
   const depositRemainingEtb = Math.max(0, booking.depositRequiredEtb - booking.amountPaidEtb);
-  const totalRemainingEtb = Math.max(0, booking.subtotalEtb - booking.amountPaidEtb);
+  const totalRemainingEtb = Math.max(0, effectiveTotal - booking.amountPaidEtb);
   const suggestedAmountEtb =
     depositRemainingEtb > 0
       ? depositRemainingEtb
       : totalRemainingEtb > 0
       ? totalRemainingEtb
-      : booking.depositRequiredEtb || booking.subtotalEtb;
+      : booking.depositRequiredEtb || effectiveTotal;
 
-  const existingLedgerRows = await db
-    .select({
-      commissionEtb: commissionLedger.commissionEtb,
-      status: commissionLedger.status,
-    })
-    .from(commissionLedger)
-    .where(eq(commissionLedger.bookingId, booking.id));
-
-  const alreadyChargedCommissionEtb = existingLedgerRows
-    .filter((r) => r.status !== "waived")
-    .reduce((sum, r) => sum + r.commissionEtb, 0);
-
-  const splitPreview = computeBookingCommissionSplit({
-    amountEtb: Math.max(0, suggestedAmountEtb),
-    bookingSubtotalEtb: booking.subtotalEtb,
-    alreadyChargedCommissionEtb,
-    commissionType: config.commissionType,
-    commissionValue: config.commissionValue,
-    commissionBasis: config.commissionBasis,
-  });
+  const referencePriceEtb = Math.max(booking.subtotalEtb, venue.startingPriceEtb ?? 0);
+  const minAgreedTotalEtb =
+    referencePriceEtb > 0
+      ? Math.ceil((referencePriceEtb * config.minPriceFloorPct) / 100)
+      : 1;
 
   const existingPayments = await db
     .select()
@@ -182,47 +150,140 @@ export async function getCheckoutInfoForBooking(bookingId: string, callerId: str
     .orderBy(desc(paymentTransactions.createdAt));
 
   return {
+    partnerType: "venue" as const,
     booking: {
       id: booking.id,
       venueId: booking.venueId,
+      venueName: venue.name,
       status: booking.status,
+      holdStage: booking.holdStage,
       packageName: booking.packageName,
       subtotalEtb: booking.subtotalEtb,
+      agreedTotalEtb: effectiveTotal,
       depositRequiredEtb: booking.depositRequiredEtb,
       amountPaidEtb: booking.amountPaidEtb,
+      commissionedAmountEtb: booking.commissionedAmountEtb,
       depositRemainingEtb,
       totalRemainingEtb,
       holdExpiresAt: booking.holdExpiresAt,
+      checkoutHoldExpiresAt: booking.checkoutHoldExpiresAt,
       startTime: booking.startTime,
       endTime: booking.endTime,
     },
     settlement: {
-      effectiveSettlementMode: config.effectiveSettlementMode,
-      collector: config.collector,
+      effectiveSettlementMode: "direct_to_venue" as const,
+      collector: "venue" as const,
       commissionType: config.commissionType,
       commissionValue: config.commissionValue,
-      commissionBasis: config.commissionBasis,
-      hasVerifiedVenueAccount: config.hasVerifiedVenueAccount,
-      hasSplitSubaccount: config.hasSplitSubaccount,
-      splitAccount: config.splitAccount,
-      receivingAccounts:
-        config.collector === "platform"
-          ? {
-              type: "platform" as const,
-              ...config.platformReceivingAccounts,
-            }
-          : config.collector === "venue"
-          ? {
-              type: "venue" as const,
-              venueName: config.venueName,
-              accounts: config.verifiedVenueAccounts,
-            }
-          : {
-              type: "gateway" as const,
-              venueName: config.venueName,
-              splitAccount: config.splitAccount,
-            },
-      splitPreview,
+      commissionBasis: "subtotal" as const,
+      hasVerifiedVenueAccount: config.receivingAccounts.length > 0,
+      hasSplitSubaccount: false,
+      splitAccount: null,
+      receivingAccounts: {
+        type: "venue" as const,
+        venueName: config.venueName,
+        accounts: config.receivingAccounts,
+      },
+      priceFloor: {
+        referencePriceEtb,
+        minPriceFloorPct: config.minPriceFloorPct,
+        minAgreedTotalEtb,
+      },
+    },
+    existingPayments,
+  };
+}
+
+export async function getCheckoutInfoForVendorInquiry(
+  vendorInquiryId: string,
+  callerId: string,
+  callerRole?: string
+) {
+  const db = getDb();
+  const [inquiry] = await db
+    .select()
+    .from(vendorInquiries)
+    .where(eq(vendorInquiries.id, vendorInquiryId))
+    .limit(1);
+  if (!inquiry) {
+    throw new Error("Vendor inquiry not found");
+  }
+
+  const [vendor] = await db
+    .select()
+    .from(vendors)
+    .where(eq(vendors.id, inquiry.vendorId))
+    .limit(1);
+  if (!vendor) {
+    throw new Error("Vendor not found");
+  }
+
+  if (
+    inquiry.customerId !== callerId &&
+    vendor.ownerId !== callerId &&
+    !isPlatformOpsRole(callerRole)
+  ) {
+    throw new Error("Forbidden: not authorized to view checkout info for this vendor inquiry");
+  }
+
+  const [monetization, receivingAccounts, existingPayments] = await Promise.all([
+    resolvePartnerMonetizationConfig("vendor", vendor.id),
+    listPartnerReceivingAccounts("vendor", vendor.id, false),
+    db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.vendorInquiryId, inquiry.id))
+      .orderBy(desc(paymentTransactions.createdAt)),
+  ]);
+
+  const referencePriceEtb = Math.max(
+    inquiry.quotedTotalEtb ?? 0,
+    vendor.startingPriceEtb ?? 0
+  );
+  const minAgreedTotalEtb =
+    referencePriceEtb > 0
+      ? Math.ceil((referencePriceEtb * monetization.minPriceFloorPct) / 100)
+      : 1;
+  const effectiveTotal = Math.max(
+    inquiry.agreedTotalEtb,
+    inquiry.quotedTotalEtb ?? 0,
+    vendor.startingPriceEtb ?? 0
+  );
+  const totalRemainingEtb = Math.max(0, effectiveTotal - inquiry.amountPaidEtb);
+
+  return {
+    partnerType: "vendor" as const,
+    vendorInquiry: {
+      id: inquiry.id,
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      vendorCategory: vendor.category,
+      status: inquiry.status,
+      eventDate: inquiry.eventDate,
+      quotedTotalEtb: inquiry.quotedTotalEtb,
+      quotedDepositEtb: inquiry.quotedDepositEtb,
+      agreedTotalEtb: effectiveTotal,
+      amountPaidEtb: inquiry.amountPaidEtb,
+      commissionedAmountEtb: inquiry.commissionedAmountEtb,
+      totalRemainingEtb,
+      checkoutHoldExpiresAt: inquiry.checkoutHoldExpiresAt,
+    },
+    settlement: {
+      effectiveSettlementMode: "direct_to_venue" as const,
+      collector: "vendor" as const,
+      commissionType: monetization.commissionType,
+      commissionValue: monetization.commissionValue,
+      commissionBasis: "subtotal" as const,
+      receivingAccounts: {
+        type: "vendor" as const,
+        vendorName: vendor.name,
+        accounts: receivingAccounts,
+      },
+      priceFloor: {
+        referencePriceEtb,
+        minPriceFloorPct: monetization.minPriceFloorPct,
+        minAgreedTotalEtb,
+      },
     },
     existingPayments,
   };

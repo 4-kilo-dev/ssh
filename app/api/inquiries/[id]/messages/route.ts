@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { sendMessage } from "@/lib/services/inquiry-service";
 
 export async function POST(
@@ -15,7 +16,7 @@ export async function POST(
 
   try {
     const body = await req.json();
-    const { content } = body;
+    const { content, attachmentUrl, quotedTotalEtb, quotedDepositEtb } = body;
 
     if (!content) {
       return NextResponse.json({ error: "Message content cannot be empty" }, { status: 400 });
@@ -25,20 +26,19 @@ export async function POST(
       conversationId: id,
       senderId: auth.account.id,
       content,
+      attachmentUrl: attachmentUrl ?? null,
+      quotedTotalEtb:
+        quotedTotalEtb !== undefined && quotedTotalEtb !== null && quotedTotalEtb !== ""
+          ? Number(quotedTotalEtb)
+          : null,
+      quotedDepositEtb:
+        quotedDepositEtb !== undefined && quotedDepositEtb !== null && quotedDepositEtb !== ""
+          ? Number(quotedDepositEtb)
+          : null,
     });
 
     return NextResponse.json(message, { status: 201 });
   } catch (err: any) {
-    const msg = err.message || "Failed to send message";
-    if (msg.includes("empty") || msg.includes("blank")) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (msg.includes("authorized") || msg.includes("Forbidden") || msg.includes("participant")) {
-      return NextResponse.json({ error: msg }, { status: 403 });
-    }
-    if (msg.includes("not found")) {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return apiErrorResponse(err, "Failed to send message");
   }
 }

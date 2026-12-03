@@ -250,9 +250,7 @@ describe("Phase 6 — Mini-Task 6.1: Venue Inquiry Conversation Service Layer", 
     ).rejects.toThrow(/not authorized|forbidden|permission/i);
   });
 
-  it("proves super admin can inspect conversation metadata, but message contents are excluded (privacy invariant)", async () => {
-    // Requirements from docs/phases.md & assumptions-and-schema.md:
-    // "Super admin sees everything EXCEPT private messages"
+  it("allows ops_admin and super_admin to inspect conversation metadata and message transcripts for moderation", async () => {
     const conv = await createConversation({
       venueId: venueAId,
       customerId: customerAId,
@@ -260,7 +258,7 @@ describe("Phase 6 — Mini-Task 6.1: Venue Inquiry Conversation Service Layer", 
       initialMessage: "Top secret budget numbers: $50,000",
     });
 
-    // 1. Super admin CAN view conversation metadata (audit/support visibility)
+    // 1. Super admin CAN view conversation metadata
     const meta = await getConversationById({
       conversationId: conv.id,
       callerId: adminId,
@@ -270,13 +268,13 @@ describe("Phase 6 — Mini-Task 6.1: Venue Inquiry Conversation Service Layer", 
     expect(meta?.venueId).toBe(venueAId);
     expect(meta?.customerId).toBe(customerAId);
 
-    // 2. Super admin querying message content gets rejected OR content is redacted/empty
-    await expect(
-      getConversationMessages({
-        conversationId: conv.id,
-        callerId: adminId,
-      })
-    ).rejects.toThrow(/private|excluded|forbidden|confidential/i);
+    // 2. Super admin CAN read full messages to audit off-platform contact leakage
+    const messages = await getConversationMessages({
+      conversationId: conv.id,
+      callerId: adminId,
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0].content).toContain("Top secret budget numbers");
   });
 
   it("proves listConversationsForAccount scopes results correctly by role", async () => {

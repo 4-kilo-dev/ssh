@@ -1,69 +1,110 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { setupTestDatabase, type TestDbInstance } from "../helpers/db";
-import {
-  auditLogs,
-  commissionLedger,
-  feeStatements,
-  subscriptions,
-  vendors,
-  venuePayouts,
-  venues,
-} from "@/lib/db/schema";
-import { createAccount } from "@/lib/services/account-service";
-import { createVenue } from "@/lib/services/venue-service";
-import { createHall } from "@/lib/services/hall-service";
-import { createVendor } from "@/lib/services/vendor-service";
-import { signGatewayWebhookPayload } from "@/lib/services/settlement-service";
+import { createAccount, setPassword } from "@/lib/services/account-service";
 import { createSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { resetRateLimits } from "@/lib/auth/rate-limit";
 import { addDays, todayInAddis } from "@/lib/services/venue-calendar-service";
+import {
+  bookings,
+  notifications,
+  partnerCreditLedger,
+  partnerCreditWallets,
+  paymentTransactions,
+  subscriptions,
+  venues,
+} from "@/lib/db/schema";
+
+import { GET as legacyAdminPayoutsRoute } from "@/app/api/admin/payouts/route";
+import { POST as legacyDisbursePayoutRoute } from "@/app/api/admin/payouts/[id]/disburse/route";
+import { GET as legacyVenuePayoutsRoute } from "@/app/api/venues/[id]/payouts/route";
+import {
+  GET as legacyListStatementsRoute,
+  POST as legacyCreateStatementRoute,
+} from "@/app/api/fee-statements/route";
+import {
+  GET as legacyGetStatementRoute,
+  PATCH as legacyPatchStatementRoute,
+} from "@/app/api/fee-statements/[id]/route";
+import { POST as legacyWebhookRoute } from "@/app/api/payments/webhook/route";
 
 import {
   GET as getSettlementSettingsRoute,
   PUT as updateSettlementSettingsRoute,
 } from "@/app/api/admin/settlement-settings/route";
 import {
-  GET as listVenuePayoutAccountsRoute,
-  POST as createVenuePayoutAccountRoute,
-} from "@/app/api/venues/[id]/payout-accounts/route";
+  GET as listCategoryConfigsRoute,
+  PUT as upsertCategoryConfigRoute,
+  DELETE as deleteCategoryConfigRoute,
+} from "@/app/api/admin/category-configs/route";
+import { GET as getCreditsRoute } from "@/app/api/credits/route";
+import { POST as adjustCreditRoute } from "@/app/api/credits/adjust/route";
 import {
-  PATCH as updateVenuePayoutAccountRoute,
-} from "@/app/api/venues/[id]/payout-accounts/[accountId]/route";
-import { GET as checkoutInfoRoute } from "@/app/api/payments/checkout-info/route";
+  GET as getCallQueueRoute,
+  POST as logCallQueueRoute,
+} from "@/app/api/admin/credit-call-queue/route";
+import {
+  GET as listReceivingAccountsRoute,
+  POST as createReceivingAccountRoute,
+} from "@/app/api/receiving-accounts/route";
+import { POST as initiateCheckoutHoldRoute } from "@/app/api/payments/checkout-hold/route";
+import { GET as getCheckoutInfoRoute } from "@/app/api/payments/checkout-info/route";
 import {
   GET as listPaymentsRoute,
   POST as submitPaymentRoute,
 } from "@/app/api/payments/route";
 import { POST as verifyPaymentRoute } from "@/app/api/payments/[id]/verify/route";
-import { POST as paymentWebhookRoute } from "@/app/api/payments/webhook/route";
-import { GET as listAdminPayoutsRoute } from "@/app/api/admin/payouts/route";
-import { POST as disbursePayoutRoute } from "@/app/api/admin/payouts/[id]/disburse/route";
-import { GET as listVenuePayoutsRoute } from "@/app/api/venues/[id]/payouts/route";
-import {
-  GET as listFeeStatementsRoute,
-  POST as createFeeStatementRoute,
-} from "@/app/api/fee-statements/route";
+import { POST as disputePaymentRoute } from "@/app/api/payments/[id]/dispute/route";
 import {
   GET as listSubscriptionsRoute,
   PUT as updateSubscriptionRoute,
 } from "@/app/api/subscriptions/route";
-import { POST as boostVendorRoute } from "@/app/api/vendors/[id]/boost/route";
-import { GET as listVenuesRoute } from "@/app/api/venues/route";
-import { GET as getVenueRoute, PUT as updateVenueRoute } from "@/app/api/venues/[id]/route";
-import { GET as listVendorsRoute } from "@/app/api/vendors/route";
-import { POST as createPackageRoute } from "@/app/api/venues/[id]/packages/route";
+import {
+  GET as listVenuesRoute,
+  POST as createVenueRoute,
+} from "@/app/api/venues/route";
+import {
+  GET as getVenueRoute,
+  PUT as updateVenueRoute,
+} from "@/app/api/venues/[id]/route";
+import { POST as createHallRoute } from "@/app/api/venues/[id]/halls/route";
 import { POST as createBookingRoute } from "@/app/api/bookings/route";
+import { POST as cancelBookingRoute } from "@/app/api/bookings/[id]/cancel/route";
+import {
+  GET as listVendorsRoute,
+  POST as createVendorRoute,
+} from "@/app/api/vendors/route";
+import {
+  GET as getVendorRoute,
+  PATCH as patchVendorRoute,
+} from "@/app/api/vendors/[id]/route";
+import { POST as createVendorInquiryRoute } from "@/app/api/vendor-inquiries/route";
+import { GET as getVendorInquiryRoute } from "@/app/api/vendor-inquiries/[id]/route";
+import { POST as sendVendorMessageRoute } from "@/app/api/vendor-inquiries/[id]/messages/route";
+import { POST as createInquiryRoute } from "@/app/api/inquiries/route";
+import { GET as getInquiryRoute } from "@/app/api/inquiries/[id]/route";
+import { POST as sendVenueMessageRoute } from "@/app/api/inquiries/[id]/messages/route";
+import {
+  POST as createModRuleRoute,
+  GET as listModRulesRoute,
+} from "@/app/api/admin/moderation/rules/route";
+import { POST as testModSampleRoute } from "@/app/api/admin/moderation/test/route";
+import {
+  GET as listModFlagsRoute,
+  PATCH as reviewModFlagRoute,
+} from "@/app/api/admin/moderation/flags/route";
+import { GET as listAdminChatsRoute } from "@/app/api/admin/moderation/chats/route";
 
 function authHeaders(token: string, json = true): Record<string, string> {
-  return {
-    ...(json ? { "Content-Type": "application/json" } : {}),
-    Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+  const base: Record<string, string> = {
+    cookie: `${SESSION_COOKIE_NAME}=${token}`,
   };
+  if (json) base["content-type"] = "application/json";
+  return base;
 }
 
-describe("Phase C — 3-Mode Settlement, Payout Accounts, Fee Statements, Subscriptions & Boosts", () => {
+describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Anti-Leakage", () => {
   let testDb: TestDbInstance;
 
   beforeEach(async () => {
@@ -71,737 +112,1271 @@ describe("Phase C — 3-Mode Settlement, Payout Accounts, Fee Statements, Subscr
     testDb = await setupTestDatabase();
   });
 
-  async function seedFixture() {
+  async function seedMarketplaceFixture(opts?: {
+    venuePriceEtb?: number;
+    vendorPriceEtb?: number;
+  }) {
     const superAdmin = await createAccount({
-      name: "Root Super Admin",
+      name: "Super Admin",
       phone: "+251911000001",
       role: "super_admin",
     });
     const opsAdmin = await createAccount({
-      name: "Concierge Ops Admin",
+      name: "Ops Worker",
       phone: "+251911000002",
       role: "ops_admin",
     });
     const manager = await createAccount({
-      name: "Skylight Director",
+      name: "Venue Owner",
       phone: "+251911000003",
       role: "venue_manager",
     });
-    const customer = await createAccount({
-      name: "Hana Customer",
-      phone: "+251911000004",
-      role: "user",
-    });
     const vendorOwner = await createAccount({
-      name: "Tena Catering Owner",
-      phone: "+251911000005",
+      name: "Vendor Owner",
+      phone: "+251911000004",
       role: "vendor",
     });
-
-    const venue = await createVenue({
-      managerId: manager.id,
-      name: "Skylight Ballroom",
-      area: "Bole",
-      type: "Hotel ballroom",
-      managementMode: "co_managed",
-      listingStatus: "published",
-      depositType: "percentage",
-      depositValue: 25,
+    const customerA = await createAccount({
+      name: "Customer Alpha",
+      phone: "+251911000005",
+      role: "user",
     });
-    const hall = await createHall(manager.id, {
-      venueId: venue.id,
-      name: "Main Crystal Hall",
-      capacity: 400,
-      pricePerDayEtb: 100000,
-    });
-    const vendor = await createVendor({
-      ownerId: vendorOwner.id,
-      name: "Tena Catering",
-      category: "Catering",
-      area: "Bole",
-      priceRange: "15000",
+    const customerB = await createAccount({
+      name: "Customer Beta",
+      phone: "+251911000006",
+      role: "user",
     });
 
-    const [adminSess, opsSess, managerSess, custSess, vendorSess] = await Promise.all([
-      createSession(superAdmin.id),
-      createSession(opsAdmin.id),
-      createSession(manager.id),
-      createSession(customer.id),
-      createSession(vendorOwner.id),
-    ]);
+    for (const acc of [superAdmin, opsAdmin, manager, vendorOwner, customerA, customerB]) {
+      await setPassword(acc.id, "Pass12345!");
+    }
 
-    const pkgRes = await createPackageRoute(
-      new Request(`http://localhost/api/venues/${venue.id}/packages`, {
+    const adminToken = (await createSession(superAdmin.id)).sessionToken;
+    const opsToken = (await createSession(opsAdmin.id)).sessionToken;
+    const managerToken = (await createSession(manager.id)).sessionToken;
+    const vendorToken = (await createSession(vendorOwner.id)).sessionToken;
+    const custAToken = (await createSession(customerA.id)).sessionToken;
+    const custBToken = (await createSession(customerB.id)).sessionToken;
+
+    // Create Venue
+    const createVenueRes = await createVenueRoute(
+      new Request("http://localhost/api/venues", {
         method: "POST",
-        headers: authHeaders(managerSess.sessionToken),
+        headers: authHeaders(managerToken),
         body: JSON.stringify({
-          name: "Royal Wedding Package",
-          pricingModel: "flat",
-          priceEtb: 80000,
-          hallId: hall.id,
+          name: "Addis Palace Ballroom",
+          area: "Bole",
+          type: "Hotel",
+          description: "Grand ballroom",
+          contactPhone: "+251911777888",
+          contactEmail: "palace@venue.et",
+          startingPriceEtb: opts?.venuePriceEtb ?? 200000,
+          depositType: "percentage",
+          depositValue: 25,
+          managementMode: "self_managed",
+          listingStatus: "draft",
+        }),
+      })
+    );
+    expect(createVenueRes.status).toBe(201);
+    const venue = (await createVenueRes.json()).venue;
+
+    // Add hall
+    const hallRes = await createHallRoute(
+      new Request(`http://localhost/api/venues/${venue.id}/halls`, {
+        method: "POST",
+        headers: authHeaders(managerToken),
+        body: JSON.stringify({
+          name: "Imperial Hall",
+          capacity: 500,
+          setting: "indoor",
+          pricePerDayEtb: opts?.venuePriceEtb ?? 200000,
         }),
       }),
       { params: Promise.resolve({ id: venue.id }) }
     );
-    const { package: pkg } = await pkgRes.json();
+    expect(hallRes.status).toBe(201);
+    const hall = (await hallRes.json()).hall;
+
+    // Add venue receiving account before self-publishing
+    const venueAcctRes = await createReceivingAccountRoute(
+      new Request("http://localhost/api/receiving-accounts", {
+        method: "POST",
+        headers: authHeaders(managerToken),
+        body: JSON.stringify({
+          partnerType: "venue",
+          partnerId: venue.id,
+          provider: "cbe",
+          accountHolderName: "Addis Palace PLC",
+          accountNumber: "1000123456789",
+          isPrimary: true,
+        }),
+      })
+    );
+    expect(venueAcctRes.status).toBe(201);
+    const venueReceivingAccount = (await venueAcctRes.json()).account;
+
+    // Publish venue (triggers +10,000 starter credit grant + 120d onboarding_grace)
+    const publishRes = await updateVenueRoute(
+      new Request(`http://localhost/api/venues/${venue.id}`, {
+        method: "PUT",
+        headers: authHeaders(managerToken),
+        body: JSON.stringify({ listingStatus: "published" }),
+      }),
+      { params: Promise.resolve({ id: venue.id }) }
+    );
+    expect(publishRes.status).toBe(200);
+
+    // Create & approve Vendor
+    const createVendRes = await createVendorRoute(
+      new NextRequest("http://localhost/api/vendors", {
+        method: "POST",
+        headers: authHeaders(vendorToken),
+        body: JSON.stringify({
+          name: "Zema Photography",
+          category: "Photography",
+          area: "Kazanchis",
+          startingPriceEtb: opts?.vendorPriceEtb ?? 100000,
+          phone: "+251911999888",
+          email: "zema@photo.et",
+          description: "Wedding cinema & stills",
+        }),
+      })
+    );
+    expect(createVendRes.status).toBe(201);
+    const vendor = (await createVendRes.json()).vendor;
+
+    const approveVendRes = await patchVendorRoute(
+      new NextRequest(`http://localhost/api/vendors/${vendor.id}`, {
+        method: "PATCH",
+        headers: authHeaders(adminToken),
+        body: JSON.stringify({ applicationStatus: "approved", status: "active" }),
+      }),
+      { params: Promise.resolve({ id: vendor.id }) }
+    );
+    expect(approveVendRes.status).toBe(200);
+
+    const vendAcctRes = await createReceivingAccountRoute(
+      new Request("http://localhost/api/receiving-accounts", {
+        method: "POST",
+        headers: authHeaders(vendorToken),
+        body: JSON.stringify({
+          partnerType: "vendor",
+          partnerId: vendor.id,
+          provider: "telebirr",
+          accountHolderName: "Zema Photography",
+          accountNumber: "+251911999888",
+          isPrimary: true,
+        }),
+      })
+    );
+    expect(vendAcctRes.status).toBe(201);
+    const vendorReceivingAccount = (await vendAcctRes.json()).account;
 
     return {
       superAdmin,
       opsAdmin,
       manager,
-      customer,
       vendorOwner,
+      customerA,
+      customerB,
+      adminToken,
+      opsToken,
+      managerToken,
+      vendorToken,
+      custAToken,
+      custBToken,
       venue,
       hall,
+      venueReceivingAccount,
       vendor,
-      pkg,
-      adminToken: adminSess.sessionToken,
-      opsToken: opsSess.sessionToken,
-      managerToken: managerSess.sessionToken,
-      customerToken: custSess.sessionToken,
-      vendorToken: vendorSess.sessionToken,
+      vendorReceivingAccount,
     };
   }
 
-  async function createTestBooking(params: {
-    customerToken: string;
-    venueId: string;
-    hallId: string;
-    packageId: string;
-    dayOffset: number;
-  }) {
-    const dateStr = addDays(todayInAddis(), params.dayOffset);
-    const res = await createBookingRoute(
+  it("returns 410 Gone on all retired 3-mode settlement, payout, fee-statement, and split webhook endpoints", async () => {
+    const r1 = await legacyAdminPayoutsRoute();
+    const r2 = await legacyDisbursePayoutRoute();
+    const r3 = await legacyVenuePayoutsRoute();
+    const r4 = await legacyListStatementsRoute();
+    const r5 = await legacyCreateStatementRoute();
+    const r6 = await legacyGetStatementRoute();
+    const r7 = await legacyPatchStatementRoute();
+    const r8 = await legacyWebhookRoute();
+
+    for (const res of [r1, r2, r3, r4, r5, r6, r7, r8]) {
+      expect(res.status).toBe(410);
+      const body = await res.json();
+      expect(body.error).toMatch(/Retired/i);
+    }
+  });
+
+  it("deducts 3% on 200k bookings (10k -> 4k -> -2k overdraft delisting), queues Worker Credit Call, and enforces hysteresis relistingFloorEtb > 2000", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 200000 });
+
+    // Confirm initial starter credit = 10,000 ETB & relistingFloor = 3,000 ETB
+    const initCreditRes = await getCreditsRoute(
+      new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+        headers: authHeaders(f.managerToken, false),
+      })
+    );
+    expect(initCreditRes.status).toBe(200);
+    const initCreditData = await initCreditRes.json();
+    expect(initCreditData.wallet.balanceEtb).toBe(10000);
+    expect(initCreditData.wallet.isCreditListed).toBe(true);
+
+    // Super admin cannot set relistingFloorEtb <= 2000
+    const badFloorRes = await updateSettlementSettingsRoute(
+      new NextRequest("http://localhost/api/admin/settlement-settings", {
+        method: "PUT",
+        headers: authHeaders(f.adminToken),
+        body: JSON.stringify({ relistingFloorEtb: 2000 }),
+      })
+    );
+    expect(badFloorRes.status).toBe(400);
+
+    // Booking 1: 200,000 ETB -> 3% commission = 6,000 ETB -> remaining = 4,000 ETB
+    const day1 = addDays(todayInAddis(), 15);
+    const b1Res = await createBookingRoute(
       new Request("http://localhost/api/bookings", {
         method: "POST",
-        headers: authHeaders(params.customerToken),
+        headers: authHeaders(f.custAToken),
         body: JSON.stringify({
-          venueId: params.venueId,
-          hallIds: [params.hallId],
-          startTime: `${dateStr}T10:00:00+03:00`,
-          endTime: `${dateStr}T14:00:00+03:00`,
+          venueId: f.venue.id,
+          hallIds: [f.hall.id],
+          startTime: `${day1}T10:00:00Z`,
+          endTime: `${day1}T18:00:00Z`,
           guestCount: 200,
-          packageId: params.packageId,
         }),
       })
     );
-    expect(res.status).toBe(201);
-    return await res.json();
-  }
+    expect(b1Res.status).toBe(201);
+    const b1 = await b1Res.json();
 
-  it("Mode 1 (platform_collected default): customer pays Yabota, ops verifies, booking confirms, commission withheld, super_admin disburses net payout", async () => {
-    const f = await seedFixture();
-
-    // Manager adds venue's CBE payout account
-    const acctRes = await createVenuePayoutAccountRoute(
-      new NextRequest(`http://localhost/api/venues/${f.venue.id}/payout-accounts`, {
-        method: "POST",
-        headers: authHeaders(f.managerToken),
-        body: JSON.stringify({
-          provider: "cbe",
-          accountHolderName: "Skylight Hospitality PLC",
-          accountNumber: "1000456789123",
-          isPrimary: true,
-        }),
-      }),
-      { params: Promise.resolve({ id: f.venue.id }) }
-    );
-    expect(acctRes.status).toBe(201);
-
-    // Booking: 80,000 ETB total -> 25% deposit = 20,000 ETB
-    const booking = await createTestBooking({
-      customerToken: f.customerToken,
-      venueId: f.venue.id,
-      hallId: f.hall.id,
-      packageId: f.pkg.id,
-      dayOffset: 5,
-    });
-    expect(booking.depositRequiredEtb).toBe(20000);
-    expect(booking.settlementModeSnapshot).toBe("platform_collected");
-
-    // Checkout info exposes Yabota collection accounts
-    const infoRes = await checkoutInfoRoute(
-      new NextRequest(`http://localhost/api/payments/checkout-info?bookingId=${booking.id}`, {
-        headers: authHeaders(f.customerToken, false),
-      })
-    );
-    expect(infoRes.status).toBe(200);
-    const info = await infoRes.json();
-    expect(info.settlement.effectiveSettlementMode).toBe("platform_collected");
-    expect(info.settlement.collector).toBe("platform");
-    expect(info.settlement.receivingAccounts.type).toBe("platform");
-    expect(info.settlement.receivingAccounts.cbeAccountNumber).toBeTruthy();
-
-    // Customer submits Telebirr deposit reference
-    const payRes = await submitPaymentRoute(
+    const pay1Res = await submitPaymentRoute(
       new NextRequest("http://localhost/api/payments", {
         method: "POST",
-        headers: authHeaders(f.customerToken),
+        headers: authHeaders(f.custAToken),
         body: JSON.stringify({
           purpose: "booking_deposit",
-          bookingId: booking.id,
-          provider: "telebirr",
-          amountEtb: 20000,
-          referenceCode: "TB-998877",
+          provider: "cbe",
+          bookingId: b1.id,
+          receivingAccountId: f.venueReceivingAccount.id,
+          agreedTotalEtb: 200000,
+          amountEtb: 50000,
+          referenceCode: "FT-200K-BOOK1",
         }),
       })
     );
-    expect(payRes.status).toBe(201);
-    const { payment } = await payRes.json();
-    expect(payment.collector).toBe("platform");
-    expect(payment.platformFeeEtb).toBe(1000); // 5% of 20,000 ETB
-    expect(payment.netVenueAmountEtb).toBe(19000);
+    expect(pay1Res.status).toBe(201);
+    const pay1 = (await pay1Res.json()).payment;
 
-    // Venue manager CANNOT verify platform-collected money
-    const forbiddenVerify = await verifyPaymentRoute(
-      new NextRequest(`http://localhost/api/payments/${payment.id}/verify`, {
+    const confirm1Res = await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${pay1.id}/verify`, {
         method: "POST",
         headers: authHeaders(f.managerToken),
         body: JSON.stringify({ action: "approve" }),
       }),
-      { params: Promise.resolve({ id: payment.id }) }
+      { params: Promise.resolve({ id: pay1.id }) }
     );
-    expect(forbiddenVerify.status).toBe(403);
+    expect(confirm1Res.status).toBe(200);
 
-    // ops_admin verifies platform-collected transfer -> auto-confirms booking, settles commission, queues payout
-    const verifyRes = await verifyPaymentRoute(
-      new NextRequest(`http://localhost/api/payments/${payment.id}/verify`, {
+    // Wallet should now be 4,000 ETB and still publicly listed
+    const w1Res = await getCreditsRoute(
+      new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+        headers: authHeaders(f.managerToken, false),
+      })
+    );
+    const w1 = (await w1Res.json()).wallet;
+    expect(w1.balanceEtb).toBe(4000);
+    expect(w1.isCreditListed).toBe(true);
+
+    // Paying remaining balance (150,000 ETB) at same Agreed Total (200,000) deducts 0 ETB!
+    const bal1Res = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
         method: "POST",
-        headers: authHeaders(f.opsToken),
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          purpose: "booking_balance",
+          provider: "cbe",
+          bookingId: b1.id,
+          receivingAccountId: f.venueReceivingAccount.id,
+          agreedTotalEtb: 200000,
+          amountEtb: 150000,
+          referenceCode: "FT-200K-BAL1",
+        }),
+      })
+    );
+    expect(bal1Res.status).toBe(201);
+    const bal1 = (await bal1Res.json()).payment;
+
+    await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${bal1.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
         body: JSON.stringify({ action: "approve" }),
       }),
-      { params: Promise.resolve({ id: payment.id }) }
+      { params: Promise.resolve({ id: bal1.id }) }
     );
-    expect(verifyRes.status).toBe(200);
+    const wAfterBal = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+            headers: authHeaders(f.managerToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(wAfterBal.balanceEtb).toBe(4000);
 
-    // Verify commission_ledger & venue_payouts math
-    const ledgers = await testDb.db
-      .select()
-      .from(commissionLedger)
-      .where(eq(commissionLedger.bookingId, booking.id));
-    expect(ledgers).toHaveLength(1);
-    expect(ledgers[0].collectionMethod).toBe("withheld_from_payout");
-    expect(ledgers[0].status).toBe("settled");
-    expect(ledgers[0].commissionEtb).toBe(1000);
+    // Booking 2: another 200,000 ETB deal -> overdrafts 4,000 -> -2,000 ETB, flips isCreditListed = false
+    const day2 = addDays(todayInAddis(), 20);
+    const b2Res = await createBookingRoute(
+      new Request("http://localhost/api/bookings", {
+        method: "POST",
+        headers: authHeaders(f.custBToken),
+        body: JSON.stringify({
+          venueId: f.venue.id,
+          hallIds: [f.hall.id],
+          startTime: `${day2}T10:00:00Z`,
+          endTime: `${day2}T18:00:00Z`,
+          guestCount: 250,
+        }),
+      })
+    );
+    expect(b2Res.status).toBe(201);
+    const b2 = await b2Res.json();
 
-    const adminPayoutsRes = await listAdminPayoutsRoute(
-      new NextRequest("http://localhost/api/admin/payouts", {
+    const pay2Res = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.custBToken),
+        body: JSON.stringify({
+          purpose: "booking_deposit",
+          provider: "cbe",
+          bookingId: b2.id,
+          receivingAccountId: f.venueReceivingAccount.id,
+          agreedTotalEtb: 200000,
+          amountEtb: 60000,
+          referenceCode: "FT-200K-BOOK2",
+        }),
+      })
+    );
+    const pay2 = (await pay2Res.json()).payment;
+
+    const confirm2Res = await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${pay2.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: pay2.id }) }
+    );
+    expect(confirm2Res.status).toBe(200);
+
+    const w2 = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+            headers: authHeaders(f.managerToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(w2.balanceEtb).toBe(-2000);
+    expect(w2.isCreditListed).toBe(false);
+
+    // Public discovery hides delisted venue
+    const pubList = await (await listVenuesRoute(new Request("http://localhost/api/venues"))).json();
+    expect(pubList.venues.some((v: any) => v.id === f.venue.id)).toBe(false);
+    const pubDetailRes = await getVenueRoute(
+      new Request(`http://localhost/api/venues/${f.venue.id}`),
+      { params: Promise.resolve({ id: f.venue.id }) }
+    );
+    expect(pubDetailRes.status).toBe(404);
+
+    // Worker Credit Call Queue lists the venue and allows logging a call
+    const queueRes = await getCallQueueRoute(
+      new Request("http://localhost/api/admin/credit-call-queue", {
         headers: authHeaders(f.opsToken, false),
       })
     );
-    expect(adminPayoutsRes.status).toBe(200);
-    const { payouts } = await adminPayoutsRes.json();
-    expect(payouts).toHaveLength(1);
-    expect(payouts[0].grossCollectedEtb).toBe(20000);
-    expect(payouts[0].commissionWithheldEtb).toBe(1000);
-    expect(payouts[0].netPayoutEtb).toBe(19000);
-    expect(payouts[0].status).toBe("pending_payout");
+    expect(queueRes.status).toBe(200);
+    const queueData = await queueRes.json();
+    expect(queueData.items.some((q: any) => q.partnerId === f.venue.id && q.balanceEtb === -2000)).toBe(true);
 
-    // ops_admin can mark processing, but CANNOT mark paid
-    const procRes = await disbursePayoutRoute(
-      new NextRequest(`http://localhost/api/admin/payouts/${payouts[0].id}/disburse`, {
+    const logRes = await logCallQueueRoute(
+      new Request("http://localhost/api/admin/credit-call-queue", {
         method: "POST",
         headers: authHeaders(f.opsToken),
-        body: JSON.stringify({ status: "processing" }),
-      }),
-      { params: Promise.resolve({ id: payouts[0].id }) }
-    );
-    expect(procRes.status).toBe(200);
-
-    const opsPaidAttempt = await disbursePayoutRoute(
-      new NextRequest(`http://localhost/api/admin/payouts/${payouts[0].id}/disburse`, {
-        method: "POST",
-        headers: authHeaders(f.opsToken),
-        body: JSON.stringify({ status: "paid", transferReference: "FT-OPS-BLOCKED" }),
-      }),
-      { params: Promise.resolve({ id: payouts[0].id }) }
-    );
-    expect(opsPaidAttempt.status).toBe(403);
-
-    // super_admin disburses paid with outbound transfer reference
-    const paidRes = await disbursePayoutRoute(
-      new NextRequest(`http://localhost/api/admin/payouts/${payouts[0].id}/disburse`, {
-        method: "POST",
-        headers: authHeaders(f.adminToken),
-        body: JSON.stringify({ status: "paid", transferReference: "CBE-FT-20261126-77" }),
-      }),
-      { params: Promise.resolve({ id: payouts[0].id }) }
-    );
-    expect(paidRes.status).toBe(200);
-    const paidData = await paidRes.json();
-    expect(paidData.payout.status).toBe("paid");
-    expect(paidData.payout.transferReference).toBe("CBE-FT-20261126-77");
-
-    // Venue manager sees their routed payout history
-    const venuePayoutRes = await listVenuePayoutsRoute(
-      new NextRequest(`http://localhost/api/venues/${f.venue.id}/payouts`, {
-        headers: authHeaders(f.managerToken, false),
-      }),
-      { params: Promise.resolve({ id: f.venue.id }) }
-    );
-    expect(venuePayoutRes.status).toBe(200);
-    const venuePayoutData = await venuePayoutRes.json();
-    expect(venuePayoutData.payouts[0].status).toBe("paid");
-  });
-
-  it("Mode 2 (direct_to_venue override): venue receives deposit directly, ledger queues unbilled commission, statement billed & paid", async () => {
-    const f = await seedFixture();
-
-    // Non-ops manager cannot override settlementMode
-    const forbiddenOverride = await updateVenueRoute(
-      new Request(`http://localhost/api/venues/${f.venue.id}`, {
-        method: "PUT",
-        headers: authHeaders(f.managerToken),
-        body: JSON.stringify({ settlementMode: "direct_to_venue" }),
-      }),
-      { params: Promise.resolve({ id: f.venue.id }) }
-    );
-    expect(forbiddenOverride.status).toBe(403);
-
-    // ops_admin sets direct_to_venue override and verifies venue CBE account
-    const overrideRes = await updateVenueRoute(
-      new Request(`http://localhost/api/venues/${f.venue.id}`, {
-        method: "PUT",
-        headers: authHeaders(f.opsToken),
-        body: JSON.stringify({ settlementMode: "direct_to_venue" }),
-      }),
-      { params: Promise.resolve({ id: f.venue.id }) }
-    );
-    expect(overrideRes.status).toBe(200);
-
-    const createAcctRes = await createVenuePayoutAccountRoute(
-      new NextRequest(`http://localhost/api/venues/${f.venue.id}/payout-accounts`, {
-        method: "POST",
-        headers: authHeaders(f.managerToken),
-        body: JSON.stringify({
-          provider: "cbe",
-          accountHolderName: "Skylight Direct Account",
-          accountNumber: "1000888999000",
-        }),
-      }),
-      { params: Promise.resolve({ id: f.venue.id }) }
-    );
-    const { payoutAccount } = await createAcctRes.json();
-
-    const verifyAcctRes = await updateVenuePayoutAccountRoute(
-      new NextRequest(
-        `http://localhost/api/venues/${f.venue.id}/payout-accounts/${payoutAccount.id}`,
-        {
-          method: "PATCH",
-          headers: authHeaders(f.opsToken),
-          body: JSON.stringify({ verified: true }),
-        }
-      ),
-      { params: Promise.resolve({ id: f.venue.id, accountId: payoutAccount.id }) }
-    );
-    expect(verifyAcctRes.status).toBe(200);
-
-    // Create booking & inspect checkout info -> collector is 'venue'
-    const booking = await createTestBooking({
-      customerToken: f.customerToken,
-      venueId: f.venue.id,
-      hallId: f.hall.id,
-      packageId: f.pkg.id,
-      dayOffset: 10,
-    });
-    expect(booking.settlementModeSnapshot).toBe("direct_to_venue");
-
-    const infoRes = await checkoutInfoRoute(
-      new NextRequest(`http://localhost/api/payments/checkout-info?bookingId=${booking.id}`, {
-        headers: authHeaders(f.customerToken, false),
-      })
-    );
-    const info = await infoRes.json();
-    expect(info.settlement.collector).toBe("venue");
-    expect(info.settlement.receivingAccounts.type).toBe("venue");
-    expect(info.settlement.receivingAccounts.accounts[0].accountNumber).toBe("1000888999000");
-
-    // Customer submits CBE deposit directly to venue
-    const payRes = await submitPaymentRoute(
-      new NextRequest("http://localhost/api/payments", {
-        method: "POST",
-        headers: authHeaders(f.customerToken),
-        body: JSON.stringify({
-          purpose: "booking_deposit",
-          bookingId: booking.id,
-          provider: "cbe",
-          amountEtb: 20000,
-          referenceCode: "CBE-DIRECT-1122",
-        }),
-      })
-    );
-    expect(payRes.status).toBe(201);
-    const { payment } = await payRes.json();
-    expect(payment.collector).toBe("venue");
-
-    // Venue Manager verifies direct deposit -> booking confirms, unbilled commission ledger added, NO venue_payouts row created
-    const verifyRes = await verifyPaymentRoute(
-      new NextRequest(`http://localhost/api/payments/${payment.id}/verify`, {
-        method: "POST",
-        headers: authHeaders(f.managerToken),
-        body: JSON.stringify({ action: "approve" }),
-      }),
-      { params: Promise.resolve({ id: payment.id }) }
-    );
-    expect(verifyRes.status).toBe(200);
-
-    const payoutRows = await testDb.db
-      .select()
-      .from(venuePayouts)
-      .where(eq(venuePayouts.venueId, f.venue.id));
-    expect(payoutRows).toHaveLength(0);
-
-    const ledgersBefore = await testDb.db
-      .select()
-      .from(commissionLedger)
-      .where(eq(commissionLedger.bookingId, booking.id));
-    expect(ledgersBefore).toHaveLength(1);
-    expect(ledgersBefore[0].collectionMethod).toBe("invoiced_to_venue");
-    expect(ledgersBefore[0].status).toBe("unbilled");
-    expect(ledgersBefore[0].commissionEtb).toBe(1000);
-
-    // ops_admin generates periodic fee statement -> ledger becomes 'invoiced'
-    const stmtRes = await createFeeStatementRoute(
-      new NextRequest("http://localhost/api/fee-statements", {
-        method: "POST",
-        headers: authHeaders(f.opsToken),
-        body: JSON.stringify({ mode: "from_ledger", venueId: f.venue.id }),
-      })
-    );
-    expect(stmtRes.status).toBe(201);
-    const { statement } = await stmtRes.json();
-    expect(statement.totalAmountEtb).toBe(1000);
-    expect(statement.status).toBe("open");
-
-    // Venue manager pays fee statement to Yabota, ops verifies -> statement 'paid' & ledger 'settled'
-    const stmtPayRes = await submitPaymentRoute(
-      new NextRequest("http://localhost/api/payments", {
-        method: "POST",
-        headers: authHeaders(f.managerToken),
-        body: JSON.stringify({
-          purpose: "fee_statement",
-          targetReferenceId: statement.id,
-          provider: "telebirr",
-          referenceCode: "TB-STMT-555",
-        }),
-      })
-    );
-    expect(stmtPayRes.status).toBe(201);
-    const { payment: stmtPay } = await stmtPayRes.json();
-
-    const stmtVerifyRes = await verifyPaymentRoute(
-      new NextRequest(`http://localhost/api/payments/${stmtPay.id}/verify`, {
-        method: "POST",
-        headers: authHeaders(f.opsToken),
-        body: JSON.stringify({ action: "approve" }),
-      }),
-      { params: Promise.resolve({ id: stmtPay.id }) }
-    );
-    expect(stmtVerifyRes.status).toBe(200);
-
-    const [updatedStmt] = await testDb.db
-      .select()
-      .from(feeStatements)
-      .where(eq(feeStatements.id, statement.id));
-    expect(updatedStmt.status).toBe("paid");
-
-    const [settledLedger] = await testDb.db
-      .select()
-      .from(commissionLedger)
-      .where(eq(commissionLedger.bookingId, booking.id));
-    expect(settledLedger.status).toBe("settled");
-  });
-
-  it("Mode 3 (gateway_split): subaccount split intent + HMAC-signed idempotent webhook settles commission and payout atomically", async () => {
-    const f = await seedFixture();
-
-    await updateVenueRoute(
-      new Request(`http://localhost/api/venues/${f.venue.id}`, {
-        method: "PUT",
-        headers: authHeaders(f.adminToken),
-        body: JSON.stringify({ settlementMode: "gateway_split" }),
-      }),
-      { params: Promise.resolve({ id: f.venue.id }) }
-    );
-
-    const createAcctRes = await createVenuePayoutAccountRoute(
-      new NextRequest(`http://localhost/api/venues/${f.venue.id}/payout-accounts`, {
-        method: "POST",
-        headers: authHeaders(f.adminToken),
-        body: JSON.stringify({
-          provider: "cbe",
-          accountHolderName: "Skylight Split PLC",
-          accountNumber: "1000777888999",
-          gatewayProvider: "chapa",
-          gatewaySubaccountId: "ACCT_CHAPA_SPLIT_01",
-          verified: true,
-        }),
-      }),
-      { params: Promise.resolve({ id: f.venue.id }) }
-    );
-    expect(createAcctRes.status).toBe(201);
-
-    const booking = await createTestBooking({
-      customerToken: f.customerToken,
-      venueId: f.venue.id,
-      hallId: f.hall.id,
-      packageId: f.pkg.id,
-      dayOffset: 15,
-    });
-    expect(booking.settlementModeSnapshot).toBe("gateway_split");
-
-    const splitInitRes = await submitPaymentRoute(
-      new NextRequest("http://localhost/api/payments", {
-        method: "POST",
-        headers: authHeaders(f.customerToken),
-        body: JSON.stringify({
-          purpose: "booking_deposit",
-          bookingId: booking.id,
-          amountEtb: 20000,
-        }),
-      })
-    );
-    expect(splitInitRes.status).toBe(201);
-    const { payment, checkoutSession } = await splitInitRes.json();
-    expect(payment.collector).toBe("gateway");
-    expect(checkoutSession.subaccountId).toBe("ACCT_CHAPA_SPLIT_01");
-    expect(checkoutSession.splitCommissionEtb).toBe(1000);
-    expect(checkoutSession.splitNetVenueEtb).toBe(19000);
-
-    const webhookBody = JSON.stringify({
-      event: "charge.success",
-      referenceCode: checkoutSession.txRef,
-      providerTxnId: "CHAPA-TX-9001",
-      amountEtb: 20000,
-      subaccountId: "ACCT_CHAPA_SPLIT_01",
-    });
-
-    // Unsigned webhook rejected with 401
-    const unsignedRes = await paymentWebhookRoute(
-      new NextRequest("http://localhost/api/payments/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-yabota-signature": "bad-sig" },
-        body: webhookBody,
-      })
-    );
-    expect(unsignedRes.status).toBe(401);
-
-    // Valid HMAC-signed webhook settles everything atomically
-    const sig = signGatewayWebhookPayload(webhookBody);
-    const signedRes = await paymentWebhookRoute(
-      new NextRequest("http://localhost/api/payments/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-yabota-signature": sig },
-        body: webhookBody,
-      })
-    );
-    expect(signedRes.status).toBe(200);
-    const signedData = await signedRes.json();
-    expect(signedData.idempotent).toBe(false);
-    expect(signedData.payment.status).toBe("succeeded");
-
-    // Replaying identical signed webhook is idempotent (no duplicate commission/payout)
-    const replayRes = await paymentWebhookRoute(
-      new NextRequest("http://localhost/api/payments/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-yabota-signature": sig },
-        body: webhookBody,
-      })
-    );
-    expect(replayRes.status).toBe(200);
-    const replayData = await replayRes.json();
-    expect(replayData.idempotent).toBe(true);
-
-    const splitLedgers = await testDb.db
-      .select()
-      .from(commissionLedger)
-      .where(eq(commissionLedger.bookingId, booking.id));
-    expect(splitLedgers).toHaveLength(1);
-    expect(splitLedgers[0].collectionMethod).toBe("split_at_gateway");
-    expect(splitLedgers[0].status).toBe("settled");
-
-    const splitPayouts = await testDb.db
-      .select()
-      .from(venuePayouts)
-      .where(eq(venuePayouts.bookingId, booking.id));
-    expect(splitPayouts).toHaveLength(1);
-    expect(splitPayouts[0].status).toBe("settled_at_gateway");
-    expect(splitPayouts[0].netPayoutEtb).toBe(19000);
-  });
-
-  it("Annual Subscriptions (suspended partners hidden & restored upon payment) + Paid/Hardened Boost Ranking", async () => {
-    const f = await seedFixture();
-
-    // 1. Default without subscription rows -> venue & vendor remain publicly visible
-    const pubVenues1 = await (await listVenuesRoute(new Request("http://localhost/api/venues"))).json();
-    const pubVendors1 = await (
-      await listVendorsRoute(new NextRequest("http://localhost/api/vendors"))
-    ).json();
-    expect(pubVenues1.venues.some((v: any) => v.id === f.venue.id)).toBe(true);
-    expect(pubVendors1.vendors.some((v: any) => v.id === f.vendor.id)).toBe(true);
-
-    // 2. Suspend both partners -> hidden from public endpoints
-    await updateSubscriptionRoute(
-      new NextRequest("http://localhost/api/subscriptions", {
-        method: "PUT",
-        headers: authHeaders(f.adminToken),
         body: JSON.stringify({
           partnerType: "venue",
           partnerId: f.venue.id,
-          status: "suspended",
+          notes: "Called owner; agreed to top up 5,000 ETB",
+          sendReminder: true,
         }),
       })
     );
-    await updateSubscriptionRoute(
-      new NextRequest("http://localhost/api/subscriptions", {
+    expect(logRes.status).toBe(200);
+
+    // Hysteresis relisting check:
+    // 1. Delisted partner self-submitting only 3,000 ETB (< 5,000 ETB needed to reach relistingFloor 3,000) is rejected (400)
+    const insufficientSelfTopupRes = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({
+          purpose: "credit_topup",
+          provider: "telebirr",
+          partnerType: "venue",
+          partnerId: f.venue.id,
+          amountEtb: 3000,
+          referenceCode: "TOPUP-TOO-SMALL-SELF",
+        }),
+      })
+    );
+    expect(insufficientSelfTopupRes.status).toBe(400);
+
+    // 2. Partial +3,000 ETB applied (via Ops) -> balance +1,000 ETB (< relistingFloorEtb 3,000) -> STAYS DELISTED
+    const top1Res = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.opsToken),
+        body: JSON.stringify({
+          purpose: "credit_topup",
+          provider: "telebirr",
+          partnerType: "venue",
+          partnerId: f.venue.id,
+          amountEtb: 3000,
+          referenceCode: "TOPUP-PARTIAL-3000",
+        }),
+      })
+    );
+    expect(top1Res.status).toBe(201);
+    const top1 = (await top1Res.json()).payment;
+
+    await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${top1.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.opsToken),
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: top1.id }) }
+    );
+
+    const wTop1 = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+            headers: authHeaders(f.managerToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(wTop1.balanceEtb).toBe(1000);
+    expect(wTop1.isCreditListed).toBe(false);
+
+    // 3. Second +2,000 ETB top-up by manager -> balance +3,000 ETB (>= relistingFloorEtb 3,000) -> RELISTED!
+    const top2Res = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({
+          purpose: "credit_topup",
+          provider: "telebirr",
+          partnerType: "venue",
+          partnerId: f.venue.id,
+          amountEtb: 2000,
+          referenceCode: "TOPUP-RELIST-2000",
+        }),
+      })
+    );
+    const top2Body = await top2Res.json();
+    expect(top2Body).toMatchObject({ status: "ok" });
+    expect(top2Res.status).toBe(201);
+    const top2 = top2Body.payment;
+    await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${top2.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.opsToken),
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: top2.id }) }
+    );
+
+    const wTop2 = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+            headers: authHeaders(f.managerToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(wTop2.balanceEtb).toBe(3000);
+    expect(wTop2.isCreditListed).toBe(true);
+
+    const relistedDetailRes = await getVenueRoute(
+      new Request(`http://localhost/api/venues/${f.venue.id}`),
+      { params: Promise.resolve({ id: f.venue.id }) }
+    );
+    expect(relistedDetailRes.status).toBe(200);
+  });
+
+  it("enforces upward Agreed Price delta cut, 80%/70% floors, and 3-tier precedence (Partner > Category > Global)", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 200000, vendorPriceEtb: 100000 });
+
+    const day = addDays(todayInAddis(), 25);
+    const bRes = await createBookingRoute(
+      new Request("http://localhost/api/bookings", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          venueId: f.venue.id,
+          hallIds: [f.hall.id],
+          startTime: `${day}T10:00:00Z`,
+          endTime: `${day}T18:00:00Z`,
+          guestCount: 180,
+        }),
+      })
+    );
+    const booking = await bRes.json();
+
+    // Below 80% venue floor (< 160,000 ETB) is rejected
+    const belowFloorRes = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          purpose: "booking_deposit",
+          provider: "cbe",
+          bookingId: booking.id,
+          receivingAccountId: f.venueReceivingAccount.id,
+          agreedTotalEtb: 150000,
+          amountEtb: 50000,
+          referenceCode: "FT-LOW-FLOOR",
+        }),
+      })
+    );
+    expect(belowFloorRes.status).toBe(400);
+
+    // Pay 50,000 deposit on 200,000 Agreed Total -> Confirm Paid deducts 6,000 (wallet = 4,000)
+    const p1 = (
+      await (
+        await submitPaymentRoute(
+          new NextRequest("http://localhost/api/payments", {
+            method: "POST",
+            headers: authHeaders(f.custAToken),
+            body: JSON.stringify({
+              purpose: "booking_deposit",
+              provider: "cbe",
+              bookingId: booking.id,
+              receivingAccountId: f.venueReceivingAccount.id,
+              agreedTotalEtb: 200000,
+              amountEtb: 50000,
+              referenceCode: "FT-UP-1",
+            }),
+          })
+        )
+      ).json()
+    ).payment;
+    await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${p1.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: p1.id }) }
+    );
+
+    // Customer increases Agreed Total to 250,000 (+50,000 upgrade) and pays remaining 200,000 -> deducts 3% of 50k delta = 1,500 ETB (wallet = 2,500)
+    const p2 = (
+      await (
+        await submitPaymentRoute(
+          new NextRequest("http://localhost/api/payments", {
+            method: "POST",
+            headers: authHeaders(f.custAToken),
+            body: JSON.stringify({
+              purpose: "booking_balance",
+              provider: "cbe",
+              bookingId: booking.id,
+              receivingAccountId: f.venueReceivingAccount.id,
+              agreedTotalEtb: 250000,
+              amountEtb: 200000,
+              referenceCode: "FT-UP-2",
+            }),
+          })
+        )
+      ).json()
+    ).payment;
+    await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${p2.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: p2.id }) }
+    );
+
+    const walletAfterDelta = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+            headers: authHeaders(f.managerToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(walletAfterDelta.balanceEtb).toBe(2500);
+
+    // 3-Tier Config on Vendor: Tier 3 default = 70% floor, 3% cut
+    const vInqRes = await createVendorInquiryRoute(
+      new NextRequest("http://localhost/api/vendor-inquiries", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          vendorId: f.vendor.id,
+          eventDate: day,
+          detail: "Need full wedding photography",
+        }),
+      })
+    );
+    const vInq = (await vInqRes.json()).inquiry;
+
+    // Set Tier 2 Category config for vendor "Photography" -> 5% cut, 75% min floor
+    const catRes = await upsertCategoryConfigRoute(
+      new Request("http://localhost/api/admin/category-configs", {
         method: "PUT",
         headers: authHeaders(f.adminToken),
         body: JSON.stringify({
           partnerType: "vendor",
-          partnerId: f.vendor.id,
-          status: "suspended",
+          category: "Photography",
+          commissionType: "percentage",
+          commissionValue: 5,
+          minPriceFloorPct: 75,
         }),
       })
     );
+    expect(catRes.status).toBe(200);
 
-    const pubVenues2 = await (await listVenuesRoute(new Request("http://localhost/api/venues"))).json();
-    const pubVendors2 = await (
-      await listVendorsRoute(new NextRequest("http://localhost/api/vendors"))
+    // Vendor agreedTotal = 72,000 is now rejected (< 75% of 100k = 75k)
+    const failCatFloorRes = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          purpose: "vendor_deal_payment",
+          provider: "telebirr",
+          vendorInquiryId: vInq.id,
+          receivingAccountId: f.vendorReceivingAccount.id,
+          agreedTotalEtb: 72000,
+          amountEtb: 20000,
+          referenceCode: "TB-CAT-LOW",
+        }),
+      })
+    );
+    expect(failCatFloorRes.status).toBe(400);
+
+    // Tier 1 Partner Override beats Tier 2 Category: set vendor minPriceFloorPctOverride = 65% and commissionValueOverride = 2%
+    await patchVendorRoute(
+      new NextRequest(`http://localhost/api/vendors/${f.vendor.id}`, {
+        method: "PATCH",
+        headers: authHeaders(f.adminToken),
+        body: JSON.stringify({
+          commissionTypeOverride: "percentage",
+          commissionValueOverride: 2,
+          minPriceFloorPctOverride: 65,
+        }),
+      }),
+      { params: Promise.resolve({ id: f.vendor.id }) }
+    );
+
+    const vCheckout = await (
+      await getCheckoutInfoRoute(
+        new NextRequest(`http://localhost/api/payments/checkout-info?vendorInquiryId=${vInq.id}`, {
+          headers: authHeaders(f.custAToken, false),
+        })
+      )
     ).json();
-    expect(pubVenues2.venues.some((v: any) => v.id === f.venue.id)).toBe(false);
-    expect(pubVendors2.vendors.some((v: any) => v.id === f.vendor.id)).toBe(false);
+    expect(vCheckout.settlement.commissionValue).toBe(2);
+    expect(vCheckout.settlement.priceFloor.minPriceFloorPct).toBe(65);
+    expect(vCheckout.settlement.priceFloor.minAgreedTotalEtb).toBe(65000);
+  });
 
-    const hiddenVenueDetail = await getVenueRoute(
+  it("enforces two-stage 10-min checkout hold concurrency (409 w/ remaining mins), lazy expiry, 24h SLA escalation, customer dispute, and mandatory Ops override reason", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 100000 });
+    const day = addDays(todayInAddis(), 30);
+
+    // Person A locks 10m checkout hold for slot
+    const holdARes = await initiateCheckoutHoldRoute(
+      new Request("http://localhost/api/payments/checkout-hold", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          partnerType: "venue",
+          venueId: f.venue.id,
+          hallIds: [f.hall.id],
+          startTime: `${day}T10:00:00Z`,
+          endTime: `${day}T18:00:00Z`,
+          guestCount: 200,
+        }),
+      })
+    );
+    expect(holdARes.status).toBe(201);
+    const holdAData = await holdARes.json();
+    const bookingAId = holdAData.booking.id;
+    expect(holdAData.holdMinutes).toBe(10);
+
+    // Concurrent Person B attempts same hall & time -> 409 Conflict telling them remaining mins
+    const holdBRes = await initiateCheckoutHoldRoute(
+      new Request("http://localhost/api/payments/checkout-hold", {
+        method: "POST",
+        headers: authHeaders(f.custBToken),
+        body: JSON.stringify({
+          partnerType: "venue",
+          venueId: f.venue.id,
+          hallIds: [f.hall.id],
+          startTime: `${day}T10:00:00Z`,
+          endTime: `${day}T18:00:00Z`,
+          guestCount: 150,
+        }),
+      })
+    );
+    expect(holdBRes.status).toBe(409);
+    const holdBErr = await holdBRes.json();
+    expect(holdBErr.retryAfterMinutes).toBeGreaterThanOrEqual(1);
+    expect(holdBErr.error).toMatch(/completing a payment transfer|hold expires/i);
+
+    // Simulate expired 10-min hold -> Person B succeeds lazily
+    await testDb.db
+      .update(bookings)
+      .set({ checkoutHoldExpiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(bookings.id, bookingAId));
+
+    const holdBRetryRes = await initiateCheckoutHoldRoute(
+      new Request("http://localhost/api/payments/checkout-hold", {
+        method: "POST",
+        headers: authHeaders(f.custBToken),
+        body: JSON.stringify({
+          partnerType: "venue",
+          venueId: f.venue.id,
+          hallIds: [f.hall.id],
+          startTime: `${day}T10:00:00Z`,
+          endTime: `${day}T18:00:00Z`,
+          guestCount: 150,
+        }),
+      })
+    );
+    expect(holdBRetryRes.status).toBe(201);
+    const bookingBId = (await holdBRetryRes.json()).booking.id;
+
+    // Person B submits payment reference -> converts hold to Stage 2 pending_verification (24h SLA)
+    const payRes = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.custBToken),
+        body: JSON.stringify({
+          purpose: "booking_deposit",
+          provider: "cbe",
+          bookingId: bookingBId,
+          receivingAccountId: f.venueReceivingAccount.id,
+          agreedTotalEtb: 100000,
+          amountEtb: 25000,
+          referenceCode: "FT-SLA-TEST",
+        }),
+      })
+    );
+    expect(payRes.status).toBe(201);
+    const payment = (await payRes.json()).payment;
+
+    // Backdate verificationDueAt > 24h so payment is escalated (NEVER auto-cancelled)
+    await testDb.db
+      .update(paymentTransactions)
+      .set({ verificationDueAt: new Date(Date.now() - 3600_000) })
+      .where(eq(paymentTransactions.id, payment.id));
+
+    // Customer B submits dispute too
+    const disputeRes = await disputePaymentRoute(
+      new Request(`http://localhost/api/payments/${payment.id}/dispute`, {
+        method: "POST",
+        headers: authHeaders(f.custBToken),
+        body: JSON.stringify({ reason: "Bank app shows settled 25h ago" }),
+      }),
+      { params: Promise.resolve({ id: payment.id }) }
+    );
+    expect(disputeRes.status).toBe(200);
+
+    // Escalated list includes it
+    const escList = await (
+      await listPaymentsRoute(
+        new NextRequest("http://localhost/api/payments?escalatedOnly=true", {
+          headers: authHeaders(f.opsToken, false),
+        })
+      )
+    ).json();
+    expect(escList.payments.some((p: any) => p.id === payment.id)).toBe(true);
+
+    // Ops verification without overrideReason fails (400)
+    const opsNoReasonRes = await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${payment.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.opsToken),
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: payment.id }) }
+    );
+    expect(opsNoReasonRes.status).toBe(400);
+
+    // Ops verification WITH overrideReason succeeds and notifies BOTH customer & manager with the reason
+    const reasonText = "Verified bank statement screenshot directly with manager on call";
+    const opsOverrideRes = await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${payment.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.opsToken),
+        body: JSON.stringify({ action: "approve", overrideReason: reasonText }),
+      }),
+      { params: Promise.resolve({ id: payment.id }) }
+    );
+    expect(opsOverrideRes.status).toBe(200);
+
+    const custNotifs = await testDb.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.accountId, f.customerB.id));
+    const mgrNotifs = await testDb.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.accountId, f.manager.id));
+
+    expect(custNotifs.some((n) => n.body.includes(reasonText))).toBe(true);
+    expect(mgrNotifs.some((n) => n.body.includes(reasonText))).toBe(true);
+  });
+
+  it("does not auto-refund credit on booking cancellation, restricts reversal to ops_admin/super_admin, and hard-locks workspaces when annual subscription is past_due even with +8k credit", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 200000 });
+    const day = addDays(todayInAddis(), 40);
+
+    const booking = await (
+      await createBookingRoute(
+        new Request("http://localhost/api/bookings", {
+          method: "POST",
+          headers: authHeaders(f.custAToken),
+          body: JSON.stringify({
+            venueId: f.venue.id,
+            hallIds: [f.hall.id],
+            startTime: `${day}T10:00:00Z`,
+            endTime: `${day}T18:00:00Z`,
+            guestCount: 200,
+          }),
+        })
+      )
+    ).json();
+
+    const p = (
+      await (
+        await submitPaymentRoute(
+          new NextRequest("http://localhost/api/payments", {
+            method: "POST",
+            headers: authHeaders(f.custAToken),
+            body: JSON.stringify({
+              purpose: "booking_deposit",
+              provider: "cbe",
+              bookingId: booking.id,
+              receivingAccountId: f.venueReceivingAccount.id,
+              agreedTotalEtb: 200000,
+              amountEtb: 50000,
+              referenceCode: "FT-CANCEL-TEST",
+            }),
+          })
+        )
+      ).json()
+    ).payment;
+
+    await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${p.id}/verify`, {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({ action: "approve" }),
+      }),
+      { params: Promise.resolve({ id: p.id }) }
+    );
+
+    // Cancel booking -> credit remains 4,000 ETB (no auto-refund)
+    const cancelRes = await cancelBookingRoute(
+      new Request(`http://localhost/api/bookings/${booking.id}/cancel`, {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({ reason: "Customer rescheduled" }),
+      }),
+      { params: Promise.resolve({ id: booking.id }) }
+    );
+    expect(cancelRes.status).toBe(200);
+
+    const afterCancelWallet = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+            headers: authHeaders(f.managerToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(afterCancelWallet.balanceEtb).toBe(4000);
+
+    // Venue manager / customer CANNOT reverse credit (403)
+    const mgrReverseRes = await adjustCreditRoute(
+      new Request("http://localhost/api/credits/adjust", {
+        method: "POST",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({
+          partnerType: "venue",
+          partnerId: f.venue.id,
+          entryType: "admin_reversal",
+          amountEtb: 4000,
+          note: "Self reversal try",
+        }),
+      })
+    );
+    expect(mgrReverseRes.status).toBe(403);
+
+    // Ops Admin CAN reverse credit -> 4,000 + 4,000 = 8,000 ETB
+    const opsReverseRes = await adjustCreditRoute(
+      new Request("http://localhost/api/credits/adjust", {
+        method: "POST",
+        headers: authHeaders(f.opsToken),
+        body: JSON.stringify({
+          partnerType: "venue",
+          partnerId: f.venue.id,
+          entryType: "admin_reversal",
+          amountEtb: 4000,
+          referenceType: "booking",
+          referenceId: booking.id,
+          note: "Verified mutual cancellation reversal",
+        }),
+      })
+    );
+    expect(opsReverseRes.status).toBe(200);
+    const revWallet = (await opsReverseRes.json()).wallet;
+    expect(revWallet.balanceEtb).toBe(8000);
+
+    // Set annual subscription period expired (past_due) -> HARD-LOCKED at +8,000 ETB credit!
+    await testDb.db
+      .update(subscriptions)
+      .set({
+        status: "past_due",
+        currentPeriodEnd: new Date(Date.now() - 86400_000),
+      })
+      .where(
+        and(
+          eq(subscriptions.partnerType, "venue"),
+          eq(subscriptions.partnerId, f.venue.id)
+        )
+      );
+
+    // Hidden from public discovery
+    const lockedVenueGetRes = await getVenueRoute(
       new Request(`http://localhost/api/venues/${f.venue.id}`),
       { params: Promise.resolve({ id: f.venue.id }) }
     );
-    expect(hiddenVenueDetail.status).toBe(404);
+    expect(lockedVenueGetRes.status).toBe(404);
 
-    // 3. Submit & verify annual subscription payment -> partner visibility restored
-    const subPayRes = await submitPaymentRoute(
+    // Blocked from partner dashboard edits (403 SUBSCRIPTION_LOCKED)
+    const lockedEditRes = await updateVenueRoute(
+      new Request(`http://localhost/api/venues/${f.venue.id}`, {
+        method: "PUT",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({ description: "Edit while locked" }),
+      }),
+      { params: Promise.resolve({ id: f.venue.id }) }
+    );
+    expect(lockedEditRes.status).toBe(403);
+    const lockedErr = await lockedEditRes.json();
+    expect(lockedErr.code).toBe("SUBSCRIPTION_LOCKED");
+
+    // Partner CAN pay annual_subscription (12,000 ETB) and unlock upon verification
+    const renewPayRes = await submitPaymentRoute(
       new NextRequest("http://localhost/api/payments", {
         method: "POST",
         headers: authHeaders(f.managerToken),
         body: JSON.stringify({
           purpose: "annual_subscription",
+          provider: "cbe",
           partnerType: "venue",
           partnerId: f.venue.id,
-          provider: "cbe",
-          referenceCode: "CBE-SUB-2026",
+          amountEtb: 12000,
+          referenceCode: "SUB-RENEW-2026",
         }),
       })
     );
-    expect(subPayRes.status).toBe(201);
-    const { payment: subPay } = await subPayRes.json();
-    await verifyPaymentRoute(
-      new NextRequest(`http://localhost/api/payments/${subPay.id}/verify`, {
+    expect(renewPayRes.status).toBe(201);
+    const renewPay = (await renewPayRes.json()).payment;
+
+    const approveRenewRes = await verifyPaymentRoute(
+      new NextRequest(`http://localhost/api/payments/${renewPay.id}/verify`, {
         method: "POST",
         headers: authHeaders(f.opsToken),
         body: JSON.stringify({ action: "approve" }),
       }),
-      { params: Promise.resolve({ id: subPay.id }) }
+      { params: Promise.resolve({ id: renewPay.id }) }
     );
+    expect(approveRenewRes.status).toBe(200);
 
-    const pubVenues3 = await (await listVenuesRoute(new Request("http://localhost/api/venues"))).json();
-    expect(pubVenues3.venues.some((v: any) => v.id === f.venue.id)).toBe(true);
-
-    // Restore vendor subscription & test HTTP boost hardening + expiry ranking
-    await updateSubscriptionRoute(
-      new NextRequest("http://localhost/api/subscriptions", {
+    // Now unlocked and balance (+8,000 ETB) preserved!
+    const unlockedEditRes = await updateVenueRoute(
+      new Request(`http://localhost/api/venues/${f.venue.id}`, {
         method: "PUT",
+        headers: authHeaders(f.managerToken),
+        body: JSON.stringify({ description: "Edit after subscription renewal" }),
+      }),
+      { params: Promise.resolve({ id: f.venue.id }) }
+    );
+    expect(unlockedEditRes.status).toBe(200);
+
+    const wPreserved = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=venue&partnerId=${f.venue.id}`, {
+            headers: authHeaders(f.managerToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(wPreserved.balanceEtb).toBe(8000);
+  });
+
+  it("supports Vendor multi-message chat, quotes, same-date non-exclusive deals, anti-leakage normalization, custom rules, sandbox, and contact unlock after payment", async () => {
+    const f = await seedMarketplaceFixture({ vendorPriceEtb: 100000 });
+    const sharedDate = addDays(todayInAddis(), 18);
+
+    // Public vendor phone/email redacted before confirmation
+    const pubVend = await (
+      await getVendorRoute(new NextRequest(`http://localhost/api/vendors/${f.vendor.id}`), {
+        params: Promise.resolve({ id: f.vendor.id }),
+      })
+    ).json();
+    expect(pubVend.vendor.phone).toBeNull();
+    expect(pubVend.vendor.email).toBeNull();
+
+    // Super admin creates custom rule & allowlist + tests sandbox (incl. ReDoS guard)
+    const badRegexRes = await createModRuleRoute(
+      new Request("http://localhost/api/admin/moderation/rules", {
+        method: "POST",
         headers: authHeaders(f.adminToken),
         body: JSON.stringify({
-          partnerType: "vendor",
-          partnerId: f.vendor.id,
-          status: "active",
+          name: "Unsafe ReDoS",
+          ruleType: "regex",
+          pattern: "(a+)+$",
+          action: "warn_and_flag",
         }),
       })
     );
+    expect(badRegexRes.status).toBe(400);
 
-    // Unapproved vendor owner HTTP self-boost MUST fail with 403
-    const selfBoostRes = await boostVendorRoute(
-      new NextRequest(`http://localhost/api/vendors/${f.vendor.id}/boost`, {
+    const kwRuleRes = await createModRuleRoute(
+      new Request("http://localhost/api/admin/moderation/rules", {
+        method: "POST",
+        headers: authHeaders(f.adminToken),
+        body: JSON.stringify({
+          name: "External Pay Phrase",
+          ruleType: "keyword",
+          pattern: "pay me cash outside",
+          action: "warn_and_flag",
+        }),
+      })
+    );
+    expect(kwRuleRes.status).toBe(201);
+
+    const allowRuleRes = await createModRuleRoute(
+      new Request("http://localhost/api/admin/moderation/rules", {
+        method: "POST",
+        headers: authHeaders(f.adminToken),
+        body: JSON.stringify({
+          name: "Table Count Phrase",
+          ruleType: "allowlist",
+          pattern: "table 200",
+          action: "warn_and_flag",
+        }),
+      })
+    );
+    expect(allowRuleRes.status).toBe(201);
+
+    const sandboxData = await (
+      await testModSampleRoute(
+        new Request("http://localhost/api/admin/moderation/test", {
+          method: "POST",
+          headers: authHeaders(f.adminToken),
+          body: JSON.stringify({
+            sampleText: "Let's pay me cash outside via zero nine one one 223344",
+          }),
+        })
+      )
+    ).json();
+    expect(sandboxData.result.flagged).toBe(true);
+    expect(sandboxData.result.matchedReasons.length).toBeGreaterThanOrEqual(2);
+
+    // Two different customers inquire same date with the same vendor (no venue-style exclusivity lock)
+    const inqARes = await createVendorInquiryRoute(
+      new NextRequest("http://localhost/api/vendor-inquiries", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          vendorId: f.vendor.id,
+          eventDate: sharedDate,
+          detail: "Morning wedding shoot on same date",
+        }),
+      })
+    );
+    expect(inqARes.status).toBe(201);
+    const inqA = (await inqARes.json()).inquiry;
+
+    const inqBRes = await createVendorInquiryRoute(
+      new NextRequest("http://localhost/api/vendor-inquiries", {
+        method: "POST",
+        headers: authHeaders(f.custBToken),
+        body: JSON.stringify({
+          vendorId: f.vendor.id,
+          eventDate: sharedDate,
+          detail: "Evening reception crew on same date",
+        }),
+      })
+    );
+    expect(inqBRes.status).toBe(201);
+    const inqB = (await inqBRes.json()).inquiry;
+
+    // Customer A sends Amharic/spaced obfuscated phone in vendor chat -> Option C delivers + consumer liability warning + flag logged
+    const leakMsgRes = await sendVendorMessageRoute(
+      new NextRequest(`http://localhost/api/vendor-inquiries/${inqA.id}/messages`, {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          content: "Call zero nine one two 345678 before confirming",
+        }),
+      }),
+      { params: Promise.resolve({ id: inqA.id }) }
+    );
+    expect(leakMsgRes.status).toBe(201);
+    const leakPayload = await leakMsgRes.json();
+    expect(leakPayload.message.moderationFlagged).toBe(true);
+    expect(leakPayload.moderationWarning).toMatch(/not liable|agreement/i);
+
+    // Ops admin sees full chat inspector & flagged queue
+    const flagsRes = await listModFlagsRoute(
+      new Request("http://localhost/api/admin/moderation/flags", {
+        headers: authHeaders(f.opsToken, false),
+      })
+    );
+    const flags = (await flagsRes.json()).flags;
+    expect(flags.length).toBeGreaterThanOrEqual(1);
+
+    const chatsRes = await listAdminChatsRoute(
+      new Request("http://localhost/api/admin/moderation/chats", {
+        headers: authHeaders(f.opsToken, false),
+      })
+    );
+    const threads = (await chatsRes.json()).threads;
+    expect(threads.some((t: any) => t.threadId === inqA.id)).toBe(true);
+
+    // Ops marks flag as false positive
+    const reviewRes = await reviewModFlagRoute(
+      new Request("http://localhost/api/admin/moderation/flags", {
+        method: "PATCH",
+        headers: authHeaders(f.opsToken),
+        body: JSON.stringify({ flagId: flags[0].id, status: "false_positive" }),
+      })
+    );
+    expect(reviewRes.status).toBe(200);
+
+    // Vendor replies with price quote (100,000 ETB total, 30,000 ETB deposit)
+    const quoteRes = await sendVendorMessageRoute(
+      new NextRequest(`http://localhost/api/vendor-inquiries/${inqA.id}/messages`, {
         method: "POST",
         headers: authHeaders(f.vendorToken),
-        body: JSON.stringify({ boostStatus: "boosted", boostScore: 99 }),
+        body: JSON.stringify({
+          content: "Here is our official crew quote for your morning shoot.",
+          quotedTotalEtb: 100000,
+          quotedDepositEtb: 30000,
+        }),
+      }),
+      { params: Promise.resolve({ id: inqA.id }) }
+    );
+    expect(quoteRes.status).toBe(201);
+
+    // Customer A pays both inquiries on same date -> Confirm Paid succeeds for BOTH (3% on 100k = 3,000 each; vendor wallet 10k -> 4k)
+    for (const [idx, inq, tok] of [
+      [1, inqA, f.custAToken] as const,
+      [2, inqB, f.custBToken] as const,
+    ]) {
+      const holdRes = await initiateCheckoutHoldRoute(
+        new Request("http://localhost/api/payments/checkout-hold", {
+          method: "POST",
+          headers: authHeaders(tok),
+          body: JSON.stringify({ partnerType: "vendor", vendorInquiryId: inq.id }),
+        })
+      );
+      expect(holdRes.status).toBe(201);
+
+      const payRes = await submitPaymentRoute(
+        new NextRequest("http://localhost/api/payments", {
+          method: "POST",
+          headers: authHeaders(tok),
+          body: JSON.stringify({
+            purpose: "vendor_deal_payment",
+            provider: "telebirr",
+            vendorInquiryId: inq.id,
+            receivingAccountId: f.vendorReceivingAccount.id,
+            agreedTotalEtb: 100000,
+            amountEtb: 30000,
+            referenceCode: `TB-VEND-${idx}`,
+          }),
+        })
+      );
+      expect(payRes.status).toBe(201);
+      const payment = (await payRes.json()).payment;
+
+      const confirmRes = await verifyPaymentRoute(
+        new NextRequest(`http://localhost/api/payments/${payment.id}/verify`, {
+          method: "POST",
+          headers: authHeaders(f.vendorToken),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ id: payment.id }) }
+      );
+      expect(confirmRes.status).toBe(200);
+    }
+
+    const vendWallet = (
+      await (
+        await getCreditsRoute(
+          new Request(`http://localhost/api/credits?partnerType=vendor&partnerId=${f.vendor.id}`, {
+            headers: authHeaders(f.vendorToken, false),
+          })
+        )
+      ).json()
+    ).wallet;
+    expect(vendWallet.balanceEtb).toBe(4000);
+
+    // Once deal A is confirmed & paid: (1) phone/email unlocked for Customer A, (2) contact sharing in chat passes without warnings!
+    const unlockedVendRes = await getVendorRoute(
+      new NextRequest(`http://localhost/api/vendors/${f.vendor.id}`, {
+        headers: authHeaders(f.custAToken, false),
       }),
       { params: Promise.resolve({ id: f.vendor.id }) }
     );
-    expect(selfBoostRes.status).toBe(403);
+    expect((await unlockedVendRes.json()).vendor.phone).toBe("+251911999888");
 
-    // Add a second vendor so we can test ranking before/after paid boost & expiry
-    const secondOwner = await createAccount({
-      name: "Second Vendor Owner",
-      phone: "+251911000099",
-      role: "vendor",
-    });
-    const v2 = await createVendor({
-      ownerId: secondOwner.id,
-      name: "Zema Sound",
-      category: "Catering",
-      area: "Bole",
-    });
-
-    // Purchase premium_boost for first vendor & verify by ops -> ranks #1 with boostExpiresAt in future
-    const boostPayRes = await submitPaymentRoute(
-      new NextRequest("http://localhost/api/payments", {
+    const postPayMsgRes = await sendVendorMessageRoute(
+      new NextRequest(`http://localhost/api/vendor-inquiries/${inqA.id}/messages`, {
         method: "POST",
         headers: authHeaders(f.vendorToken),
         body: JSON.stringify({
-          purpose: "premium_boost",
-          partnerType: "vendor",
-          partnerId: f.vendor.id,
-          provider: "telebirr",
-          referenceCode: "TB-BOOST-01",
+          content: "All set! Reach my producer on +251911999888 or @zemastudio",
         }),
-      })
-    );
-    expect(boostPayRes.status).toBe(201);
-    const { payment: boostPay } = await boostPayRes.json();
-    await verifyPaymentRoute(
-      new NextRequest(`http://localhost/api/payments/${boostPay.id}/verify`, {
-        method: "POST",
-        headers: authHeaders(f.opsToken),
-        body: JSON.stringify({ action: "approve" }),
       }),
-      { params: Promise.resolve({ id: boostPay.id }) }
+      { params: Promise.resolve({ id: inqA.id }) }
     );
-
-    const ranked1 = await (
-      await listVendorsRoute(new NextRequest("http://localhost/api/vendors"))
-    ).json();
-    expect(ranked1.vendors[0].id).toBe(f.vendor.id);
-    expect(ranked1.vendors[0].boostStatus).toBe("boosted");
-
-    // Simulate expired boost -> v2 (created later) ranks ahead of expired vendor
-    await testDb.db
-      .update(vendors)
-      .set({ boostExpiresAt: new Date(Date.now() - 3600 * 1000) })
-      .where(eq(vendors.id, f.vendor.id));
-
-    const ranked2 = await (
-      await listVendorsRoute(new NextRequest("http://localhost/api/vendors"))
-    ).json();
-    expect(ranked2.vendors[0].id).toBe(v2.id);
-
-    // Admin global settlement settings update sanity check
-    const settingsUpdate = await updateSettlementSettingsRoute(
-      new NextRequest("http://localhost/api/admin/settlement-settings", {
-        method: "PUT",
-        headers: authHeaders(f.adminToken),
-        body: JSON.stringify({ defaultCommissionValue: 8 }),
-      })
-    );
-    expect(settingsUpdate.status).toBe(200);
-    const getSet = await getSettlementSettingsRoute(
-      new NextRequest("http://localhost/api/admin/settlement-settings", {
-        headers: authHeaders(f.adminToken, false),
-      })
-    );
-    const getSetJson = await getSet.json();
-    expect(getSetJson.settings.defaultCommissionValue).toBe(8);
-    expect(auditLogs).toBeDefined();
-    expect(subscriptions).toBeDefined();
-    expect(venues).toBeDefined();
+    expect(postPayMsgRes.status).toBe(201);
+    const postPayData = await postPayMsgRes.json();
+    expect(postPayData.message.moderationFlagged).toBe(false);
+    expect(postPayData.moderationWarning).toBeNull();
   });
 });

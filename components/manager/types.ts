@@ -107,6 +107,11 @@ export interface InquiryMessageItem {
   conversationId: string;
   senderId: string;
   content: string;
+  attachmentUrl?: string | null;
+  quotedTotalEtb?: number | null;
+  quotedDepositEtb?: number | null;
+  moderationFlagged?: boolean;
+  moderationWarningCode?: string | null;
   createdAt: string;
 }
 
@@ -168,5 +173,8 @@ export interface VenueKpisData {
     verified: boolean;
     boostStatus: string;
     subscriptionStatus: string;
+    subscriptionLocked?: boolean;
+    creditBalanceEtb?: number;
+    isCreditListed?: boolean;
   };
 }

@@ -12,8 +12,11 @@ export function CustomerPayments() {
   const [loading, setLoading] = useState(true);
   const [serverPayments, setServerPayments] = useState<any[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [disputingId, setDisputingId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadPayments = () => {
+    setLoading(true);
     fetch("/api/payments")
       .then(async (res) => {
         if (res.status === 401) return { payments: [] };
@@ -26,15 +29,45 @@ export function CustomerPayments() {
       })
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Unable to load payments"))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadPayments();
   }, []);
+
+  const handleDispute = async (paymentId: string) => {
+    const reason = window.prompt(
+      "Why are you escalating this transfer? (e.g. Sent ETB 50,000 via Telebirr 12 hours ago, provider hasn't confirmed)"
+    );
+    if (!reason || !reason.trim()) return;
+    setDisputingId(paymentId);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`/api/payments/${paymentId}/dispute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to submit dispute");
+      setStatusMsg("Dispute escalated to Yabota Operations Admin for verification.");
+      loadPayments();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to escalate dispute");
+    } finally {
+      setDisputingId(null);
+    }
+  };
 
   return (
     <div className="page-stack">
       <PageHeading
         title="Payment history"
-        description="Transfers and split checkouts recorded for your Yabota account."
+        description="Direct transfers reported to venues and vendors for your Yabota account."
       />
       {errorMsg && <div className="conflict-alert">{errorMsg}</div>}
+      {statusMsg && <div className="success-message">{statusMsg}</div>}
       {loading ? (
         <section className="card">
           <p>Loading payments...</p>
@@ -43,8 +76,7 @@ export function CustomerPayments() {
         <section className="card empty-state">
           <h2>No payment records yet</h2>
           <p>
-            When you submit a Telebirr/CBE deposit reference or split checkout for a booking, it will
-            appear here.
+            When you report a bank or Telebirr transfer to a venue or vendor, it will appear here.
           </p>
           <Link className="btn btn-primary" href="/my-bookings">
             View My Bookings
@@ -52,40 +84,69 @@ export function CustomerPayments() {
         </section>
       ) : (
         <div className="stacked-list">
-          {serverPayments.map((p) => (
-            <article className="card inquiry-row" key={p.id}>
-              <div>
-                <p className="eyebrow">
-                  {p.purpose?.replace("_", " ")} · {p.settlementMode?.replace(/_/g, " ")} ·{" "}
-                  {p.provider?.toUpperCase()}
-                </p>
-                <h2>
-                  {p.venueName || "Yabota Payment"} — {formatETB(p.amountEtb, locale)}
-                </h2>
-                <p>
-                  Ref: <code>{p.referenceCode}</code> · {new Date(p.createdAt).toLocaleString()}
-                </p>
-                {p.rejectionReason && <p className="field-error-text">Reason: {p.rejectionReason}</p>}
-              </div>
-              <div className="inquiry-row-side">
-                <StatusBadge
-                  status={
-                    p.status === "succeeded"
-                      ? "Confirmed"
-                      : p.status === "rejected"
-                      ? "Declined"
-                      : "Pending"
-                  }
-                  locale={locale}
-                />
-                {p.bookingId && (
-                  <Link className="btn btn-secondary" href={`/payments/deposit?booking=${p.bookingId}`}>
-                    View Checkout
-                  </Link>
-                )}
-              </div>
-            </article>
-          ))}
+          {serverPayments.map((p) => {
+            const checkoutHref = p.bookingId
+              ? `/payments/deposit?booking=${p.bookingId}`
+              : p.vendorInquiryId
+              ? `/payments/deposit?vendorInquiry=${p.vendorInquiryId}`
+              : null;
+
+            return (
+              <article className="card inquiry-row" key={p.id}>
+                <div>
+                  <p className="eyebrow">
+                    {String(p.purpose || "").replace(/_/g, " ")} ·{" "}
+                    {String(p.provider || "").toUpperCase()}
+                  </p>
+                  <h2>
+                    {p.venueName || "Yabota Payment"} — {formatETB(p.amountEtb, locale)}
+                  </h2>
+                  <p>
+                    Ref: <code>{p.referenceCode}</code> · {new Date(p.createdAt).toLocaleString()}
+                    {p.agreedTotalEtb
+                      ? ` · Total Agreed: ${formatETB(p.agreedTotalEtb, locale)}`
+                      : ""}
+                  </p>
+                  {p.customerDisputedAt && (
+                    <p className="small-note" style={{ color: "#92400e" }}>
+                      Disputed &amp; escalated to Ops: {p.customerDisputeReason || "Pending Ops review"}
+                    </p>
+                  )}
+                  {p.rejectionReason && (
+                    <p className="field-error-text">Reason: {p.rejectionReason}</p>
+                  )}
+                </div>
+                <div className="inquiry-row-side" style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "flex-end" }}>
+                  <StatusBadge
+                    status={
+                      p.status === "succeeded"
+                        ? "Confirmed"
+                        : p.status === "rejected"
+                        ? "Declined"
+                        : "Pending"
+                    }
+                    locale={locale}
+                  />
+                  {checkoutHref && (
+                    <Link className="btn btn-secondary" href={checkoutHref}>
+                      View Checkout
+                    </Link>
+                  )}
+                  {p.status === "pending_verification" && !p.customerDisputedAt && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={disputingId === p.id}
+                      onClick={() => handleDispute(p.id)}
+                      style={{ fontSize: "12px" }}
+                    >
+                      {disputingId === p.id ? "Escalating..." : "Dispute / Provider Hasn't Confirmed"}
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

@@ -18,6 +18,8 @@ export function ChatThread({
   myId,
   initialDraft = "",
   hint,
+  moderationWarning,
+  isManagerRole,
   sending,
   onSend,
 }: {
@@ -25,6 +27,8 @@ export function ChatThread({
   myId: string | undefined;
   initialDraft?: string;
   hint?: string;
+  moderationWarning?: string | null;
+  isManagerRole?: boolean;
   sending?: boolean;
   /** Return false to keep the draft (e.g. when sending failed). */
   onSend: (text: string) => Promise<boolean> | boolean;
@@ -68,6 +72,19 @@ export function ChatThread({
             <View style={[styles.bubbleRow, mine ? styles.right : styles.left]}>
               <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
                 <Text color={mine ? colors.white : colors.ink}>{item.content}</Text>
+                {item.quotedTotalEtb ? (
+                  <Text variant="caption" color={mine ? colors.tealSoft : colors.teal} style={styles.time}>
+                    Quote: ETB {item.quotedTotalEtb.toLocaleString()}
+                    {item.quotedDepositEtb ? ` · Dep ETB ${item.quotedDepositEtb.toLocaleString()}` : ""}
+                  </Text>
+                ) : null}
+                {item.moderationFlagged ? (
+                  <Text variant="caption" color={mine ? colors.warningBg : colors.warning} style={styles.time}>
+                    {isManagerRole
+                      ? "Partner notice: Off-platform contact violates partner agreement."
+                      : "Safety notice: Yabota is not liable for off-platform payments."}
+                  </Text>
+                ) : null}
                 <Text variant="caption" color={mine ? colors.tealSoft : colors.muted} style={styles.time}>
                   {formatChatTime(item.createdAt, locale)}
                 </Text>
@@ -76,6 +93,13 @@ export function ChatThread({
           );
         }}
       />
+      {moderationWarning ? (
+        <View style={{ backgroundColor: colors.warningBg, paddingHorizontal: space.md, paddingVertical: space.xs }}>
+          <Text variant="caption" color={colors.warning}>
+            {moderationWarning}
+          </Text>
+        </View>
+      ) : null}
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, space.sm) }]}>
         <TextInput
           value={draft}

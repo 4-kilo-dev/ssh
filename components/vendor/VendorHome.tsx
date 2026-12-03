@@ -39,8 +39,11 @@ interface VendorBackendKpis {
   };
   billing: {
     subscriptionStatus: string;
+    subscriptionLocked?: boolean;
     renewalDaysRemaining: number | null;
     annualFeeEtb: number;
+    creditBalanceEtb?: number;
+    isCreditListed?: boolean;
     openStatementsCount: number;
     openStatementsEtb: number;
     overdueStatementsCount: number;
@@ -239,32 +242,36 @@ export function VendorHome() {
 
           <article className="kpi-metric-card accent-amber">
             <div className="kpi-metric-label">
-              <span>Billing &amp; Subscription</span>
+              <span>Credit Wallet &amp; Subscription</span>
               <ShieldCheck size={14} aria-hidden="true" />
             </div>
-            <div className="kpi-metric-value">
-              {formatETB(backendKpis?.billing.openStatementsEtb ?? 0, locale)}
+            <div
+              className="kpi-metric-value"
+              style={{
+                color:
+                  backendKpis && backendKpis.billing.isCreditListed === false
+                    ? "#b91c1c"
+                    : "inherit",
+              }}
+            >
+              {formatETB(backendKpis?.billing.creditBalanceEtb ?? 0, locale)}
             </div>
             <div className="kpi-metric-sub">
               {backendKpis ? (
                 <>
+                  Status:{" "}
+                  <strong>
+                    {backendKpis.billing.isCreditListed === false ? "Delisted (Top up needed)" : "Credit Listed"}
+                  </strong>
+                  <br />
                   Sub: <strong>{backendKpis.billing.subscriptionStatus.replace(/_/g, " ")}</strong>
                   {backendKpis.billing.renewalDaysRemaining !== null
                     ? ` (${backendKpis.billing.renewalDaysRemaining}d left)`
                     : ""}
-                  <br />
-                  Open stmts: <strong>{backendKpis.billing.openStatementsCount}</strong> · Overdue:{" "}
-                  <strong
-                    style={{
-                      color: backendKpis.billing.overdueStatementsCount > 0 ? "#b91c1c" : "inherit",
-                    }}
-                  >
-                    {backendKpis.billing.overdueStatementsCount}
-                  </strong>{" "}
-                  · Settled: {formatETB(backendKpis.billing.settledPaymentsEtb, locale)}
+                  {" · "}Annual: {formatETB(backendKpis.billing.annualFeeEtb, locale)}
                 </>
               ) : (
-                <>No billing statements yet.</>
+                <>Starter credit wallet initializing.</>
               )}
             </div>
           </article>
@@ -283,8 +290,8 @@ export function VendorHome() {
           <CheckCircle2 aria-hidden="true" />
         </article>
         <article className="card stat-card">
-          <span>{t("feesDue", locale)}</span>
-          <strong>{formatETB(backendKpis?.billing.openStatementsEtb ?? 0, locale)}</strong>
+          <span>Commission Credits</span>
+          <strong>{formatETB(backendKpis?.billing.creditBalanceEtb ?? 0, locale)}</strong>
           <CircleDollarSign aria-hidden="true" />
         </article>
       </div>
@@ -301,8 +308,8 @@ export function VendorHome() {
         <Link className="card quick-link" href="/vendor/fee-statements">
           <CircleDollarSign aria-hidden="true" />
           <span>
-            <strong>{t("feeStatements", locale)}</strong>
-            <small>Subscriptions, statements, and payment tracking</small>
+            <strong>Credits &amp; Receiving Accounts</strong>
+            <small>Top up credits, bank/Telebirr accounts &amp; subscription</small>
           </span>
           <ArrowRight aria-hidden="true" />
         </Link>

@@ -146,3 +146,53 @@ export const supportApi = {
   create: async (input: { category: string; subject: string; message: string }) =>
     (await api<{ ticket: SupportTicket }>("/api/support/tickets", { method: "POST", body: input })).ticket,
 };
+
+export const creditApi = {
+  wallet: (partnerType?: "venue" | "vendor", partnerId?: string) => {
+    const q = new URLSearchParams();
+    if (partnerType) q.set("partnerType", partnerType);
+    if (partnerId) q.set("partnerId", partnerId);
+    const qs = q.toString();
+    return api<{ wallet?: import("./types").CreditWallet; wallets?: import("./types").CreditWallet[]; subscriptionLocked?: boolean }>(
+      `/api/credits${qs ? `?${qs}` : ""}`
+    );
+  },
+};
+
+export const receivingAccountApi = {
+  list: (partnerType: "venue" | "vendor", partnerId: string) =>
+    api<{ accounts: import("./types").ReceivingAccount[] }>(
+      `/api/receiving-accounts?partnerType=${partnerType}&partnerId=${encodeURIComponent(partnerId)}`
+    ).then((r) => r.accounts),
+};
+
+export const paymentApi = {
+  checkoutHold: (body: { partnerType: "venue" | "vendor"; bookingId?: string; vendorInquiryId?: string }) =>
+    api<any>("/api/payments/checkout-hold", { method: "POST", body }),
+  checkoutInfo: (params: { bookingId?: string; vendorInquiryId?: string }) => {
+    const q = new URLSearchParams();
+    if (params.bookingId) q.set("bookingId", params.bookingId);
+    if (params.vendorInquiryId) q.set("vendorInquiryId", params.vendorInquiryId);
+    return api<import("./types").CheckoutInfoResponse>(`/api/payments/checkout-info?${q.toString()}`);
+  },
+  submit: (body: {
+    purpose: string;
+    provider: string;
+    bookingId?: string;
+    vendorInquiryId?: string;
+    receivingAccountId?: string;
+    agreedTotalEtb?: number;
+    amountEtb: number;
+    referenceCode: string;
+  }) => api<{ payment: import("./types").PaymentTransactionItem }>("/api/payments", { method: "POST", body }),
+  verify: (paymentId: string, action: "approve" | "reject", rejectionReason?: string) =>
+    api<{ payment: import("./types").PaymentTransactionItem }>(`/api/payments/${encodeURIComponent(paymentId)}/verify`, {
+      method: "POST",
+      body: { action, rejectionReason },
+    }),
+  dispute: (paymentId: string, reason: string) =>
+    api<{ payment: import("./types").PaymentTransactionItem }>(`/api/payments/${encodeURIComponent(paymentId)}/dispute`, {
+      method: "POST",
+      body: { reason },
+    }),
+};

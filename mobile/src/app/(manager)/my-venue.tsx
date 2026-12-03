@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { venueApi } from "@/api/endpoints";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { creditApi, venueApi } from "@/api/endpoints";
 import { useMyVenue, usePullRefresh, useVenue } from "@/api/queries";
 import { SETTING_ICON } from "@/features/hallSetting";
 import { VenueForm } from "@/features/VenueForm";
@@ -25,6 +25,11 @@ export default function MyVenue() {
   const venueQ = useMyVenue();
   const venue = venueQ.data ?? null;
   const detailQ = useVenue(venue?.id);
+  const creditQ = useQuery({
+    queryKey: ["credit-wallet", "venue", venue?.id],
+    queryFn: () => creditApi.wallet("venue", venue!.id),
+    enabled: Boolean(venue?.id),
+  });
   const [createError, setCreateError] = useState<string | null>(null);
   const { refreshing, onRefresh } = usePullRefresh(async () => {
     await Promise.all([venueQ.refetch(), detailQ.refetch()]);
@@ -99,6 +104,20 @@ export default function MyVenue() {
             <Text variant="caption">
               {venue.area} · {venue.type}
             </Text>
+            {creditQ.data?.wallet ? (
+              <Notice tone={creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0 ? "info" : "warning"}>
+                Commission Credits: ETB {creditQ.data.wallet.balanceEtb.toLocaleString()} (
+                {creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0
+                  ? "Listed"
+                  : "Delisted — Top up via web dashboard"}
+                )
+              </Notice>
+            ) : null}
+            {creditQ.data?.subscriptionLocked ? (
+              <Notice tone="danger">
+                Annual subscription due — renew via the web Venue Dashboard to unlock tools &amp; listing.
+              </Notice>
+            ) : null}
             <View style={styles.buttons}>
               <Button
                 title={t("editVenue")}

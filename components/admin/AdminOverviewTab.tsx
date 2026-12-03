@@ -248,7 +248,7 @@ export function AdminOverviewTab({
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted)" }}>
-              Settlements &amp; Payouts
+              Credits &amp; Revenue
             </span>
             <Wallet size={16} style={{ color: "var(--teal)" }} />
           </div>
@@ -256,9 +256,9 @@ export function AdminOverviewTab({
             ETB {Number(overview?.settledPlatformRevenueEtb ?? 0).toLocaleString()}
           </div>
           <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
-            Pending verify: <strong>{overview?.pendingPaymentsCount ?? 0}</strong> • Payouts due:{" "}
-            <strong>{overview?.pendingPayoutsCount ?? 0}</strong> (ETB{" "}
-            {Number(overview?.pendingPayoutsEtb ?? 0).toLocaleString()})
+            Pending verify: <strong>{overview?.pendingPaymentsCount ?? 0}</strong> • Low/Delisted:{" "}
+            <strong>{overview?.lowCreditPartnersCount ?? 0}</strong> ({overview?.delistedPartnersCount ?? 0} delisted) • Flags:{" "}
+            <strong>{overview?.openModerationFlagsCount ?? 0}</strong>
           </div>
         </div>
       </section>
@@ -369,29 +369,26 @@ export function AdminOverviewTab({
                 ).toLocaleString()}
               </div>
               <div className="kpi-metric-sub">
-                Comm: <strong>ETB {superAdminMetrics.revenueBySource.commissionsSettledEtb.toLocaleString()}</strong> · Subs:{" "}
+                Top-ups: <strong>ETB {(superAdminMetrics.revenueBySource.creditTopupsSettledEtb ?? 0).toLocaleString()}</strong> · Subs:{" "}
                 <strong>ETB {superAdminMetrics.revenueBySource.subscriptionsSettledEtb.toLocaleString()}</strong> · Boosts:{" "}
                 <strong>ETB {superAdminMetrics.revenueBySource.boostsSettledEtb.toLocaleString()}</strong>
                 <br />
-                Invoiced: ETB {superAdminMetrics.revenueBySource.commissionsInvoicedEtb.toLocaleString()} · Unbilled: ETB{" "}
-                {superAdminMetrics.revenueBySource.commissionsUnbilledEtb.toLocaleString()}
+                Credits Consumed: ETB {(superAdminMetrics.revenueBySource.creditsConsumedEtb ?? 0).toLocaleString()} · Comm:{" "}
+                ETB {superAdminMetrics.revenueBySource.commissionsSettledEtb.toLocaleString()}
               </div>
             </div>
 
             <div className="kpi-metric-card accent-amber">
               <div className="kpi-metric-label">
-                <span>Receivables &amp; Risk</span>
+                <span>Credit Risk &amp; Moderation</span>
                 <AlertTriangle size={14} />
               </div>
               <div className="kpi-metric-value">
-                ETB {superAdminMetrics.receivablesRisk.openStatementsEtb.toLocaleString()}
+                {opsMetrics?.queues.lowCreditPartnersCount ?? 0} call queue · {opsMetrics?.queues.escalatedPaymentsCount ?? 0} escalated
               </div>
               <div className="kpi-metric-sub">
-                Open stmts: <strong>{superAdminMetrics.receivablesRisk.openStatementsCount}</strong> · Overdue:{" "}
-                <strong style={{ color: superAdminMetrics.receivablesRisk.overdueStatementsCount > 0 ? "#b91c1c" : "inherit" }}>
-                  {superAdminMetrics.receivablesRisk.overdueStatementsCount}
-                </strong>{" "}
-                (ETB {superAdminMetrics.receivablesRisk.overdueStatementsEtb.toLocaleString()})
+                Delisted partners: <strong style={{ color: (opsMetrics?.queues.delistedPartnersCount ?? 0) > 0 ? "#b91c1c" : "inherit" }}>{opsMetrics?.queues.delistedPartnersCount ?? 0}</strong> ·
+                Open leakage flags: <strong>{opsMetrics?.queues.openModerationFlagsCount ?? 0}</strong>
                 <br />
                 Past-due/susp subs:{" "}
                 <strong>{superAdminMetrics.receivablesRisk.pastDueOrSuspendedSubsCount}</strong> · Payment reject rate:{" "}
@@ -503,16 +500,16 @@ export function AdminOverviewTab({
           <div className="kpi-grid-3">
             <div className="kpi-metric-card accent-amber">
               <div className="kpi-metric-label">
-                <span>Verification &amp; Hold Queue</span>
+                <span>Verification, Calls &amp; Moderation SLA</span>
                 <Clock size={14} />
               </div>
               <div className="kpi-metric-value">
-                {opsMetrics.queues.pendingPaymentsCount} pending verifies
+                {opsMetrics.queues.pendingPaymentsCount} pending · {opsMetrics.queues.escalatedPaymentsCount ?? 0} escalated
               </div>
               <div className="kpi-metric-sub">
-                Oldest payment wait: <strong>{opsMetrics.queues.oldestPendingPaymentHours}h</strong> · Expiring holds &lt;24h:{" "}
-                <strong>{opsMetrics.queues.expiringHolds24hCount}</strong> · Unverified payout accounts:{" "}
-                <strong>{opsMetrics.queues.unverifiedPayoutAccountsCount}</strong>
+                Oldest payment wait: <strong>{opsMetrics.queues.oldestPendingPaymentHours}h</strong> · Low-credit call queue:{" "}
+                <strong>{opsMetrics.queues.lowCreditPartnersCount ?? 0}</strong> · Open chat flags:{" "}
+                <strong>{opsMetrics.queues.openModerationFlagsCount ?? 0}</strong>
               </div>
               <div style={{ marginTop: "auto", paddingTop: "6px" }}>
                 <button
@@ -521,7 +518,7 @@ export function AdminOverviewTab({
                   className="btn btn-secondary"
                   style={{ fontSize: "11px", padding: "4px 10px" }}
                 >
-                  Review in Settlements →
+                  Open Revenue &amp; Moderation Center →
                 </button>
               </div>
             </div>

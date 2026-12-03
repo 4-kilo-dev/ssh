@@ -51,6 +51,16 @@ export async function PUT(req: NextRequest) {
       "annualVendorSubscriptionEtb",
       "premiumBoostPriceEtb",
       "premiumBoostDurationDays",
+      "initialVenueCreditEtb",
+      "initialVendorCreditEtb",
+      "relistingFloorEtb",
+      "lowCreditThresholdEtb",
+      "minCreditTopupEtb",
+      "venueMinPriceFloorPct",
+      "vendorMinPriceFloorPct",
+      "checkoutHoldMinutes",
+      "paymentVerificationSlaHours",
+      "onboardingGraceDays",
     ] as const;
 
     const payload: Record<string, any> = { ...body };

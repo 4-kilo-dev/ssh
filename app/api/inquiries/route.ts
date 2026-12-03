@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import {
   createConversation,
   listConversationsForAccount,
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { venueId, subject, initialMessage } = body;
+    const { venueId, subject, initialMessage, attachmentUrl } = body;
 
     if (!venueId || !initialMessage) {
       return NextResponse.json(
@@ -28,15 +29,12 @@ export async function POST(req: Request) {
       customerId: auth.account.id,
       subject,
       initialMessage,
+      attachmentUrl: attachmentUrl ?? null,
     });
 
     return NextResponse.json(conv, { status: 201 });
   } catch (err: any) {
-    const msg = err.message || "Failed to create inquiry";
-    if (msg.includes("empty") || msg.includes("blank") || msg.includes("required")) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return apiErrorResponse(err, "Failed to create inquiry");
   }
 }
 
@@ -52,9 +50,6 @@ export async function GET(req: Request) {
     return NextResponse.json(await attachConversationDetails(convs, auth.account.id));
   } catch (err: any) {
     console.error("[/api/inquiries]", err);
-    return NextResponse.json(
-      { error: "Failed to list inquiries" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to list inquiries" }, { status: 500 });
   }
 }

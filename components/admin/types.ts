@@ -19,6 +19,10 @@ export interface OverviewData {
   pendingPayoutsCount?: number;
   pendingPayoutsEtb?: number;
   settledPlatformRevenueEtb?: number;
+  lowCreditPartnersCount?: number;
+  delistedPartnersCount?: number;
+  escalatedPaymentsCount?: number;
+  openModerationFlagsCount?: number;
 }
 
 export interface SuperAdminMetrics {
@@ -28,6 +32,8 @@ export interface SuperAdminMetrics {
   averageBookingValueEtb: number;
   revenueBySource: {
     commissionsSettledEtb: number;
+    creditTopupsSettledEtb?: number;
+    creditsConsumedEtb?: number;
     subscriptionsSettledEtb: number;
     boostsSettledEtb: number;
     commissionsInvoicedEtb: number;
@@ -69,6 +75,10 @@ export interface OpsMetrics {
     oldestPendingPaymentHours: number;
     expiringHolds24hCount: number;
     unverifiedPayoutAccountsCount: number;
+    lowCreditPartnersCount?: number;
+    delistedPartnersCount?: number;
+    escalatedPaymentsCount?: number;
+    openModerationFlagsCount?: number;
   };
   conciergeReadiness: {
     conciergeVenuesCount: number;
@@ -130,6 +140,7 @@ export interface VenueDirectoryItem {
   settlementMode?: string | null;
   commissionTypeOverride?: string | null;
   commissionValueOverride?: number | null;
+  minPriceFloorPctOverride?: number | null;
   verified?: boolean;
   boostStatus?: string;
   hallCount?: number;

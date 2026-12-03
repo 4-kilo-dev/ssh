@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import {
   deleteVenuePackage,
@@ -52,13 +53,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", package: updated }, { status: 200 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to update package";
-    const status = message.includes("Unauthorized")
-      ? 403
-      : message.includes("not found")
-      ? 404
-      : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to update package");
   }
 }
 
@@ -82,12 +77,6 @@ export async function DELETE(req: Request, { params }: RouteParams) {
     await deleteVenuePackage(packageId, auth.account.id);
     return NextResponse.json({ status: "ok", success: true }, { status: 200 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to delete package";
-    const status = message.includes("Unauthorized")
-      ? 403
-      : message.includes("not found")
-      ? 404
-      : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to delete package");
   }
 }

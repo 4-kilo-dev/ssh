@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { createHall, getHallsByVenueId } from "@/lib/services/hall-service";
 
@@ -74,8 +75,6 @@ export async function POST(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", hall }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create hall";
-    const status = message.includes("Unauthorized") ? 403 : message.includes("already exists") ? 409 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to create hall");
   }
 }

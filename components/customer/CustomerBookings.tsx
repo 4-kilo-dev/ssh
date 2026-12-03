@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Link } from "@/lib/nav";
+import { Link, useRouter } from "@/lib/nav";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
@@ -134,11 +134,14 @@ export function CustomerBookings() {
 
 export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const { locale } = useDemo();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState<any>(null);
   const [checkoutInfo, setCheckoutInfo] = useState<any>(null);
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
+  const [holdingCheckout, setHoldingCheckout] = useState(false);
+  const [disputing, setDisputing] = useState(false);
 
   const loadBooking = async () => {
     setLoading(true);
@@ -188,11 +191,65 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
 
   const displayStatus = toDisplayStatus(booking.status);
   const latestPayment = checkoutInfo?.existingPayments?.[0] || null;
+  const effectiveTotal = Math.max(
+    Number(checkoutInfo?.booking?.agreedTotalEtb ?? 0),
+    Number(booking.agreedTotalEtb ?? 0),
+    Number(booking.subtotalEtb ?? 0)
+  );
+  const amountPaid = Number(booking.amountPaidEtb ?? 0);
+  const remainingTotal = Math.max(0, effectiveTotal - amountPaid);
   const depositRemaining =
     checkoutInfo?.booking?.depositRemainingEtb ??
-    Math.max(0, Number(booking.depositRequiredEtb ?? 0) - Number(booking.amountPaidEtb ?? 0));
+    Math.max(0, Number(booking.depositRequiredEtb ?? 0) - amountPaid);
+  const amountStillDue = remainingTotal > 0 ? remainingTotal : depositRemaining;
   const eventDate = (booking.startTime || "").slice(0, 10);
   const createdDate = (booking.createdAt || "").slice(0, 10);
+
+  async function proceedToPayment() {
+    setHoldingCheckout(true);
+    setStatus("idle");
+    setMessage("");
+    try {
+      const res = await fetch("/api/payments/checkout-hold", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ partnerType: "venue", bookingId: booking.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to place 10-minute checkout hold");
+      }
+      router.push(`/payments/deposit?booking=${encodeURIComponent(booking.id)}`);
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to proceed to payment");
+    } finally {
+      setHoldingCheckout(false);
+    }
+  }
+
+  async function disputeLatestPayment(paymentId: string) {
+    const reason = window.prompt("Describe why this transfer needs Yabota Ops escalation:");
+    if (!reason || !reason.trim()) return;
+    setDisputing(true);
+    try {
+      const res = await fetch(`/api/payments/${paymentId}/dispute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to escalate dispute");
+      setStatus("success");
+      setMessage("Transfer disputed and escalated to Operations Admin.");
+      await loadBooking();
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to dispute transfer");
+    } finally {
+      setDisputing(false);
+    }
+  }
 
   async function cancel() {
     setStatus("loading");
@@ -247,8 +304,8 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
               <dd>{booking.packageName || "Hall Reservation"}</dd>
             </div>
             <div>
-              <dt>{t("amount", locale)}</dt>
-              <dd>{formatETB(Number(booking.subtotalEtb ?? 0), locale)}</dd>
+              <dt>Agreed Total</dt>
+              <dd>{formatETB(effectiveTotal, locale)}</dd>
             </div>
             <div>
               <dt>{t("deposit", locale)}</dt>
@@ -256,7 +313,11 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
             </div>
             <div>
               <dt>Paid So Far</dt>
-              <dd>{formatETB(Number(booking.amountPaidEtb ?? 0), locale)}</dd>
+              <dd>{formatETB(amountPaid, locale)}</dd>
+            </div>
+            <div>
+              <dt>Remaining Balance</dt>
+              <dd><strong>{formatETB(amountStillDue, locale)}</strong></dd>
             </div>
           </dl>
           {booking.notes && (
@@ -301,10 +362,29 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
               <ArrowLeft size={15} aria-hidden="true" />
               {t("back", locale)}
             </Link>
-            {booking.status !== "cancelled" && depositRemaining > 0 && (
-              <Link className="btn btn-primary" href={`/payments/deposit?booking=${booking.id}`}>
-                Pay Deposit ({formatETB(depositRemaining, locale)})
-              </Link>
+            {booking.status !== "cancelled" && amountStillDue > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={holdingCheckout}
+                onClick={proceedToPayment}
+              >
+                {holdingCheckout
+                  ? "Locking 10m Hold..."
+                  : amountPaid > 0
+                  ? `Pay Remaining (${formatETB(amountStillDue, locale)})`
+                  : `Proceed to Payment (${formatETB(depositRemaining || amountStillDue, locale)})`}
+              </button>
+            )}
+            {latestPayment && latestPayment.status === "pending_verification" && !latestPayment.customerDisputedAt && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={disputing}
+                onClick={() => disputeLatestPayment(latestPayment.id)}
+              >
+                {disputing ? "Escalating..." : "Dispute / Provider Hasn't Confirmed"}
+              </button>
             )}
             {latestPayment && (
               <Link className="btn btn-secondary" href={`/payments/receipt?booking=${booking.id}`}>

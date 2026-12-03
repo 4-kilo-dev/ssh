@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { ensurePartnerCreditWallet } from "@/lib/services/credit-service";
+import { getEffectivePartnerSubscription } from "@/lib/services/subscription-guard";
 import {
   checkVenueAccess,
   isPlatformOpsRole,
@@ -50,7 +52,11 @@ export async function GET(req: Request) {
         if (match) venue = match;
       }
 
-      const staff = await listVenueStaff(venue.id);
+      const [staff, effectiveSubscription, creditWallet] = await Promise.all([
+        listVenueStaff(venue.id),
+        getEffectivePartnerSubscription("venue", venue.id),
+        ensurePartnerCreditWallet("venue", venue.id, false),
+      ]);
       return NextResponse.json({
         status: "ok",
         venue,
@@ -59,6 +65,8 @@ export async function GET(req: Request) {
         isPrimaryOwner: auth.account.role === "super_admin",
         isConciergeOperator: true,
         staff,
+        effectiveSubscription,
+        creditWallet,
       });
     }
 
@@ -73,8 +81,12 @@ export async function GET(req: Request) {
       if (match) venue = match;
     }
 
-    const access = await checkVenueAccess(venue.id, auth.account.id, "receptionist");
-    const staff = await listVenueStaff(venue.id);
+    const [access, staff, effectiveSubscription, creditWallet] = await Promise.all([
+      checkVenueAccess(venue.id, auth.account.id, "receptionist"),
+      listVenueStaff(venue.id),
+      getEffectivePartnerSubscription("venue", venue.id),
+      ensurePartnerCreditWallet("venue", venue.id, false),
+    ]);
 
     return NextResponse.json({
       status: "ok",
@@ -84,6 +96,8 @@ export async function GET(req: Request) {
       isPrimaryOwner: access.isPrimaryOwner,
       isConciergeOperator: false,
       staff,
+      effectiveSubscription,
+      creditWallet,
     });
   } catch (err) {
     console.error("[/api/venues/managed]", err);

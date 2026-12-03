@@ -12,6 +12,7 @@ import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { getSlotClaimById, createSlotClaim, releaseSlotClaim, getSlotClaimsByHall } from "./slot-claim-service";
 import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
+import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 import type { SlotClaim } from "../db/schema";
 
 export interface CreateSlotBlockInput {
@@ -37,6 +38,7 @@ export async function createSlotBlock(input: CreateSlotBlockInput): Promise<Slot
   if (!venue || !access.authorized) {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, input.managerId);
 
   const claim = await createSlotClaim({
     hallId: input.hallId,
@@ -110,6 +112,7 @@ export async function releaseSlotBlock(
   if (!venue || !access.authorized) {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, managerId);
 
   if (claim.claimType !== "block") {
     throw new Error("Cannot release a booking claim via slot-block endpoint; cancel the booking instead");

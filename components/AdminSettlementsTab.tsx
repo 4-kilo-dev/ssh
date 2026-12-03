@@ -3,19 +3,24 @@
 import React, { useEffect, useState } from "react";
 import { RefreshCw, Wallet } from "lucide-react";
 import { PlatformSettingsCard } from "./admin/settlements/PlatformSettingsCard";
+import { CreditCallQueueCard } from "./admin/settlements/CreditCallQueueCard";
 import { PaymentsQueueCard } from "./admin/settlements/PaymentsQueueCard";
-import { PayoutsQueueCard } from "./admin/settlements/PayoutsQueueCard";
 import { VenueOverridesCard } from "./admin/settlements/VenueOverridesCard";
 import { StatementsAndSubscriptionsCard } from "./admin/settlements/StatementsAndSubscriptionsCard";
+import { ModerationInspectorCard } from "./admin/settlements/ModerationInspectorCard";
 import type {
+  AdminChatThreadSummary,
   AdminSettlementsTabProps,
+  CategoryMonetizationConfigRecord,
+  CreditCallQueueEntry,
+  ModerationFlagRecord,
+  ModerationRuleRecord,
   PaymentRecord,
-  PayoutRecord,
   SettlementSettingsRecord,
-  StatementRecord,
   SubscriptionRecord,
+  VendorSummaryItem,
   VenueItem,
-  VenuePayoutAccountRecord,
+  VenueReceivingAccountRecord,
 } from "./admin/settlements/types";
 
 export type { VenueItem, AdminSettlementsTabProps };
@@ -31,32 +36,51 @@ export function AdminSettlementsTab({
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<SettlementSettingsRecord | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [payouts, setPayouts] = useState<PayoutRecord[]>([]);
-  const [statements, setStatements] = useState<StatementRecord[]>([]);
+  const [callQueue, setCallQueue] = useState<CreditCallQueueEntry[]>([]);
+  const [categoryConfigs, setCategoryConfigs] = useState<CategoryMonetizationConfigRecord[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>([]);
+  const [vendorsList, setVendorsList] = useState<VendorSummaryItem[]>([]);
+  const [chats, setChats] = useState<AdminChatThreadSummary[]>([]);
+  const [flags, setFlags] = useState<ModerationFlagRecord[]>([]);
+  const [rules, setRules] = useState<ModerationRuleRecord[]>([]);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>("");
-  const [venueOverrideMode, setVenueOverrideMode] = useState<string>("");
   const [venueOverrideCommType, setVenueOverrideCommType] = useState<string>("");
   const [venueOverrideCommVal, setVenueOverrideCommVal] = useState<string>("");
-  const [venuePayoutAccounts, setVenuePayoutAccounts] = useState<VenuePayoutAccountRecord[]>([]);
-  const [subaccountInputs, setSubaccountInputs] = useState<
-    Record<string, { gatewayProvider: string; gatewaySubaccountId: string }>
-  >({});
+  const [venueOverrideFloorPct, setVenueOverrideFloorPct] = useState<string>("");
+  const [venueReceivingAccounts, setVenueReceivingAccounts] = useState<VenueReceivingAccountRecord[]>([]);
 
-  const [payoutRefInputs, setPayoutRefInputs] = useState<Record<string, string>>({});
+  const [selectedVendorId, setSelectedVendorId] = useState<string>("");
+  const [vendorOverrideCommType, setVendorOverrideCommType] = useState<string>("");
+  const [vendorOverrideCommVal, setVendorOverrideCommVal] = useState<string>("");
+  const [vendorOverrideFloorPct, setVendorOverrideFloorPct] = useState<string>("");
+
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadAll = async () => {
+  const loadAll = async (flaggedChatsOnly = false) => {
     setLoading(true);
     try {
-      const [setRes, payRes, outRes, stmtRes, subRes] = await Promise.all([
+      const [
+        setRes,
+        payRes,
+        queueRes,
+        catRes,
+        subRes,
+        vendorsRes,
+        chatsRes,
+        flagsRes,
+        rulesRes,
+      ] = await Promise.all([
         fetch("/api/admin/settlement-settings"),
         fetch("/api/payments"),
-        fetch("/api/admin/payouts"),
-        fetch("/api/fee-statements"),
+        fetch("/api/admin/credit-call-queue"),
+        fetch("/api/admin/category-configs"),
         fetch("/api/subscriptions"),
+        fetch("/api/vendors?includeAll=true&limit=200"),
+        fetch(`/api/admin/moderation/chats${flaggedChatsOnly ? "?flaggedOnly=true" : ""}`),
+        fetch("/api/admin/moderation/flags"),
+        fetch("/api/admin/moderation/rules"),
       ]);
 
       if (setRes.ok) setSettings((await setRes.json()).settings || null);
@@ -64,22 +88,38 @@ export function AdminSettlementsTab({
         const d = await payRes.json();
         setPayments(Array.isArray(d.payments) ? d.payments : []);
       }
-      if (outRes.ok) {
-        const d = await outRes.json();
-        setPayouts(Array.isArray(d.payouts) ? d.payouts : []);
+      if (queueRes.ok) {
+        const d = await queueRes.json();
+        setCallQueue(Array.isArray(d.items) ? d.items : Array.isArray(d.queue) ? d.queue : []);
       }
-      if (stmtRes.ok) {
-        const d = await stmtRes.json();
-        setStatements(Array.isArray(d.statements) ? d.statements : []);
+      if (catRes.ok) {
+        const d = await catRes.json();
+        setCategoryConfigs(Array.isArray(d.configs) ? d.configs : []);
       }
       if (subRes.ok) {
         const d = await subRes.json();
         setSubscriptions(Array.isArray(d.subscriptions) ? d.subscriptions : []);
       }
+      if (vendorsRes.ok) {
+        const d = await vendorsRes.json();
+        setVendorsList(Array.isArray(d.vendors) ? d.vendors : []);
+      }
+      if (chatsRes.ok) {
+        const d = await chatsRes.json();
+        setChats(Array.isArray(d.threads) ? d.threads : []);
+      }
+      if (flagsRes.ok) {
+        const d = await flagsRes.json();
+        setFlags(Array.isArray(d.flags) ? d.flags : []);
+      }
+      if (rulesRes.ok) {
+        const d = await rulesRes.json();
+        setRules(Array.isArray(d.rules) ? d.rules : []);
+      }
     } catch (err: unknown) {
       onStatusMessage({
         type: "error",
-        text: err instanceof Error ? err.message : "Failed to load settlement data",
+        text: err instanceof Error ? err.message : "Failed to load credit & moderation data",
       });
     } finally {
       setLoading(false);
@@ -98,34 +138,49 @@ export function AdminSettlementsTab({
   }, [venues, selectedVenueId]);
 
   useEffect(() => {
+    if (!selectedVendorId && vendorsList.length > 0) {
+      setSelectedVendorId(vendorsList[0].id);
+    }
+  }, [vendorsList, selectedVendorId]);
+
+  useEffect(() => {
     const v = venues.find((item) => item.id === selectedVenueId);
     if (!v) return;
-    setVenueOverrideMode(v.settlementMode ?? "");
     setVenueOverrideCommType(v.commissionTypeOverride ?? "");
     setVenueOverrideCommVal(
       v.commissionValueOverride !== null && v.commissionValueOverride !== undefined
         ? String(v.commissionValueOverride)
         : ""
     );
+    setVenueOverrideFloorPct(
+      v.minPriceFloorPctOverride !== null && v.minPriceFloorPctOverride !== undefined
+        ? String(v.minPriceFloorPctOverride)
+        : ""
+    );
 
-    fetch(`/api/venues/${v.id}/payout-accounts`)
+    fetch(`/api/receiving-accounts?partnerType=venue&partnerId=${encodeURIComponent(v.id)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        const list: VenuePayoutAccountRecord[] = Array.isArray(data?.payoutAccounts)
-          ? data.payoutAccounts
-          : [];
-        setVenuePayoutAccounts(list);
-        const inputs: Record<string, { gatewayProvider: string; gatewaySubaccountId: string }> = {};
-        for (const a of list) {
-          inputs[a.id] = {
-            gatewayProvider: a.gatewayProvider || "chapa",
-            gatewaySubaccountId: a.gatewaySubaccountId || "",
-          };
-        }
-        setSubaccountInputs(inputs);
+        setVenueReceivingAccounts(Array.isArray(data?.accounts) ? data.accounts : []);
       })
-      .catch(() => setVenuePayoutAccounts([]));
+      .catch(() => setVenueReceivingAccounts([]));
   }, [selectedVenueId, venues]);
+
+  useEffect(() => {
+    const vd = vendorsList.find((item) => item.id === selectedVendorId);
+    if (!vd) return;
+    setVendorOverrideCommType(vd.commissionTypeOverride ?? "");
+    setVendorOverrideCommVal(
+      vd.commissionValueOverride !== null && vd.commissionValueOverride !== undefined
+        ? String(vd.commissionValueOverride)
+        : ""
+    );
+    setVendorOverrideFloorPct(
+      vd.minPriceFloorPctOverride !== null && vd.minPriceFloorPctOverride !== undefined
+        ? String(vd.minPriceFloorPctOverride)
+        : ""
+    );
+  }, [selectedVendorId, vendorsList]);
 
   const handleSaveGlobalSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,7 +195,7 @@ export function AdminSettlementsTab({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update settings");
       setSettings(data.settings);
-      onStatusMessage({ type: "success", text: "Platform settlement policy updated." });
+      onStatusMessage({ type: "success", text: "Global revenue & credit policy updated." });
     } catch (err: unknown) {
       onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -148,24 +203,29 @@ export function AdminSettlementsTab({
     }
   };
 
-  const handleVerifyPayment = async (paymentId: string, action: "approve" | "reject") => {
+  const handleVerifyPayment = async (
+    paymentId: string,
+    action: "approve" | "reject",
+    overrideReason?: string
+  ) => {
     setBusyId(paymentId);
     try {
       const rejectionReason =
         action === "reject"
-          ? window.prompt("Reason for rejecting reference code:", "Invalid reference / mismatch") ||
+          ? overrideReason ||
+            window.prompt("Reason for rejecting reference code:", "Invalid reference / mismatch") ||
             "Rejected by operations"
           : undefined;
       const res = await fetch(`/api/payments/${paymentId}/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, rejectionReason }),
+        body: JSON.stringify({ action, rejectionReason, overrideReason }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to verify payment");
       onStatusMessage({
         type: "success",
-        text: `Payment ${action === "approve" ? "approved & settled" : "rejected"}.`,
+        text: `Payment ${action === "approve" ? "verified & applied" : "rejected"}.`,
       });
       await loadAll();
       onRefreshDirectory();
@@ -176,32 +236,52 @@ export function AdminSettlementsTab({
     }
   };
 
-  const handleDisbursePayout = async (payoutId: string, status: "processing" | "paid") => {
-    const transferReference = payoutRefInputs[payoutId]?.trim() || "";
-    if (status === "paid" && !transferReference) {
-      onStatusMessage({
-        type: "error",
-        text: "Enter the outbound CBE FT or Telebirr reference before marking Paid.",
-      });
-      return;
-    }
-    setBusyId(payoutId);
+  const handleLogCall = async (
+    partnerType: "venue" | "vendor",
+    partnerId: string,
+    notes: string,
+    sendReminder: boolean
+  ) => {
+    setBusyId(`call-${partnerId}`);
     try {
-      const res = await fetch(`/api/admin/payouts/${payoutId}/disburse`, {
+      const res = await fetch("/api/admin/credit-call-queue", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status,
-          transferReference: status === "paid" ? transferReference : undefined,
-        }),
+        body: JSON.stringify({ partnerType, partnerId, notes, sendReminder }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to update payout");
+      if (!res.ok) throw new Error(data.error || "Failed to log worker call");
+      onStatusMessage({ type: "success", text: "Worker call logged and partner notified." });
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAdjustCredit = async (payload: {
+    partnerType: "venue" | "vendor";
+    partnerId: string;
+    entryType: "admin_reversal" | "admin_adjustment";
+    amountEtb: number;
+    note: string;
+  }) => {
+    setBusyId(`adj-${payload.partnerId}`);
+    try {
+      const res = await fetch("/api/credits/adjust", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to apply credit adjustment");
       onStatusMessage({
         type: "success",
-        text: status === "paid" ? `Venue payout disbursed (${transferReference}).` : "Marked as processing.",
+        text: `Credit balance updated to ETB ${Number(data.wallet?.balanceEtb ?? 0).toLocaleString()}.`,
       });
       await loadAll();
+      onRefreshDirectory();
     } catch (err: unknown) {
       onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -217,19 +297,82 @@ export function AdminSettlementsTab({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          settlementMode: venueOverrideMode || "",
           commissionTypeOverride: venueOverrideCommType || "",
           commissionValueOverride: venueOverrideCommVal || "",
+          minPriceFloorPctOverride: venueOverrideFloorPct || "",
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to save venue settlement override");
-      onStatusMessage({ type: "success", text: `Updated settlement override for '${data.venue.name}'.` });
+      if (!res.ok) throw new Error(data.error || "Failed to save venue override");
+      onStatusMessage({ type: "success", text: `Updated override for '${data.venue.name}'.` });
       onRefreshDirectory();
     } catch (err: unknown) {
       onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleSaveVendorOverride = async () => {
+    if (!selectedVendorId) return;
+    setBusyId(`vendor-${selectedVendorId}`);
+    try {
+      const res = await fetch(`/api/vendors/${selectedVendorId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          commissionTypeOverride: vendorOverrideCommType || "",
+          commissionValueOverride: vendorOverrideCommVal || "",
+          minPriceFloorPctOverride: vendorOverrideFloorPct || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save vendor override");
+      onStatusMessage({ type: "success", text: `Updated override for '${data.vendor.name}'.` });
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveCategoryConfig = async (payload: {
+    partnerType: "venue" | "vendor";
+    category: string;
+    commissionType: "percentage" | "fixed";
+    commissionValue: number;
+    minPriceFloorPct: number;
+  }) => {
+    setBusyId("cat-cfg");
+    try {
+      const res = await fetch("/api/admin/category-configs", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save category config");
+      onStatusMessage({ type: "success", text: `Saved ${payload.partnerType} category rule for '${payload.category}'.` });
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteCategoryConfig = async (id: string) => {
+    try {
+      const res = await fetch(`/api/admin/category-configs?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to remove category config");
+      onStatusMessage({ type: "success", text: "Category config deleted." });
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
     }
   };
 
@@ -266,59 +409,6 @@ export function AdminSettlementsTab({
     }
   };
 
-  const handleVerifyPayoutAccount = async (acctId: string, verified: boolean) => {
-    if (!selectedVenueId) return;
-    const sub = subaccountInputs[acctId] || { gatewayProvider: "chapa", gatewaySubaccountId: "" };
-    setBusyId(acctId);
-    try {
-      const res = await fetch(`/api/venues/${selectedVenueId}/payout-accounts/${acctId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          verified,
-          gatewayProvider: sub.gatewayProvider || null,
-          gatewaySubaccountId: sub.gatewaySubaccountId || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to update payout account");
-      setVenuePayoutAccounts((prev) =>
-        prev.map((a) => (a.id === acctId ? data.payoutAccount : a))
-      );
-      onStatusMessage({
-        type: "success",
-        text: verified ? "Venue payout account verified." : "Venue payout account unverified.",
-      });
-    } catch (err: unknown) {
-      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleGenerateVenueStatement = async () => {
-    if (!selectedVenueId) return;
-    setBusyId(`stmt-gen-${selectedVenueId}`);
-    try {
-      const res = await fetch("/api/fee-statements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "from_ledger", venueId: selectedVenueId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to generate fee statement");
-      onStatusMessage({
-        type: "success",
-        text: `Generated fee statement for ETB ${data.statement.totalAmountEtb.toLocaleString()}.`,
-      });
-      await loadAll();
-    } catch (err: unknown) {
-      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const handleSubscriptionStatusChange = async (
     partnerType: "venue" | "vendor",
     partnerId: string,
@@ -333,7 +423,7 @@ export function AdminSettlementsTab({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update subscription");
-      onStatusMessage({ type: "success", text: `Subscription status updated to '${status}'.` });
+      onStatusMessage({ type: "success", text: `Subscription updated to '${status}'.` });
       await loadAll();
       onRefreshDirectory();
     } catch (err: unknown) {
@@ -343,13 +433,78 @@ export function AdminSettlementsTab({
     }
   };
 
-  const handleWaiveStatement = async (statementId: string) => {
-    await fetch(`/api/fee-statements/${statementId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "waived" }),
-    });
-    await loadAll();
+  const handleReviewFlag = async (
+    flagId: string,
+    status: "confirmed_violation" | "false_positive",
+    allowlistPhrase?: string
+  ) => {
+    setBusyId(`flag-${flagId}`);
+    try {
+      const res = await fetch("/api/admin/moderation/flags", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ flagId, status, allowlistPhrase }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to review flag");
+      onStatusMessage({
+        type: "success",
+        text: allowlistPhrase ? "Marked false positive and added phrase to allowlist." : `Flag marked ${status}.`,
+      });
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateRule = async (payload: {
+    name: string;
+    ruleType: "keyword" | "regex" | "allowlist";
+    pattern: string;
+    action: "warn_and_flag" | "redact_and_warn" | "block_message";
+  }) => {
+    setBusyId("new-rule");
+    try {
+      const res = await fetch("/api/admin/moderation/rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create rule");
+      onStatusMessage({ type: "success", text: `Saved moderation rule '${data.rule.name}'.` });
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleRule = async (ruleId: string, isActive: boolean) => {
+    try {
+      const res = await fetch(`/api/admin/moderation/rules/${ruleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+      });
+      if (!res.ok) throw new Error("Failed to toggle rule");
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleDeleteRule = async (ruleId: string) => {
+    try {
+      const res = await fetch(`/api/admin/moderation/rules/${ruleId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete rule");
+      await loadAll();
+    } catch (err: unknown) {
+      onStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+    }
   };
 
   const selectedVenue = venues.find((v) => v.id === selectedVenueId) || null;
@@ -360,21 +515,21 @@ export function AdminSettlementsTab({
         <div>
           <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
             <Wallet size={20} style={{ color: "var(--teal)" }} />
-            Settlements, Payouts &amp; Revenue Controls
+            Credits, Escalations, Anti-Leakage Moderation &amp; Revenue Policy
           </h2>
           <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-            Switch smoothly between Yabota-Collected Routing, Direct-to-Venue, and Automated Gateway Split.
+            Prepaid Commission Credit Wallets, Worker Call Queue, 24h Transfer Escalations, Chat Inspector &amp; 3-Tier Pricing Floors.
           </p>
         </div>
         <button
           type="button"
-          onClick={loadAll}
+          onClick={() => loadAll()}
           disabled={loading}
           className="btn btn-secondary"
           style={{ fontSize: "12px", padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
         >
           <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-          Refresh Ledger
+          Refresh Command Center
         </button>
       </div>
 
@@ -388,19 +543,30 @@ export function AdminSettlementsTab({
         />
       )}
 
+      <CreditCallQueueCard
+        queue={callQueue}
+        busyId={busyId}
+        onLogCall={handleLogCall}
+        onAdjustCredit={handleAdjustCredit}
+      />
+
       <PaymentsQueueCard
         payments={payments}
         busyId={busyId}
         onVerifyPayment={handleVerifyPayment}
       />
 
-      <PayoutsQueueCard
-        payouts={payouts}
+      <ModerationInspectorCard
+        chats={chats}
+        flags={flags}
+        rules={rules}
         isSuperAdmin={isSuperAdmin}
         busyId={busyId}
-        payoutRefInputs={payoutRefInputs}
-        setPayoutRefInputs={setPayoutRefInputs}
-        onDisbursePayout={handleDisbursePayout}
+        onRefreshChats={(flaggedOnly) => loadAll(flaggedOnly)}
+        onReviewFlag={handleReviewFlag}
+        onCreateRule={handleCreateRule}
+        onToggleRule={handleToggleRule}
+        onDeleteRule={handleDeleteRule}
       />
 
       <VenueOverridesCard
@@ -408,30 +574,37 @@ export function AdminSettlementsTab({
         selectedVenue={selectedVenue}
         selectedVenueId={selectedVenueId}
         setSelectedVenueId={setSelectedVenueId}
-        venueOverrideMode={venueOverrideMode}
-        setVenueOverrideMode={setVenueOverrideMode}
         venueOverrideCommType={venueOverrideCommType}
         setVenueOverrideCommType={setVenueOverrideCommType}
         venueOverrideCommVal={venueOverrideCommVal}
         setVenueOverrideCommVal={setVenueOverrideCommVal}
-        venuePayoutAccounts={venuePayoutAccounts}
-        subaccountInputs={subaccountInputs}
-        setSubaccountInputs={setSubaccountInputs}
+        venueOverrideFloorPct={venueOverrideFloorPct}
+        setVenueOverrideFloorPct={setVenueOverrideFloorPct}
+        venueReceivingAccounts={venueReceivingAccounts}
+        vendorsList={vendorsList}
+        selectedVendorId={selectedVendorId}
+        setSelectedVendorId={setSelectedVendorId}
+        vendorOverrideCommType={vendorOverrideCommType}
+        setVendorOverrideCommType={setVendorOverrideCommType}
+        vendorOverrideCommVal={vendorOverrideCommVal}
+        setVendorOverrideCommVal={setVendorOverrideCommVal}
+        vendorOverrideFloorPct={vendorOverrideFloorPct}
+        setVendorOverrideFloorPct={setVendorOverrideFloorPct}
+        categoryConfigs={categoryConfigs}
         isSuperAdmin={isSuperAdmin}
         busyId={busyId}
-        onSaveOverride={handleSaveVenueOverride}
-        onGenerateStatement={handleGenerateVenueStatement}
+        onSaveVenueOverride={handleSaveVenueOverride}
+        onSaveVendorOverride={handleSaveVendorOverride}
+        onSaveCategoryConfig={handleSaveCategoryConfig}
+        onDeleteCategoryConfig={handleDeleteCategoryConfig}
         onToggleVerifyOrBoost={handleToggleVenueVerifyOrBoost}
-        onVerifyPayoutAccount={handleVerifyPayoutAccount}
       />
 
       <StatementsAndSubscriptionsCard
-        statements={statements}
         subscriptions={subscriptions}
         selectedVenue={selectedVenue}
         isSuperAdmin={isSuperAdmin}
         busyId={busyId}
-        onWaiveStatement={handleWaiveStatement}
         onSubscriptionStatusChange={handleSubscriptionStatusChange}
       />
     </div>

@@ -10,6 +10,7 @@
 import { eq, and, lt, gt, inArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { slotClaims, type SlotClaim, type Hall } from "../db/schema";
+import { releaseExpiredCheckoutHolds } from "./booking-service";
 import { getHallsByVenueId } from "./hall-service";
 
 export interface HallAvailabilityResult {
@@ -52,6 +53,7 @@ export async function checkHallAvailability(
     throw new Error("Start time must be strictly before end time");
   }
 
+  await releaseExpiredCheckoutHolds();
   const db = getDb();
 
   // Two half-open intervals [A, B) and [C, D) overlap iff (A < D) and (B > C)
@@ -99,6 +101,7 @@ export async function findAvailableHalls(
     throw new Error("Start time must be strictly before end time");
   }
 
+  await releaseExpiredCheckoutHolds();
   const venueHalls = await getHallsByVenueId(venueId);
   if (venueHalls.length === 0) {
     return [];
@@ -132,6 +135,7 @@ export async function getHallAvailabilityTimeline(
   hallId: string,
   dateStr: string
 ): Promise<HallDailyTimeline> {
+  await releaseExpiredCheckoutHolds();
   const db = getDb();
 
   // Start at 08:00 EAT and end at 22:00 EAT
