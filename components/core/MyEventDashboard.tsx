@@ -243,6 +243,11 @@ export function MyEventDashboard() {
               }
               locale={locale}
             />
+            <div className="form-actions">
+              <Link className="btn btn-primary" href={`/my-bookings/${latest.id}`}>
+                {t("bookingDetail", locale)}
+              </Link>
+            </div>
           </div>
           <img
             src={latestVenue?.photo || latestVenue?.photos?.[0] || venueImage({ type: latestVenue?.type })}
