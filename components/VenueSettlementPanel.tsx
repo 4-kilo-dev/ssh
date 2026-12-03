@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Coins,
-  ExternalLink,
   Landmark,
   Plus,
   RefreshCw,
@@ -15,6 +14,7 @@ import {
   Wallet,
   XCircle,
 } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 
 interface VenueSettlementPanelProps {
   venueId: string;
@@ -436,9 +436,7 @@ export function VenueSettlementPanel({
                     {p.receiptImageUrl && (
                       <>
                         {" · "}
-                        <a href={p.receiptImageUrl} target="_blank" rel="noreferrer" style={{ color: "var(--teal-dark)", fontWeight: 600 }}>
-                          View Receipt <ExternalLink size={10} style={{ display: "inline" }} />
-                        </a>
+                        <ReceiptPreviewLink url={p.receiptImageUrl} label="View Receipt" />
                       </>
                     )}
                   </div>
@@ -689,6 +687,11 @@ export function VenueSettlementPanel({
                 }}
               />
             </label>
+            {payReceiptUrl && (
+              <div style={{ marginTop: "4px" }}>
+                <ReceiptPreviewLink url={payReceiptUrl} label="Preview" style={{ fontSize: "11px" }} />
+              </div>
+            )}
           </div>
           <div>
             <button

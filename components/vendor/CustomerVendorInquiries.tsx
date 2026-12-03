@@ -7,11 +7,11 @@ import {
   ArrowLeft,
   CalendarDays,
   CreditCard,
-  ExternalLink,
   MessageSquare,
   Paperclip,
   Send,
 } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -550,9 +550,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
                 {p.receiptImageUrl && (
                   <>
                     {" · "}
-                    <a href={p.receiptImageUrl} target="_blank" rel="noreferrer">
-                      Receipt <ExternalLink size={11} style={{ display: "inline" }} />
-                    </a>
+                    <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" />
                   </>
                 )}
               </span>
@@ -604,10 +602,12 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
                   </div>
                 )}
                 {m.attachmentUrl && (
-                  <a href={m.attachmentUrl} target="_blank" rel="noreferrer" style={{ fontSize: "12px" }}>
-                    <Paperclip size={12} style={{ display: "inline", marginRight: "4px" }} />
-                    View Attachment
-                  </a>
+                  <ReceiptPreviewLink
+                    url={m.attachmentUrl}
+                    label="View Attachment"
+                    icon="paperclip"
+                    style={{ fontSize: "12px", fontWeight: 500 }}
+                  />
                 )}
                 {m.moderationFlagged && !isConfirmed && (
                   <div style={{ fontSize: "11px", color: "#92400e", background: "#fffbeb", padding: "4px 8px", borderRadius: "4px", border: "1px solid #fde68a" }}>

@@ -95,6 +95,9 @@ import {
   PATCH as reviewModFlagRoute,
 } from "@/app/api/admin/moderation/flags/route";
 import { GET as listAdminChatsRoute } from "@/app/api/admin/moderation/chats/route";
+import { POST as uploadReceiptRoute } from "@/app/api/uploads/receipt/route";
+import { GET as getReceiptFileRoute } from "@/app/api/uploads/receipt/file/route";
+import { deleteFromS3 } from "@/lib/storage/s3";
 
 function authHeaders(token: string, json = true): Record<string, string> {
   const base: Record<string, string> = {
@@ -1378,5 +1381,96 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
     const postPayData = await postPayMsgRes.json();
     expect(postPayData.message.moderationFlagged).toBe(false);
     expect(postPayData.moderationWarning).toBeNull();
+  });
+
+  it("uploads receipts without base64 fallback and enforces authenticated same-origin receipt proxy authorization", async () => {
+    const f = await seedMarketplaceFixture();
+    const receiptBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    const file = new File([receiptBytes], "cbe-slip.jpg", { type: "image/jpeg" });
+    const fd = new FormData();
+    fd.append("file", file);
+
+    const uploadRes = await uploadReceiptRoute(
+      new Request("http://localhost/api/uploads/receipt", {
+        method: "POST",
+        headers: authHeaders(f.custAToken, false),
+        body: fd,
+      })
+    );
+    expect(uploadRes.status).toBe(201);
+    const uploadBody = await uploadRes.json();
+    expect(uploadBody.status).toBe("ok");
+    expect(typeof uploadBody.key).toBe("string");
+    expect(uploadBody.url).toMatch(/^\/api\/uploads\/receipt\/file\?key=receipts%2F/);
+    expect(uploadBody.url.startsWith("data:")).toBe(false);
+
+    // Attach receipt to a booking payment for f.venue
+    const day = addDays(todayInAddis(), 28);
+    const bRes = await createBookingRoute(
+      new Request("http://localhost/api/bookings", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          venueId: f.venue.id,
+          hallIds: [f.hall.id],
+          startTime: `${day}T10:00:00Z`,
+          endTime: `${day}T18:00:00Z`,
+          guestCount: 200,
+        }),
+      })
+    );
+    expect(bRes.status).toBe(201);
+    const booking = await bRes.json();
+
+    const payRes = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          purpose: "booking_deposit",
+          provider: "cbe",
+          bookingId: booking.id,
+          receivingAccountId: f.venueReceivingAccount.id,
+          agreedTotalEtb: 200000,
+          amountEtb: 50000,
+          referenceCode: "FT-RECEIPT-PROXY-1",
+          receiptImageUrl: uploadBody.url,
+        }),
+      })
+    );
+    expect(payRes.status).toBe(201);
+
+    const fileUrl = `http://localhost${uploadBody.url}`;
+
+    // 1. Unauthenticated -> 401
+    const unauthRes = await getReceiptFileRoute(new Request(fileUrl));
+    expect(unauthRes.status).toBe(401);
+
+    // 2. Unrelated customer -> 403
+    const otherRes = await getReceiptFileRoute(
+      new Request(fileUrl, { headers: authHeaders(f.custBToken, false) })
+    );
+    expect(otherRes.status).toBe(403);
+
+    // 3. Path traversal -> 400
+    const traversalRes = await getReceiptFileRoute(
+      new Request("http://localhost/api/uploads/receipt/file?key=receipts/../secret", {
+        headers: authHeaders(f.custAToken, false),
+      })
+    );
+    expect(traversalRes.status).toBe(400);
+
+    // 4. Uploader, venue manager, and ops_admin -> 200 with matching bytes & content-type
+    for (const token of [f.custAToken, f.managerToken, f.opsToken]) {
+      const okRes = await getReceiptFileRoute(
+        new Request(fileUrl, { headers: authHeaders(token, false) })
+      );
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get("content-type")).toBe("image/jpeg");
+      const gotBytes = new Uint8Array(await okRes.arrayBuffer());
+      expect(Array.from(gotBytes)).toEqual(Array.from(receiptBytes));
+    }
+
+    await deleteFromS3(uploadBody.key).catch(() => {});
   });
 });

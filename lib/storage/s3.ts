@@ -140,6 +140,80 @@ export async function uploadToS3(options: UploadOptions): Promise<string> {
 }
 
 /**
+ * Infers the MIME content type from a receipt/attachment key and optional response header.
+ */
+export function inferReceiptContentType(key: string, headerType?: string | null): string {
+  const normalizedHeader = headerType?.split(";")[0]?.trim().toLowerCase();
+  if (normalizedHeader && normalizedHeader !== "application/octet-stream") {
+    return normalizedHeader;
+  }
+
+  const lower = key.toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".avif")) return "image/avif";
+  return "image/jpeg";
+}
+
+/**
+ * Downloads an object from S3/MinIO using SigV4.
+ */
+export async function getFromS3(
+  key: string
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const config = getEnvConfig();
+  const service = "s3";
+  const cleanKey = key.replace(/^\/+/, "");
+
+  const payloadHash = createHash("sha256").update("").digest("hex");
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+
+  const url = new URL(config.endpoint);
+  const host = url.host;
+  const canonicalUri = `/${config.bucket}/${cleanKey}`;
+  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = `GET\n${canonicalUri}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
+
+  const credentialScope = `${dateStamp}/${config.region}/${service}/aws4_request`;
+  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`;
+
+  const kDate = hmacSha256("AWS4" + config.secretKey, dateStamp);
+  const kRegion = createHmac("sha256", kDate).update(config.region).digest();
+  const kService = createHmac("sha256", kRegion).update(service).digest();
+  const kSigning = createHmac("sha256", kService).update("aws4_request").digest();
+  const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+
+  const authHeader = `AWS4-HMAC-SHA256 Credential=${config.accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const getEndpoint = `${config.endpoint}/${config.bucket}/${cleanKey}`;
+  const res = await fetch(getEndpoint, {
+    method: "GET",
+    headers: {
+      Host: host,
+      "x-amz-date": amzDate,
+      "x-amz-content-sha256": payloadHash,
+      Authorization: authHeader,
+    },
+  });
+
+  if (res.status === 404) {
+    throw new Error("Receipt file not found");
+  }
+  if (!res.ok) {
+    throw new Error(`S3 download failed (${res.status} ${res.statusText})`);
+  }
+
+  return {
+    buffer: Buffer.from(await res.arrayBuffer()),
+    contentType: inferReceiptContentType(cleanKey, res.headers.get("content-type")),
+  };
+}
+
+/**
  * Deletes an object from S3/MinIO using SigV4.
  */
 export async function deleteFromS3(key: string): Promise<boolean> {

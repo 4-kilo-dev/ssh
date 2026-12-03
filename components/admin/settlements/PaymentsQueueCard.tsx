@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, CheckCircle2, CreditCard, ExternalLink, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CreditCard, XCircle } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import type { PaymentRecord } from "./types";
 
 interface PaymentsQueueCardProps {
@@ -76,9 +77,7 @@ export function PaymentsQueueCard({
                     {p.receiptImageUrl && (
                       <>
                         {" · "}
-                        <a href={p.receiptImageUrl} target="_blank" rel="noreferrer" style={{ color: "var(--teal-dark)", fontWeight: 600 }}>
-                          Receipt <ExternalLink size={11} style={{ display: "inline" }} />
-                        </a>
+                        <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" />
                       </>
                     )}
                   </div>
@@ -174,9 +173,7 @@ export function PaymentsQueueCard({
                       {p.receiptImageUrl && (
                         <>
                           {" · "}
-                          <a href={p.receiptImageUrl} target="_blank" rel="noreferrer" style={{ color: "var(--teal-dark)" }}>
-                            Receipt <ExternalLink size={10} style={{ display: "inline" }} />
-                          </a>
+                          <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" style={{ fontWeight: 500 }} />
                         </>
                       )}
                     </div>

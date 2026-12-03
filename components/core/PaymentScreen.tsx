@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowRight, Clock, RefreshCw, Upload } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -431,9 +432,11 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
                 </span>
               )}
               {latestServerPayment.receiptImageUrl && (
-                <a href={latestServerPayment.receiptImageUrl} target="_blank" rel="noreferrer" style={{ fontSize: "12px" }}>
-                  View Uploaded Receipt Image
-                </a>
+                <ReceiptPreviewLink
+                  url={latestServerPayment.receiptImageUrl}
+                  label="View Uploaded Receipt Image"
+                  style={{ fontSize: "12px" }}
+                />
               )}
               <div className="form-actions" style={{ marginTop: "6px" }}>
                 <Link className="btn btn-primary" href="/my-payments">
@@ -527,9 +530,11 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
                   />
                 </label>
                 {receiptImageUrl && (
-                  <a href={receiptImageUrl} target="_blank" rel="noreferrer" style={{ fontSize: "12px" }}>
-                    Preview Uploaded Receipt
-                  </a>
+                  <ReceiptPreviewLink
+                    url={receiptImageUrl}
+                    label="Preview Uploaded Receipt"
+                    style={{ fontSize: "12px" }}
+                  />
                 )}
               </div>
 

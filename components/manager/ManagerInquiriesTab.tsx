@@ -5,13 +5,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   Coins,
-  ExternalLink,
   MessageSquare,
   Paperclip,
   Send,
   Tag,
   XCircle,
 } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import type { InquiryItem, InquiryMessageItem } from "./types";
 
 interface ManagerInquiriesTabProps {
@@ -188,9 +188,7 @@ export function ManagerInquiriesTab({
                           {p.receiptImageUrl && (
                             <>
                               {" · "}
-                              <a href={p.receiptImageUrl} target="_blank" rel="noreferrer" style={{ color: "var(--teal-dark)" }}>
-                                Receipt <ExternalLink size={10} style={{ display: "inline" }} />
-                              </a>
+                              <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" style={{ fontWeight: 500 }} />
                             </>
                           )}
                         </div>
@@ -268,9 +266,12 @@ export function ManagerInquiriesTab({
                           </div>
                         )}
                         {msg.attachmentUrl && (
-                          <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" style={{ fontSize: "11px", color: "var(--teal-dark)", display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                            <Paperclip size={11} /> View Attachment
-                          </a>
+                          <ReceiptPreviewLink
+                            url={msg.attachmentUrl}
+                            label="View Attachment"
+                            icon="paperclip"
+                            style={{ fontSize: "11px", fontWeight: 500 }}
+                          />
                         )}
                         {msg.moderationFlagged && !hasConfirmedBooking && (
                           <div style={{ fontSize: "11px", color: "#92400e", background: "#fffbeb", padding: "4px 6px", borderRadius: "4px", border: "1px solid #fde68a" }}>

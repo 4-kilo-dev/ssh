@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { uploadToS3 } from "@/lib/storage/s3";
 
@@ -56,22 +58,39 @@ export async function POST(req: Request) {
       );
     }
 
-    const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const key = `receipts/${auth.account.id}/${Date.now()}-${safeName}`;
 
-    let url = "";
     try {
-      url = await uploadToS3({ buffer, key, contentType: mimeType });
+      await uploadToS3({ buffer, key, contentType: mimeType });
     } catch (s3Err) {
       const msg = s3Err instanceof Error ? s3Err.message : "";
-      if (msg.includes("S3 storage is not configured") && buffer.byteLength <= 2 * 1024 * 1024) {
-        url = `data:${mimeType};base64,${buffer.toString("base64")}`;
+      if (msg.includes("S3 storage is not configured")) {
+        if (process.env.VERCEL === "1") {
+          return NextResponse.json(
+            {
+              error:
+                "Receipt storage (S3) is not configured on this deployment yet. Add S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY, and S3_BUCKET_NAME in Vercel Environment Variables and redeploy.",
+            },
+            { status: 503 }
+          );
+        }
+        const localPath = path.resolve(process.cwd(), ".local-uploads", key);
+        mkdirSync(path.dirname(localPath), { recursive: true });
+        writeFileSync(localPath, buffer);
       } else {
         throw s3Err;
       }
     }
 
-    return NextResponse.json({ status: "ok", url }, { status: 201 });
+    return NextResponse.json(
+      {
+        status: "ok",
+        key,
+        url: `/api/uploads/receipt/file?key=${encodeURIComponent(key)}`,
+      },
+      { status: 201 }
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to upload receipt";
     return NextResponse.json({ error: message }, { status: 400 });

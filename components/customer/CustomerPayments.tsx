@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
 import { ReceiptText } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -137,6 +138,13 @@ export function CustomerPayments() {
                     <Link className="btn btn-secondary" href={checkoutHref}>
                       View Checkout
                     </Link>
+                  )}
+                  {p.receiptImageUrl && (
+                    <ReceiptPreviewLink
+                      url={p.receiptImageUrl}
+                      label="View Receipt"
+                      style={{ fontSize: "12px" }}
+                    />
                   )}
                   {p.status === "pending_verification" && !p.customerDisputedAt && (
                     <button

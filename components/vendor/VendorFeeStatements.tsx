@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Coins,
-  ExternalLink,
   Landmark,
   Plus,
   Trash2,
@@ -15,6 +14,7 @@ import {
   Wallet,
   XCircle,
 } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -394,9 +394,7 @@ export function VendorFeeStatements() {
                 {p.receiptImageUrl && (
                   <>
                     {" · "}
-                    <a href={p.receiptImageUrl} target="_blank" rel="noreferrer">
-                      Receipt <ExternalLink size={12} style={{ display: "inline" }} />
-                    </a>
+                    <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" />
                   </>
                 )}
               </div>

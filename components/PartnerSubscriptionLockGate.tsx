@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, LockKeyhole, RefreshCw, Upload, Wallet } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useSession } from "@/components/SessionProvider";
 
 interface SubscriptionEntry {
@@ -384,9 +385,11 @@ export function PartnerSubscriptionLockGate({
                   />
                 </label>
                 {receiptImageUrl && (
-                  <a href={receiptImageUrl} target="_blank" rel="noreferrer" style={{ fontSize: "12px" }}>
-                    View
-                  </a>
+                  <ReceiptPreviewLink
+                    url={receiptImageUrl}
+                    label="View"
+                    style={{ fontSize: "12px" }}
+                  />
                 )}
               </div>
             </div>
