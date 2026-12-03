@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Bell } from "lucide-react";
 import { Link, useRouter } from "@/lib/nav";
 import { t } from "@/lib/i18n";
@@ -22,12 +22,13 @@ export function TgShell({ children }: { children: React.ReactNode }) {
   const { adopt: adoptSession } = useSession();
   const router = useRouter();
   const pathname = usePathname();
-  const search = useSearchParams();
   const [telegramMode, setTelegramMode] = useState<boolean | null>(null);
   const [authState, setAuthState] = useState<"loading" | "authenticated" | "needs_password" | "unauthenticated">("loading");
   const brand = t("brand", locale);
   const logical = pathname.replace(/^\/tg(?=\/|$)/, "") || "/";
   const atRootTab = rootTabs.includes(logical);
+  const setupRequested = () =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("setup") === "password";
 
   useEffect(() => { initTelegram(); }, []);
   useEffect(() => {
@@ -72,9 +73,9 @@ export function TgShell({ children }: { children: React.ReactNode }) {
         if (!initData) { setAuthState("unauthenticated"); return null; }
         const authResponse = await fetch("/api/auth/telegram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData }) });
         const auth = await authResponse.json();
-        if (auth.needsPassword) { setAuthState("needs_password"); if (search.get("setup") !== "password") router.replace("/?setup=password"); }
+        if (auth.needsPassword) { setAuthState("needs_password"); if (!setupRequested()) router.replace("/?setup=password"); }
         return auth.status === "ok" ? auth : null;
-      }).then((account) => { if (account?.status === "authenticated") return hydrate(account); if (search.get("setup") !== "password") setAuthState("unauthenticated"); }).catch(() => setAuthState("unauthenticated"));
+      }).then((account) => { if (account?.status === "authenticated") return hydrate(account); if (!setupRequested()) setAuthState("unauthenticated"); }).catch(() => setAuthState("unauthenticated"));
     };
     let attempts = 0;
     const waitForTelegram = () => {
