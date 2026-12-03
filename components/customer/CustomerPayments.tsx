@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
+import { ReceiptText } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -40,15 +41,13 @@ export function CustomerPayments() {
           <p>Loading payments...</p>
         </section>
       ) : serverPayments.length === 0 ? (
-        <section className="card empty-state">
-          <h2>No payment records yet</h2>
-          <p>
-            When you submit a Telebirr/CBE deposit reference or split checkout for a booking, it will
-            appear here.
-          </p>
-          <Link className="btn btn-primary" href="/my-bookings">
-            View My Bookings
-          </Link>
+        <section className="card empty-state payment-empty">
+          <div className="payment-empty-icon" aria-hidden="true"><ReceiptText size={25} /></div>
+          <div>
+            <h2>No payment records yet</h2>
+            <p>When you submit a Telebirr/CBE deposit reference or split checkout for a booking, it will appear here.</p>
+            <Link className="btn btn-primary" href="/my-bookings">View My Bookings</Link>
+          </div>
         </section>
       ) : (
         <div className="stacked-list">

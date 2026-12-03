@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
-import { ArrowRight, CalendarDays, CheckCircle2, Clock3, MapPin, Store, Wallet } from "lucide-react";
+import { ArrowRight, CalendarDays, CheckCircle2, Clock3, Heart, Wallet } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -113,14 +113,19 @@ export function MyEventDashboard() {
       <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
 
       <div className="my-event-actions" aria-label="Event planning actions">
-        <Link className="btn btn-primary" href="/venues">
-          <MapPin size={16} aria-hidden="true" />
-          {t("exploreVenues", locale)}
+        <Link className="btn btn-primary" href="/my-bookings">
+          <CalendarDays size={16} aria-hidden="true" />
+          {t("myBookings", locale)}
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
-        <Link className="btn btn-secondary" href="/vendors">
-          <Store size={16} aria-hidden="true" />
-          {t("exploreVendors", locale)}
+        <Link className="btn btn-secondary" href="/my-inquiries">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          {t("myInquiries", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+        <Link className="btn btn-secondary" href="/saved">
+          <Heart size={16} aria-hidden="true" />
+          {t("saved", locale)}
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>

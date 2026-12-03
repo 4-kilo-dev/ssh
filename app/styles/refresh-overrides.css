@@ -58,6 +58,17 @@
 .my-event-empty { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px; border-color: #d4e3dc; background: linear-gradient(120deg, #f2f9f5 0%, #fff 72%); }
 .my-event-empty h2 { margin: 5px 0 6px; font-size: 21px; }
 .my-event-empty p:not(.eyebrow) { margin: 0; }
+.payment-empty { display: flex; align-items: flex-start; gap: 16px; max-width: 760px; padding: 24px; border-top: 4px solid var(--teal); background: linear-gradient(135deg, #eef8f3 0%, #fff 70%); }
+.payment-empty h2 { margin: 0 0 6px; font-size: 22px; }
+.payment-empty p { max-width: 620px; margin: 0 0 16px; color: var(--muted); }
+.payment-empty-icon { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 15px; background: var(--teal-soft); color: var(--teal); }
+.customer-bookings-filters { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdfb; }
+.customer-bookings-filters > div:first-child { min-width: 0; }
+.booking-row { min-height: 132px; padding: 20px 22px; border-color: #d7e2dd; box-shadow: 0 5px 16px rgba(27, 54, 45, .035); }
+.booking-row h2 { font-size: 22px; letter-spacing: -.025em; }
+.booking-row > div:first-child > p:last-child { color: var(--muted); }
+.saved-item { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; min-height: 126px; }
+.saved-item-media { width: 92px; height: 92px; border-radius: 12px; object-fit: cover; background: #e7f0eb; }
 .saved-page { gap: 18px; }
 .saved-search { width: min(100%, 520px); }
 .saved-search .field { transition: border-color .16s ease, box-shadow .16s ease; }
@@ -265,6 +276,9 @@ body { font-size: 15px; line-height: 1.5; }
   .site-wide-refresh .my-event-feature { grid-template-columns: 1fr; padding: 16px; gap: 18px; }
   .site-wide-refresh .my-event-feature img { height: 185px; order: -1; }
   .my-event-empty { align-items: flex-start; flex-direction: column; }
+  .saved-item { grid-template-columns: 68px minmax(0, 1fr); align-items: start; }
+  .saved-item-media { width: 68px; height: 68px; }
+  .saved-item .inquiry-row-side { grid-column: 2; justify-content: flex-start; }
 }
 
 /* Card color accents */

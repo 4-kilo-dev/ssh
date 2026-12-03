@@ -61,33 +61,18 @@ export function CustomerBookings() {
   return (
     <div className="page-stack">
       <PageHeading title={t("myBookings", locale)} description={t("myBookingsHelp", locale)} />
-      <div className="list-filters">
-        <label className="label" htmlFor="customer-bookings-search">
-          {t("search", locale)}
-        </label>
-        <input
-          id="customer-bookings-search"
-          className="field"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("searchPlaceholder", locale)}
-        />
-        <label className="label" htmlFor="customer-booking-status">
-          {t("status", locale)}
-        </label>
-        <select
-          id="customer-booking-status"
-          className="field"
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-        >
-          <option value="">{t("allStatuses", locale)}</option>
-          {["Requested", "Confirmed", "Completed", "Canceled"].map((value) => (
-            <option value={value} key={value}>
-              {t(value.toLowerCase(), locale)}
-            </option>
-          ))}
-        </select>
+      <div className="list-filters customer-bookings-filters">
+        <div>
+          <label className="label" htmlFor="customer-bookings-search">{t("search", locale)}</label>
+          <input id="customer-bookings-search" className="field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("searchPlaceholder", locale)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="customer-booking-status">{t("status", locale)}</label>
+          <select id="customer-booking-status" className="field" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">{t("allStatuses", locale)}</option>
+            {["Requested", "Confirmed", "Completed", "Canceled"].map((value) => <option value={value} key={value}>{t(value.toLowerCase(), locale)}</option>)}
+          </select>
+        </div>
       </div>
       <ListState
         locale={locale}
@@ -101,7 +86,7 @@ export function CustomerBookings() {
             const displayStatus = toDisplayStatus(booking.status);
             const eventDate = (booking.startTime || "").slice(0, 10);
             return (
-              <article className="card inquiry-row" key={booking.id}>
+              <article className="card inquiry-row booking-row" key={booking.id}>
                 <div>
                   <p className="eyebrow">
                     {booking.id.slice(0, 8)}

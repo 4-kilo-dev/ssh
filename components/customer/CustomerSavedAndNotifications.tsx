@@ -6,6 +6,7 @@ import { ArrowRight, Bell, Check, Heart, MapPin } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { venueImage, vendorImage } from "@/lib/images";
 import { PageHeading } from "./shared";
 
 interface NotificationRow {
@@ -114,6 +115,7 @@ export function CustomerSavedVendors() {
               <div className="stacked-list saved-items-list">
                 {filteredVenues.map((venue) => (
                   <article className="card inquiry-row saved-item" key={venue.id}>
+                    <img className="saved-item-media" src={venueImage(venue)} alt="" aria-hidden="true" />
                     <div>
                       <p className="eyebrow">{venue.type}</p>
                       <h3>{venue.name}</h3>
@@ -150,6 +152,7 @@ export function CustomerSavedVendors() {
               <div className="stacked-list saved-items-list">
                 {filteredVendors.map((vendor) => (
                   <article className="card inquiry-row saved-item" key={vendor.id}>
+                    <img className="saved-item-media" src={vendorImage(vendor.category)} alt="" aria-hidden="true" />
                     <div>
                       <p className="eyebrow">{vendor.category}</p>
                       <h3>{vendor.name}</h3>
