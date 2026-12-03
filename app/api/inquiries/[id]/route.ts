@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { getDb } from "@/lib/db/client";
+import { bookings, paymentTransactions } from "@/lib/db/schema";
+import { resolvePartnerMonetizationConfig } from "@/lib/services/credit-service";
 import {
   getConversationById,
   getConversationMessages,
   markConversationRead,
 } from "@/lib/services/inquiry-service";
-import { getVenueById } from "@/lib/services/venue-service";
 import { attachConversationDetails } from "@/lib/services/list-details-service";
+import { listPartnerReceivingAccounts } from "@/lib/services/receiving-account-service";
+import { getVenueById } from "@/lib/services/venue-service";
 
 export async function GET(
   req: Request,
@@ -29,39 +34,76 @@ export async function GET(
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
-    const venue = await getVenueById(conversation.venueId);
-    const isConciergeVenue = venue?.managementMode === "concierge_managed";
+    const [messages, detailedList, venue] = await Promise.all([
+      getConversationMessages({
+        conversationId: id,
+        callerId: auth.account.id,
+      }),
+      attachConversationDetails([conversation], auth.account.id),
+      getVenueById(conversation.venueId),
+    ]);
 
-    // Privacy Invariant: Super admin sees metadata only, unless acting on a concierge_managed venue
-    if (
-      auth.account.role === "super_admin" &&
-      !isConciergeVenue &&
-      conversation.customerId !== auth.account.id &&
-      conversation.managerId !== auth.account.id
-    ) {
-      return NextResponse.json({
-        conversation,
-        messages: [],
-      });
-    }
-
-    const messages = await getConversationMessages({
-      conversationId: id,
-      callerId: auth.account.id,
-    });
-
-    // Opening the thread marks the other side's messages as read.
     await markConversationRead({ conversationId: id, readerId: auth.account.id });
 
-    const [detailed] = await attachConversationDetails([conversation], auth.account.id);
+    const db = getDb();
+    const linkedBookings = await db
+      .select()
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.venueId, conversation.venueId),
+          eq(bookings.customerId, conversation.customerId)
+        )
+      )
+      .orderBy(desc(bookings.createdAt))
+      .limit(10);
+
+    const linkedPayments = linkedBookings.length
+      ? await db
+          .select()
+          .from(paymentTransactions)
+          .where(inArray(paymentTransactions.bookingId, linkedBookings.map((b) => b.id)))
+          .orderBy(desc(paymentTransactions.createdAt))
+      : [];
+
+    const [receivingAccounts, monetization] = await Promise.all([
+      listPartnerReceivingAccounts("venue", conversation.venueId, false),
+      resolvePartnerMonetizationConfig("venue", conversation.venueId),
+    ]);
+
+    const hasConfirmedBooking = linkedBookings.some((b) => b.status === "confirmed");
+    const isStaffOrAdmin =
+      auth.account.role === "super_admin" ||
+      auth.account.role === "ops_admin" ||
+      conversation.customerId !== auth.account.id;
 
     return NextResponse.json({
-      conversation: detailed,
+      conversation: detailedList[0] ?? conversation,
       messages,
+      linkedBookings,
+      linkedPayments,
+      receivingAccounts,
+      priceFloor: {
+        minPriceFloorPct: monetization.minPriceFloorPct,
+        commissionType: monetization.commissionType,
+        commissionValue: monetization.commissionValue,
+      },
+      venueContact:
+        venue && (hasConfirmedBooking || isStaffOrAdmin)
+          ? {
+              contactPhone: venue.contactPhone ?? null,
+              contactEmail: venue.contactEmail ?? null,
+            }
+          : null,
     });
   } catch (err: any) {
     const msg = err.message || "Failed to get inquiry";
-    if (msg.includes("authorized") || msg.includes("Forbidden") || msg.includes("permission") || msg.includes("restricted")) {
+    if (
+      msg.includes("authorized") ||
+      msg.includes("Forbidden") ||
+      msg.includes("permission") ||
+      msg.includes("restricted")
+    ) {
       return NextResponse.json({ error: msg }, { status: 403 });
     }
     if (msg.includes("not found")) {

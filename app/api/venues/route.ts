@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { authenticateManager } from "@/lib/auth/require-manager";
 import { createVenue, listVenues } from "@/lib/services/venue-service";
@@ -100,8 +101,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ status: "ok", venue }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create venue";
-    const status = message.includes("already owns") ? 409 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to create venue");
   }
 }

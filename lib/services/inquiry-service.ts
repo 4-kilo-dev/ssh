@@ -1,35 +1,30 @@
 /**
- * Inquiry Conversation Service — Phase 6
- *
- * Implements the pre-booking messaging channel between customers and venue managers:
- * 1. Scope & Attribution:
- *    - Each conversation is tied to a customer, a venue, and the owning venue manager.
- *    - Every message is explicitly attributed to its sender (customer or manager).
- *    - Messages are returned in strict ascending chronological order.
- * 2. Privacy & Read/Write Invariants:
- *    - Only conversation participants (customer and owning venue manager) can send messages.
- *    - Only participants can read private message content.
- *    - Super admin can inspect conversation metadata (threads, participants, audit),
- *      but private message contents are strictly excluded/restricted.
- *    - Foreign accounts are rejected with 403 / unauthorized error.
+ * Inquiry Conversation Service — Phase 6 + Anti-Leakage Moderation & Admin Visibility
  */
 
 import { eq, asc, desc, and, ne, isNull, inArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
+  accounts,
+  bookings,
   inquiryConversations,
   inquiryMessages,
-  accounts,
   venues,
   type InquiryConversation,
   type InquiryMessage,
 } from "../db/schema";
-import { getVenueById } from "./venue-service";
 import { getAccountById } from "./account-service";
-import { checkVenueAccess, listVenuesForAccount } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { assertPartnerPubliclyBookable } from "./booking-service";
+import {
+  evaluateChatMessage,
+  recordModerationFlag,
+} from "./chat-moderation-service";
 import { createNotification } from "./notification-service";
-import { notifyVenueStaff, notifyAccountViaTelegram } from "@/lib/telegram-bot";
+import { assertPartnerSubscriptionUnlocked } from "./subscription-guard";
+import { getVenueById } from "./venue-service";
+import { checkVenueAccess, isPlatformOpsRole, listVenuesForAccount } from "./venue-staff-service";
+import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
 
 function getBaseAppUrl(): string {
   return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
@@ -46,17 +41,37 @@ async function canConciergeActOnVenueInquiries(
   return venue?.managementMode === "concierge_managed";
 }
 
+async function hasConfirmedVenueDeal(customerId: string, venueId: string): Promise<boolean> {
+  const db = getDb();
+  const [confirmed] = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.customerId, customerId),
+        eq(bookings.venueId, venueId),
+        eq(bookings.status, "confirmed")
+      )
+    )
+    .limit(1);
+  return Boolean(confirmed);
+}
+
 export interface CreateConversationInput {
   venueId: string;
   customerId: string;
   subject?: string;
   initialMessage: string;
+  attachmentUrl?: string | null;
 }
 
 export interface SendMessageInput {
   conversationId: string;
   senderId: string;
   content: string;
+  attachmentUrl?: string | null;
+  quotedTotalEtb?: number | null;
+  quotedDepositEtb?: number | null;
 }
 
 export interface GetConversationInput {
@@ -69,10 +84,9 @@ export interface GetConversationMessagesInput {
   callerId: string;
 }
 
-/**
- * Initiates an inquiry conversation with an initial message.
- */
-export async function createConversation(input: CreateConversationInput): Promise<InquiryConversation> {
+export async function createConversation(
+  input: CreateConversationInput
+): Promise<InquiryConversation & { moderationWarning?: string | null }> {
   const trimmedMessage = input.initialMessage?.trim();
   if (!trimmedMessage) {
     throw new Error("Message content cannot be empty or blank");
@@ -80,7 +94,6 @@ export async function createConversation(input: CreateConversationInput): Promis
 
   const db = getDb();
 
-  // Validate customer existence
   const [customer] = await db
     .select()
     .from(accounts)
@@ -91,15 +104,25 @@ export async function createConversation(input: CreateConversationInput): Promis
     throw new Error("Customer account not found");
   }
 
-  // Validate venue existence and get manager
   const venue = await getVenueById(input.venueId);
   if (!venue) {
     throw new Error("Venue not found");
   }
 
-  const result = await db.transaction(async (tx) => {
-    // 1. Create conversation record
-    const [conv] = await tx
+  await assertPartnerPubliclyBookable("venue", venue.id);
+
+  const isDealConfirmedPaid = await hasConfirmedVenueDeal(input.customerId, input.venueId);
+  const mod = await evaluateChatMessage({
+    content: trimmedMessage,
+    isDealConfirmedPaid,
+  });
+
+  if (!mod.allowed) {
+    throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
+  }
+
+  const { conv, initialMsg } = await db.transaction(async (tx) => {
+    const [createdConv] = await tx
       .insert(inquiryConversations)
       .values({
         venueId: input.venueId,
@@ -109,22 +132,39 @@ export async function createConversation(input: CreateConversationInput): Promis
       })
       .returning();
 
-    // 2. Insert initial message
-    await tx
+    const [createdMsg] = await tx
       .insert(inquiryMessages)
       .values({
-        conversationId: conv.id,
+        conversationId: createdConv.id,
         senderId: input.customerId,
-        content: trimmedMessage,
-      });
+        content: mod.finalContent,
+        attachmentUrl: input.attachmentUrl?.trim() || null,
+        moderationFlagged: mod.flagged,
+        moderationWarningCode: mod.warningCode,
+      })
+      .returning();
 
-    return conv;
+    return { conv: createdConv, initialMsg: createdMsg };
   });
 
-  // Instant notification to venue staff (and concierge ops if concierge_managed) via Telegram
+  if (mod.flagged) {
+    await recordModerationFlag({
+      threadType: "venue_inquiry",
+      threadId: conv.id,
+      messageId: initialMsg.id,
+      senderId: input.customerId,
+      senderRole: "customer",
+      partnerType: "venue",
+      partnerId: venue.id,
+      matchedReasons: mod.matchedReasons,
+      matchedRuleIds: mod.matchedRuleIds,
+      messagePreview: trimmedMessage,
+    });
+  }
+
   notifyVenueStaff(input.venueId, {
     title: "New Customer Inquiry!",
-    body: `Subject: ${input.subject || "General inquiry"}\nMessage: "${trimmedMessage.slice(0, 140)}"`,
+    body: `Subject: ${input.subject || "General inquiry"}\nMessage: "${mod.finalContent.slice(0, 140)}"`,
     actionText: "Reply to Customer",
     actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
   }).catch(() => {});
@@ -134,19 +174,20 @@ export async function createConversation(input: CreateConversationInput): Promis
       accountId: venue.managerId,
       kind: "inquiry",
       title: `New inquiry — ${venue.name}`,
-      body: `${input.subject || "General inquiry"}: ${trimmedMessage.slice(0, 120)}`,
+      body: `${input.subject || "General inquiry"}: ${mod.finalContent.slice(0, 120)}`,
       href: `/manager/venue?venueId=${input.venueId}`,
     }).catch(() => {});
   }
 
-  return result;
+  return {
+    ...conv,
+    ...(mod.flagged ? { moderationWarning: mod.customerWarning } : {}),
+  };
 }
 
-/**
- * Sends a reply message within an existing conversation.
- * Strictly limited to conversation participants (customer, venue staff, or concierge ops on concierge_managed venues).
- */
-export async function sendMessage(input: SendMessageInput): Promise<InquiryMessage> {
+export async function sendMessage(
+  input: SendMessageInput
+): Promise<InquiryMessage & { moderationWarning?: string | null }> {
   const trimmed = input.content?.trim();
   if (!trimmed) {
     throw new Error("Message content cannot be empty or blank");
@@ -167,7 +208,7 @@ export async function sendMessage(input: SendMessageInput): Promise<InquiryMessa
   const isCustomer = conv.customerId === input.senderId;
   const access = await checkVenueAccess(conv.venueId, input.senderId, "receptionist", false);
   const isManager = access.authorized;
-  const senderAccount = !isCustomer && !isManager ? await getAccountById(input.senderId) : null;
+  const senderAccount = !isCustomer ? await getAccountById(input.senderId) : null;
   const isConciergeParticipant = await canConciergeActOnVenueInquiries(
     conv.venueId,
     senderAccount?.role
@@ -177,17 +218,44 @@ export async function sendMessage(input: SendMessageInput): Promise<InquiryMessa
     throw new Error("Not authorized: Only conversation participants can send messages");
   }
 
+  if (!isCustomer) {
+    await assertPartnerSubscriptionUnlocked("venue", conv.venueId, senderAccount?.role);
+  }
+
+  const quotedTotalEtb =
+    !isCustomer && typeof input.quotedTotalEtb === "number" && Number.isInteger(input.quotedTotalEtb) && input.quotedTotalEtb > 0
+      ? input.quotedTotalEtb
+      : null;
+  const quotedDepositEtb =
+    !isCustomer && typeof input.quotedDepositEtb === "number" && Number.isInteger(input.quotedDepositEtb) && input.quotedDepositEtb >= 0
+      ? input.quotedDepositEtb
+      : null;
+
+  const isDealConfirmedPaid = await hasConfirmedVenueDeal(conv.customerId, conv.venueId);
+  const mod = await evaluateChatMessage({
+    content: trimmed,
+    isDealConfirmedPaid,
+  });
+
+  if (!mod.allowed) {
+    throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
+  }
+
   const saved = await db.transaction(async (tx) => {
     const [msg] = await tx
       .insert(inquiryMessages)
       .values({
         conversationId: input.conversationId,
         senderId: input.senderId,
-        content: trimmed,
+        content: mod.finalContent,
+        attachmentUrl: input.attachmentUrl?.trim() || null,
+        quotedTotalEtb,
+        quotedDepositEtb,
+        moderationFlagged: mod.flagged,
+        moderationWarningCode: mod.warningCode,
       })
       .returning();
 
-    // Update conversation updatedAt timestamp
     await tx
       .update(inquiryConversations)
       .set({ updatedAt: new Date() })
@@ -195,6 +263,21 @@ export async function sendMessage(input: SendMessageInput): Promise<InquiryMessa
 
     return msg;
   });
+
+  if (mod.flagged) {
+    await recordModerationFlag({
+      threadType: "venue_inquiry",
+      threadId: conv.id,
+      messageId: saved.id,
+      senderId: input.senderId,
+      senderRole: isCustomer ? "customer" : "provider",
+      partnerType: "venue",
+      partnerId: conv.venueId,
+      matchedReasons: mod.matchedReasons,
+      matchedRuleIds: mod.matchedRuleIds,
+      messagePreview: trimmed,
+    });
+  }
 
   if (isConciergeParticipant) {
     await logConciergeActionIfPlatformStaff({
@@ -209,7 +292,7 @@ export async function sendMessage(input: SendMessageInput): Promise<InquiryMessa
   if (isCustomer) {
     notifyVenueStaff(conv.venueId, {
       title: "New Inquiry Reply",
-      body: trimmed.slice(0, 140),
+      body: mod.finalContent.slice(0, 140),
       actionText: "Reply to Customer",
       actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${conv.venueId}`,
     }).catch(() => {});
@@ -218,34 +301,37 @@ export async function sendMessage(input: SendMessageInput): Promise<InquiryMessa
         accountId: conv.managerId,
         kind: "inquiry",
         title: "New inquiry reply",
-        body: trimmed.slice(0, 140),
+        body: mod.finalContent.slice(0, 140),
         href: `/manager/venue?venueId=${conv.venueId}`,
       }).catch(() => {});
     }
   } else {
     notifyAccountViaTelegram(conv.customerId, {
       title: "Venue Replied to Your Inquiry",
-      body: trimmed.slice(0, 140),
+      body: mod.finalContent.slice(0, 140),
       actionText: "View Reply",
-      actionUrl: `${getBaseAppUrl()}/my-inquiries/${conv.id}`,
+      actionUrl: `${getBaseAppUrl()}/my-inquiries/venue-${conv.id}`,
     }).catch(() => {});
     createNotification({
       accountId: conv.customerId,
       kind: "inquiry",
       title: "Venue replied to your inquiry",
-      body: trimmed.slice(0, 140),
+      body: mod.finalContent.slice(0, 140),
       href: `/my-inquiries/venue-${conv.id}`,
     }).catch(() => {});
   }
 
-  return saved;
+  return {
+    ...saved,
+    ...(mod.flagged
+      ? { moderationWarning: isCustomer ? mod.customerWarning : mod.providerWarning }
+      : {}),
+  };
 }
 
-/**
- * Retrieves conversation metadata.
- * Allowed for: participating customer, participating venue staff, concierge ops on concierge_managed venues, or super_admin.
- */
-export async function getConversationById(input: GetConversationInput): Promise<InquiryConversation | null> {
+export async function getConversationById(
+  input: GetConversationInput
+): Promise<InquiryConversation | null> {
   const db = getDb();
 
   const [conv] = await db
@@ -267,10 +353,9 @@ export async function getConversationById(input: GetConversationInput): Promise<
   const isCustomer = conv.customerId === input.callerId;
   const access = await checkVenueAccess(conv.venueId, input.callerId, "receptionist", false);
   const isManager = access.authorized;
-  const isAdmin = caller?.role === "super_admin";
-  const isConciergeParticipant = await canConciergeActOnVenueInquiries(conv.venueId, caller?.role);
+  const isPlatformAdmin = isPlatformOpsRole(caller?.role);
 
-  if (!isCustomer && !isManager && !isAdmin && !isConciergeParticipant) {
+  if (!isCustomer && !isManager && !isPlatformAdmin) {
     throw new Error("Not authorized: You do not have permission to view this conversation");
   }
 
@@ -278,11 +363,12 @@ export async function getConversationById(input: GetConversationInput): Promise<
 }
 
 /**
- * Retrieves message transcript for a conversation in chronological order.
- * PRIVACY INVARIANT: Private message content is restricted strictly to the participating customer, venue staff,
- * or concierge platform staff acting on a 'concierge_managed' venue.
+ * Retrieves message transcript in chronological order.
+ * ops_admin and super_admin can inspect all threads (Rule #3: anti-leakage auditing & false-positive tuning).
  */
-export async function getConversationMessages(input: GetConversationMessagesInput): Promise<InquiryMessage[]> {
+export async function getConversationMessages(
+  input: GetConversationMessagesInput
+): Promise<InquiryMessage[]> {
   const db = getDb();
 
   const [conv] = await db
@@ -301,24 +387,15 @@ export async function getConversationMessages(input: GetConversationMessagesInpu
     .where(eq(accounts.id, input.callerId))
     .limit(1);
 
-  const isConciergeParticipant = await canConciergeActOnVenueInquiries(conv.venueId, caller?.role);
-
-  // PRIVACY INVARIANT: Super admin cannot inspect private conversation messages unless venue is concierge_managed
-  if (
-    caller?.role === "super_admin" &&
-    !isConciergeParticipant &&
-    conv.customerId !== input.callerId &&
-    conv.managerId !== input.callerId
-  ) {
-    throw new Error("Forbidden: Private message contents are excluded from super admin inspection");
-  }
-
   const isCustomer = conv.customerId === input.callerId;
   const access = await checkVenueAccess(conv.venueId, input.callerId, "receptionist", false);
   const isManager = access.authorized;
+  const isPlatformAdmin = isPlatformOpsRole(caller?.role);
 
-  if (!isCustomer && !isManager && !isConciergeParticipant) {
-    throw new Error("Not authorized: Private message contents are restricted to conversation participants");
+  if (!isCustomer && !isManager && !isPlatformAdmin) {
+    throw new Error(
+      "Not authorized: Private message contents are restricted to conversation participants"
+    );
   }
 
   return await db
@@ -328,13 +405,6 @@ export async function getConversationMessages(input: GetConversationMessagesInpu
     .orderBy(asc(inquiryMessages.createdAt));
 }
 
-/**
- * Lists conversations scoped to the authenticated account.
- * - Customer: returns conversations they initiated.
- * - Venue Manager: returns conversations for venues they manage.
- * - Ops Admin: returns conversations for concierge_managed venues.
- * - Super Admin: returns all conversations (metadata level unless concierge_managed).
- */
 export async function listConversationsForAccount(
   accountId: string,
   venueIdFilter?: string
@@ -366,25 +436,7 @@ export async function listConversationsForAccount(
       .orderBy(desc(inquiryConversations.updatedAt));
   }
 
-  if (account.role === "ops_admin") {
-    const conciergeVenues = await db
-      .select({ id: venues.id })
-      .from(venues)
-      .where(eq(venues.managementMode, "concierge_managed"));
-    const scopedIds = venueIdFilter
-      ? conciergeVenues.filter((v) => v.id === venueIdFilter).map((v) => v.id)
-      : conciergeVenues.map((v) => v.id);
-    if (scopedIds.length === 0) {
-      return [];
-    }
-    return await db
-      .select()
-      .from(inquiryConversations)
-      .where(inArray(inquiryConversations.venueId, scopedIds))
-      .orderBy(desc(inquiryConversations.updatedAt));
-  }
-
-  if (account.role === "super_admin") {
+  if (isPlatformOpsRole(account.role)) {
     if (venueIdFilter) {
       return await db
         .select()
@@ -398,7 +450,6 @@ export async function listConversationsForAccount(
       .orderBy(desc(inquiryConversations.updatedAt));
   }
 
-  // Default: customer
   const customerConditions = [eq(inquiryConversations.customerId, accountId)];
   if (venueIdFilter) {
     customerConditions.push(eq(inquiryConversations.venueId, venueIdFilter));
@@ -410,12 +461,6 @@ export async function listConversationsForAccount(
     .orderBy(desc(inquiryConversations.updatedAt));
 }
 
-/**
- * Marks every message the other participant sent in this conversation as read
- * by `readerId`. Called when a participant opens the conversation, so unread
- * counts in conversation lists go back to zero. Non-participants are ignored.
- * Returns the number of messages marked as read.
- */
 export async function markConversationRead(input: {
   conversationId: string;
   readerId: string;

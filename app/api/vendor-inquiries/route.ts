@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import {
   createVendorInquiry,
   listVendorInquiries,
@@ -13,7 +14,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const { vendorId, eventDate, detail } = body ?? {};
+    const { vendorId, eventDate, detail, attachmentUrl } = body ?? {};
 
     if (!vendorId || typeof vendorId !== "string") {
       return NextResponse.json({ error: "vendorId is required" }, { status: 400 });
@@ -27,19 +28,12 @@ export async function POST(req: NextRequest) {
       vendorId: vendorId.trim(),
       eventDate: typeof eventDate === "string" ? eventDate : null,
       detail,
+      attachmentUrl: typeof attachmentUrl === "string" ? attachmentUrl : null,
     });
 
     return NextResponse.json({ inquiry }, { status: 201 });
   } catch (err: any) {
-    const msg = err?.message || "";
-    if (msg.includes("not found")) {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    if (msg.includes("required")) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    console.error("[/api/vendor-inquiries POST]", err);
-    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+    return apiErrorResponse(err, "Failed to create vendor inquiry");
   }
 }
 
@@ -60,10 +54,6 @@ export async function GET(req: NextRequest) {
     });
     return NextResponse.json({ inquiries });
   } catch (err: any) {
-    if (err?.message?.includes("Not authorized")) {
-      return NextResponse.json({ error: err.message }, { status: 403 });
-    }
-    console.error("[/api/vendor-inquiries GET]", err);
-    return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+    return apiErrorResponse(err, "Failed to list vendor inquiries");
   }
 }

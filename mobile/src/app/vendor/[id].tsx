@@ -39,6 +39,13 @@ export default function VendorScreen() {
             {v.area ? <InfoRow icon="location-outline" label={t("area")} value={v.area} /> : null}
             {v.phone ? <InfoRow icon="call-outline" label={t("phone")} value={formatPhone(v.phone)} /> : null}
             {v.email ? <InfoRow icon="mail-outline" label="Email" value={v.email} /> : null}
+            {!v.phone && !v.email ? (
+              <InfoRow
+                icon="shield-checkmark-outline"
+                label={t("status")}
+                value="Direct contact unlocks after booking confirmation on Yabota."
+              />
+            ) : null}
           </Card>
 
           {v.description ? (

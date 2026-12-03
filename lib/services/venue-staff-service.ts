@@ -26,6 +26,11 @@ import { getAccountById, getAccountByPhone, createAccount, hasCredentials } from
 import { issueOnboardingToken } from "@/lib/auth/tokens";
 import { normalizeEthiopianPhone } from "@/lib/phone";
 import { logAuditEvent, logConciergeActionIfPlatformStaff } from "@/lib/services/audit-service";
+import { ensurePartnerCreditWallet } from "@/lib/services/credit-service";
+import {
+  assertPartnerSubscriptionUnlocked,
+  ensurePartnerOnboardingSubscription,
+} from "@/lib/services/subscription-guard";
 
 export function isPlatformOpsRole(role?: string | null): boolean {
   return role === "super_admin" || role === "ops_admin";
@@ -251,6 +256,7 @@ export async function addStaffMember(input: AddStaffInput): Promise<VenueStaffMe
   if (!access.authorized && callerRole !== "super_admin" && !opsAllowed) {
     throw new Error("Unauthorized: only venue owners or authorized concierge staff can add staff");
   }
+  await assertPartnerSubscriptionUnlocked("venue", venueId, callerRole);
 
   const normalizedPhone = normalizeRequiredMobilePhone(phone);
   if (!normalizedPhone) {
@@ -772,6 +778,9 @@ export async function onboardPartnerVenue(input: OnboardPartnerVenueInput): Prom
       })
       .returning();
 
+    await ensurePartnerCreditWallet("venue", createdVenue.id, true);
+    await ensurePartnerOnboardingSubscription("venue", createdVenue.id);
+
     await logAuditEvent({
       actorId: callerId,
       action: "venue.onboarded_concierge",
@@ -874,6 +883,9 @@ export async function onboardPartnerVenue(input: OnboardPartnerVenueInput): Prom
         isActive: true,
       })
       .onConflictDoNothing();
+
+    await ensurePartnerCreditWallet("venue", venue.id, true, tx);
+    await ensurePartnerOnboardingSubscription("venue", venue.id, tx);
 
     return { manager: mgr, createdVenue: venue, isExisting: isExistingAccount };
   });

@@ -27,6 +27,9 @@ interface AdminVendorItem {
   reviewNote: string | null;
   verified: boolean;
   boostStatus: "standard" | "boosted";
+  commissionTypeOverride?: string | null;
+  commissionValueOverride?: number | null;
+  minPriceFloorPctOverride?: number | null;
   createdAt: string;
 }
 
@@ -45,6 +48,9 @@ export function AdminVendorsTab({
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [overrides, setOverrides] = useState<
+    Record<string, { commType: string; commVal: string; floorPct: string }>
+  >({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadVendors = async () => {
@@ -73,6 +79,9 @@ export function AdminVendorsTab({
       applicationStatus?: "pending" | "needs_changes" | "approved" | "rejected";
       status?: "pending" | "active" | "suspended";
       reviewNote?: string;
+      commissionTypeOverride?: string | null;
+      commissionValueOverride?: number | null;
+      minPriceFloorPctOverride?: number | null;
     },
     successText: string
   ) => {
@@ -390,7 +399,7 @@ export function AdminVendorsTab({
                 </div>
               </div>
 
-              <div>
+              <div style={{ display: "grid", gap: "8px" }}>
                 <input
                   type="text"
                   className="field"
@@ -399,6 +408,91 @@ export function AdminVendorsTab({
                   value={notes[v.id] ?? v.reviewNote ?? ""}
                   onChange={(e) => setNotes((prev) => ({ ...prev, [v.id]: e.target.value }))}
                 />
+                {isSuperAdmin && (
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                    <span style={{ fontSize: "11px", color: "var(--muted)" }}>Overrides:</span>
+                    <select
+                      className="field"
+                      style={{ width: "145px", fontSize: "11px", padding: "4px 6px" }}
+                      value={overrides[v.id]?.commType ?? v.commissionTypeOverride ?? ""}
+                      onChange={(e) =>
+                        setOverrides((prev) => ({
+                          ...prev,
+                          [v.id]: {
+                            commType: e.target.value,
+                            commVal: prev[v.id]?.commVal ?? (v.commissionValueOverride != null ? String(v.commissionValueOverride) : ""),
+                            floorPct: prev[v.id]?.floorPct ?? (v.minPriceFloorPctOverride != null ? String(v.minPriceFloorPctOverride) : ""),
+                          },
+                        }))
+                      }
+                    >
+                      <option value="">Cut Type: Inherit</option>
+                      <option value="percentage">Percentage (%)</option>
+                      <option value="fixed">Fixed (ETB)</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={0}
+                      className="field"
+                      style={{ width: "100px", fontSize: "11px", padding: "4px 6px" }}
+                      placeholder="Cut val"
+                      value={overrides[v.id]?.commVal ?? (v.commissionValueOverride != null ? String(v.commissionValueOverride) : "")}
+                      onChange={(e) =>
+                        setOverrides((prev) => ({
+                          ...prev,
+                          [v.id]: {
+                            commType: prev[v.id]?.commType ?? v.commissionTypeOverride ?? "",
+                            commVal: e.target.value,
+                            floorPct: prev[v.id]?.floorPct ?? (v.minPriceFloorPctOverride != null ? String(v.minPriceFloorPctOverride) : ""),
+                          },
+                        }))
+                      }
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      className="field"
+                      style={{ width: "110px", fontSize: "11px", padding: "4px 6px" }}
+                      placeholder="Floor % (70)"
+                      value={overrides[v.id]?.floorPct ?? (v.minPriceFloorPctOverride != null ? String(v.minPriceFloorPctOverride) : "")}
+                      onChange={(e) =>
+                        setOverrides((prev) => ({
+                          ...prev,
+                          [v.id]: {
+                            commType: prev[v.id]?.commType ?? v.commissionTypeOverride ?? "",
+                            commVal: prev[v.id]?.commVal ?? (v.commissionValueOverride != null ? String(v.commissionValueOverride) : ""),
+                            floorPct: e.target.value,
+                          },
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={busyId === v.id}
+                      style={{ fontSize: "11px", padding: "4px 8px" }}
+                      onClick={() => {
+                        const ov = overrides[v.id] ?? {
+                          commType: v.commissionTypeOverride ?? "",
+                          commVal: v.commissionValueOverride != null ? String(v.commissionValueOverride) : "",
+                          floorPct: v.minPriceFloorPctOverride != null ? String(v.minPriceFloorPctOverride) : "",
+                        };
+                        updateVendorStatus(
+                          v.id,
+                          {
+                            commissionTypeOverride: ov.commType || null,
+                            commissionValueOverride: ov.commVal !== "" ? Number(ov.commVal) : null,
+                            minPriceFloorPctOverride: ov.floorPct !== "" ? Number(ov.floorPct) : null,
+                          },
+                          `Updated pricing overrides for ${v.name}.`
+                        );
+                      }}
+                    >
+                      Save Overrides
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}

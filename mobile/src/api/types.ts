@@ -100,6 +100,11 @@ export interface Booking {
   startTime: string;
   endTime: string;
   guestCount: number;
+  subtotalEtb?: number;
+  agreedTotalEtb?: number;
+  depositRequiredEtb?: number;
+  amountPaidEtb?: number;
+  checkoutHoldExpiresAt?: string | null;
   notes: string | null;
   cancellationReason: string | null;
   createdAt: string;
@@ -130,8 +135,76 @@ export interface Message {
   conversationId: string;
   senderId: string;
   content: string;
+  attachmentUrl?: string | null;
+  quotedTotalEtb?: number | null;
+  quotedDepositEtb?: number | null;
+  moderationFlagged?: boolean;
+  moderationWarning?: string | null;
   readAt: string | null;
   createdAt: string;
+}
+
+export interface CreditWallet {
+  id: string;
+  partnerType: "venue" | "vendor";
+  partnerId: string;
+  balanceEtb: number;
+  isCreditListed: boolean;
+  promoGrantedEtb: number;
+  totalTopupEtb: number;
+  totalCommissionDeductedEtb: number;
+}
+
+export interface ReceivingAccount {
+  id: string;
+  provider: string;
+  bankName?: string | null;
+  accountHolderName: string;
+  accountNumber: string;
+  isPrimary?: boolean;
+}
+
+export interface PaymentTransactionItem {
+  id: string;
+  amountEtb: number;
+  agreedTotalEtb?: number | null;
+  provider: string;
+  purpose: string;
+  status: string;
+  referenceCode?: string | null;
+  customerDisputedAt?: string | null;
+  verificationDueAt?: string | null;
+  createdAt: string;
+}
+
+export interface CheckoutInfoResponse {
+  partnerType: "venue" | "vendor";
+  booking?: {
+    id: string;
+    venueId: string;
+    venueName: string;
+    status: string;
+    subtotalEtb: number;
+    agreedTotalEtb: number;
+    depositRequiredEtb: number;
+    amountPaidEtb: number;
+    depositRemainingEtb: number;
+    totalRemainingEtb: number;
+    checkoutHoldExpiresAt?: string | null;
+  };
+  settlement: {
+    commissionType: string;
+    commissionValue: number;
+    receivingAccounts: {
+      accounts: ReceivingAccount[];
+    };
+    priceFloor?: {
+      referencePriceEtb: number;
+      minPriceFloorPct: number;
+      minAgreedTotalEtb: number;
+    };
+  };
+  existingPayments: PaymentTransactionItem[];
 }
 
 export interface Vendor {

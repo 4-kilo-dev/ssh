@@ -9,6 +9,7 @@ import {
   halls,
   inquiryConversations,
   inquiryMessages,
+  partnerCreditWallets,
   paymentTransactions,
   slotClaims,
   subscriptions,
@@ -18,6 +19,7 @@ import {
   venuePayouts,
   venues,
 } from "../../db/schema";
+import { getEffectivePartnerSubscription } from "../subscription-guard";
 import { checkVenueAccess } from "../venue-staff-service";
 import { listVendors, listVendorsByOwner } from "../vendor-service";
 
@@ -47,6 +49,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     subRows,
     payoutRows,
     ledgerRows,
+    walletRows,
+    effectiveSub,
   ] = await Promise.all([
     db.select().from(halls).where(eq(halls.venueId, venueId)),
     db.select().from(bookings).where(eq(bookings.venueId, venueId)),
@@ -69,6 +73,19 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     canViewFinancials
       ? db.select().from(commissionLedger).where(eq(commissionLedger.venueId, venueId))
       : Promise.resolve([]),
+    canViewFinancials
+      ? db
+          .select()
+          .from(partnerCreditWallets)
+          .where(
+            and(
+              eq(partnerCreditWallets.partnerType, "venue"),
+              eq(partnerCreditWallets.partnerId, venueId)
+            )
+          )
+          .limit(1)
+      : Promise.resolve([]),
+    getEffectivePartnerSubscription("venue", venueId),
   ]);
 
   const hallIds = venueHalls.map((h) => h.id);
@@ -262,6 +279,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       unbilledOrOpenCommissionEtb,
       avgRevenuePerEventEtb,
       topPackageName,
+      creditBalanceEtb: walletRows[0]?.balanceEtb ?? 0,
+      isCreditListed: walletRows[0]?.isCreditListed ?? true,
     };
   }
 
@@ -289,7 +308,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       missingItems,
       verified: venue.verified,
       boostStatus: venue.boostStatus,
-      subscriptionStatus: subRows[0]?.status ?? "onboarding_grace",
+      subscriptionStatus: effectiveSub.effectiveStatus === "none" ? (subRows[0]?.status ?? "onboarding_grace") : effectiveSub.effectiveStatus,
+      subscriptionLocked: effectiveSub.isLocked,
     },
   };
 }
@@ -322,7 +342,7 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
 
   const now = new Date();
   const todayIso = now.toISOString().slice(0, 10);
-  const [allRanked, categoryRanked, subRows, statementRows, paymentRows, inquiryRows] = await Promise.all([
+  const [allRanked, categoryRanked, subRows, statementRows, paymentRows, inquiryRows, walletRows, effectiveSub] = await Promise.all([
     listVendors({ limit: 500 }),
     listVendors({ category: vendor.category, limit: 500 }),
     db
@@ -347,6 +367,17 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
       .select()
       .from(vendorInquiries)
       .where(eq(vendorInquiries.vendorId, vendor.id)),
+    db
+      .select()
+      .from(partnerCreditWallets)
+      .where(
+        and(
+          eq(partnerCreditWallets.partnerType, "vendor"),
+          eq(partnerCreditWallets.partnerId, vendor.id)
+        )
+      )
+      .limit(1),
+    getEffectivePartnerSubscription("vendor", vendor.id),
   ]);
 
   const newInquiriesCount = inquiryRows.filter((i) => i.status === "new").length;
@@ -398,9 +429,12 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
         boostDaysRemaining,
       },
       billing: {
-        subscriptionStatus: sub?.status ?? "onboarding_grace",
+        subscriptionStatus: effectiveSub.effectiveStatus === "none" ? (sub?.status ?? "onboarding_grace") : effectiveSub.effectiveStatus,
+        subscriptionLocked: effectiveSub.isLocked,
         renewalDaysRemaining,
-        annualFeeEtb: sub?.annualFeeEtb ?? 0,
+        annualFeeEtb: effectiveSub.annualFeeEtb,
+        creditBalanceEtb: walletRows[0]?.balanceEtb ?? 0,
+        isCreditListed: walletRows[0]?.isCreditListed ?? true,
         openStatementsCount: openStatements.length,
         openStatementsEtb: openStatements.reduce(
           (s, st) => s + Math.max(0, st.totalAmountEtb - st.paidAmountEtb),

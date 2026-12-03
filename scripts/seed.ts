@@ -20,11 +20,15 @@ import {
   accounts,
   bookings,
   bookingHalls,
+  chatModerationRules,
   commissionLedger,
   feeStatements,
   halls,
   inquiryConversations,
   notifications,
+  partnerCreditLedger,
+  partnerCreditWallets,
+  partnerReceivingAccounts,
   paymentTransactions,
   platformSettings,
   savedVendors,
@@ -33,6 +37,7 @@ import {
   subscriptions,
   supportTickets,
   vendorInquiries,
+  vendorInquiryMessages,
   vendors,
   venueMembers,
   venuePackages,
@@ -463,14 +468,24 @@ async function ensurePlatformSettings() {
     .insert(platformSettings)
     .values({
       id: "default",
-      defaultSettlementMode: "platform_collected",
+      defaultSettlementMode: "direct_to_venue",
       defaultCommissionType: "percentage",
-      defaultCommissionValue: 5,
-      defaultCommissionBasis: "payment",
+      defaultCommissionValue: 3,
+      defaultCommissionBasis: "subtotal",
       annualVenueSubscriptionEtb: 12000,
       annualVendorSubscriptionEtb: 6000,
       premiumBoostPriceEtb: 2500,
       premiumBoostDurationDays: 30,
+      initialVenueCreditEtb: 10000,
+      initialVendorCreditEtb: 10000,
+      relistingFloorEtb: 3000,
+      lowCreditThresholdEtb: 2500,
+      minCreditTopupEtb: 1000,
+      venueMinPriceFloorPct: 80,
+      vendorMinPriceFloorPct: 70,
+      checkoutHoldMinutes: 10,
+      paymentVerificationSlaHours: 24,
+      onboardingGraceDays: 120,
       platformTelebirrMerchantCode: "YABOTA-MERCHANT",
       platformTelebirrPhone: "+251911000000",
       platformCbeAccountNumber: "1000000000000",
@@ -502,6 +517,7 @@ async function upsertPayoutAccount(input: {
     )
     .limit(1);
 
+  let row: VenuePayoutAccount;
   if (!existing) {
     const [created] = await db
       .insert(venuePayoutAccounts)
@@ -516,22 +532,197 @@ async function upsertPayoutAccount(input: {
         verifiedById: input.verified ? input.verifiedById ?? null : null,
       })
       .returning();
-    return created;
+    row = created;
+  } else {
+    const [updated] = await db
+      .update(venuePayoutAccounts)
+      .set({
+        accountHolderName: input.accountHolderName,
+        merchantCode: input.merchantCode ?? null,
+        isPrimary: input.isPrimary,
+        verified: input.verified,
+        verifiedById: input.verified ? input.verifiedById ?? null : existing.verifiedById,
+        updatedAt: new Date(),
+      })
+      .where(eq(venuePayoutAccounts.id, existing.id))
+      .returning();
+    row = updated;
   }
 
-  const [updated] = await db
-    .update(venuePayoutAccounts)
-    .set({
+  await db
+    .insert(partnerReceivingAccounts)
+    .values({
+      id: row.id,
+      partnerType: "venue",
+      partnerId: input.venueId,
+      provider: input.provider,
       accountHolderName: input.accountHolderName,
-      merchantCode: input.merchantCode ?? null,
+      accountNumber: input.accountNumber,
       isPrimary: input.isPrimary,
-      verified: input.verified,
-      verifiedById: input.verified ? input.verifiedById ?? null : existing.verifiedById,
-      updatedAt: new Date(),
+      isActive: true,
     })
-    .where(eq(venuePayoutAccounts.id, existing.id))
+    .onConflictDoUpdate({
+      target: partnerReceivingAccounts.id,
+      set: {
+        provider: input.provider,
+        accountHolderName: input.accountHolderName,
+        accountNumber: input.accountNumber,
+        isPrimary: input.isPrimary,
+        isActive: true,
+        updatedAt: new Date(),
+      },
+    });
+
+  return row;
+}
+
+async function ensureReceivingAccount(input: {
+  partnerType: PartnerType;
+  partnerId: string;
+  provider: PayoutAccountProvider;
+  bankName?: string | null;
+  accountHolderName: string;
+  accountNumber: string;
+  isPrimary?: boolean;
+}) {
+  const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(partnerReceivingAccounts)
+    .where(
+      and(
+        eq(partnerReceivingAccounts.partnerType, input.partnerType),
+        eq(partnerReceivingAccounts.partnerId, input.partnerId),
+        eq(partnerReceivingAccounts.isActive, true)
+      )
+    )
+    .limit(1);
+
+  if (existing) return existing;
+
+  const [created] = await db
+    .insert(partnerReceivingAccounts)
+    .values({
+      partnerType: input.partnerType,
+      partnerId: input.partnerId,
+      provider: input.provider,
+      bankName: input.bankName ?? null,
+      accountHolderName: input.accountHolderName,
+      accountNumber: input.accountNumber,
+      isPrimary: input.isPrimary ?? true,
+      isActive: true,
+    })
     .returning();
-  return updated;
+  return created;
+}
+
+async function ensureSeedCreditWallet(input: {
+  partnerType: PartnerType;
+  partnerId: string;
+  balanceEtb: number;
+  isCreditListed: boolean;
+  promoGrantedEtb?: number;
+  totalCommissionDeductedEtb?: number;
+  lowCreditAlertedAt?: Date | null;
+  delistedAlertedAt?: Date | null;
+  note: string;
+}) {
+  const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(partnerCreditWallets)
+    .where(
+      and(
+        eq(partnerCreditWallets.partnerType, input.partnerType),
+        eq(partnerCreditWallets.partnerId, input.partnerId)
+      )
+    )
+    .limit(1);
+
+  if (existing) return existing;
+
+  const promoGranted = input.promoGrantedEtb ?? 10000;
+  const deducted = input.totalCommissionDeductedEtb ?? Math.max(0, promoGranted - input.balanceEtb);
+
+  const [wallet] = await db
+    .insert(partnerCreditWallets)
+    .values({
+      partnerType: input.partnerType,
+      partnerId: input.partnerId,
+      balanceEtb: input.balanceEtb,
+      promoGrantedEtb: promoGranted,
+      totalTopupEtb: 0,
+      totalCommissionDeductedEtb: deducted,
+      isCreditListed: input.isCreditListed,
+      lowCreditAlertedAt: input.lowCreditAlertedAt ?? null,
+      delistedAlertedAt: input.delistedAlertedAt ?? null,
+    })
+    .returning();
+
+  await db
+    .insert(partnerCreditLedger)
+    .values({
+      walletId: wallet.id,
+      partnerType: input.partnerType,
+      partnerId: input.partnerId,
+      entryType: "initial_grant",
+      amountEtb: promoGranted,
+      balanceAfterEtb: promoGranted,
+      idempotencyKey: `initial_grant:${input.partnerType}:${input.partnerId}`,
+      note: "Starter promotional commission credit grant",
+    })
+    .onConflictDoNothing();
+
+  if (deducted > 0) {
+    await db
+      .insert(partnerCreditLedger)
+      .values({
+        walletId: wallet.id,
+        partnerType: input.partnerType,
+        partnerId: input.partnerId,
+        entryType:
+          input.partnerType === "venue"
+            ? "booking_commission_debit"
+            : "vendor_commission_debit",
+        amountEtb: -deducted,
+        balanceAfterEtb: input.balanceEtb,
+        idempotencyKey: `seed_deduct:${input.partnerType}:${input.partnerId}`,
+        note: input.note,
+      })
+      .onConflictDoNothing();
+  }
+
+  return wallet;
+}
+
+async function ensureModerationRule(input: {
+  name: string;
+  ruleType: "keyword" | "regex" | "allowlist";
+  pattern: string;
+  action: "warn_and_flag" | "redact_and_warn" | "block_message";
+  description: string;
+  createdById: string;
+}) {
+  const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(chatModerationRules)
+    .where(eq(chatModerationRules.name, input.name))
+    .limit(1);
+  if (existing) return existing;
+  const [created] = await db
+    .insert(chatModerationRules)
+    .values({
+      name: input.name,
+      ruleType: input.ruleType,
+      pattern: input.pattern,
+      action: input.action,
+      description: input.description,
+      isActive: true,
+      createdById: input.createdById,
+    })
+    .returning();
+  return created;
 }
 
 async function ensureSubscription(input: {
@@ -2286,8 +2477,27 @@ async function main() {
       annualFeeEtb: 12000,
       notes: `${v.name} annual marketplace plan`,
     });
+    await ensureReceivingAccount({
+      partnerType: "venue",
+      partnerId: v.id,
+      provider: "cbe",
+      accountHolderName: `${v.name} PLC`,
+      accountNumber: `1000${v.id.replace(/[^0-9]/g, "").padEnd(9, "1").slice(0, 9)}`,
+      isPrimary: true,
+    });
+    const isLowCreditVenue = v.id === venueVibes.id;
+    await ensureSeedCreditWallet({
+      partnerType: "venue",
+      partnerId: v.id,
+      balanceEtb: isLowCreditVenue ? 1800 : 10000,
+      isCreditListed: true,
+      lowCreditAlertedAt: isLowCreditVenue ? getRelativeDate(-1, 10, 0) : null,
+      note: isLowCreditVenue
+        ? "3% commission cut from seeded corporate booking left balance below ETB 2,500"
+        : "Starter credit wallet active",
+    });
   }
-  console.log("✓ Venue payout accounts & 14 venue subscriptions verified");
+  console.log("✓ Venue receiving accounts, credit wallets & 14 venue subscriptions verified");
 
   // 4. Event Vendors (6 enriched existing + 2 new active + 2 pending moderation queue)
   console.log("\n✨ Upserting Event Vendors (Active & Moderation Queue)...");
@@ -2595,8 +2805,28 @@ async function main() {
       annualFeeEtb: 6000,
       notes: `${v.name} annual directory plan`,
     });
+    await ensureReceivingAccount({
+      partnerType: "vendor",
+      partnerId: v.id,
+      provider: "telebirr",
+      accountHolderName: v.name,
+      accountNumber: v.phone || "+251911440099",
+      isPrimary: true,
+    });
+    const isDelistedVendor = v.id === vendorAbyssinia.id;
+    await ensureSeedCreditWallet({
+      partnerType: "vendor",
+      partnerId: v.id,
+      balanceEtb: isDelistedVendor ? -2000 : 10000,
+      isCreditListed: !isDelistedVendor,
+      lowCreditAlertedAt: isDelistedVendor ? getRelativeDate(-2, 12, 0) : null,
+      delistedAlertedAt: isDelistedVendor ? getRelativeDate(-1, 14, 0) : null,
+      note: isDelistedVendor
+        ? "Two large production deals exhausted ETB 10,000 credit to -ETB 2,000; relisted once >= ETB 3,000"
+        : "Starter vendor credit wallet active",
+    });
   }
-  console.log("✓ 10 Vendors ready (8 active/approved, 2 in admin moderation queue)");
+  console.log("✓ 10 Vendors ready (receiving accounts & credit wallets initialized, including -2,000 ETB worker call queue sample)");
 
   // 5. Customer Accounts (5 existing + 3 additional)
   console.log("\n👥 Upserting Customer Accounts...");
@@ -2910,8 +3140,8 @@ async function main() {
       partnerType: "venue",
       partnerId: venueSkylight.id,
       purpose: "booking_deposit",
-      settlementMode: "platform_collected",
-      collector: "platform",
+      settlementMode: "direct_to_venue",
+      collector: "venue",
       provider: "cbe",
       amountEtb: 144000,
       platformFeeEtb: 7200,
@@ -2936,8 +3166,8 @@ async function main() {
       partnerType: "venue",
       partnerId: venueHarmony.id,
       purpose: "booking_deposit",
-      settlementMode: "platform_collected",
-      collector: "platform",
+      settlementMode: "direct_to_venue",
+      collector: "venue",
       provider: "telebirr",
       amountEtb: 166250,
       platformFeeEtb: 8313,
@@ -2960,8 +3190,8 @@ async function main() {
       partnerType: "venue",
       partnerId: venueBellevue.id,
       purpose: "booking_deposit",
-      settlementMode: "platform_collected",
-      collector: "platform",
+      settlementMode: "direct_to_venue",
+      collector: "venue",
       provider: "telebirr",
       amountEtb: 74250,
       platformFeeEtb: 3713,
@@ -2984,8 +3214,8 @@ async function main() {
       partnerType: "venue",
       partnerId: venueElilly.id,
       purpose: "booking_deposit",
-      settlementMode: "platform_collected",
-      collector: "platform",
+      settlementMode: "direct_to_venue",
+      collector: "venue",
       provider: "cbe",
       amountEtb: 413400,
       platformFeeEtb: 20670,
@@ -3011,14 +3241,14 @@ async function main() {
       partnerType: "venue",
       partnerId: venueGetfam.id,
       purpose: "booking_deposit",
-      settlementMode: "platform_collected",
-      collector: "platform",
+      settlementMode: "direct_to_venue",
+      collector: "venue",
       provider: "cbe",
       amountEtb: 281750,
       platformFeeEtb: 14088,
       netVenueAmountEtb: 267662,
       status: "pending_verification",
-      receiptNote: "CBE bank transfer slip submitted by customer — ready for Admin verify queue",
+      receiptNote: "CBE bank transfer slip submitted by customer — awaiting Confirm Paid",
       payoutAccountId: payoutGetfam.id,
     });
   }
@@ -3266,10 +3496,80 @@ async function main() {
       response: "Apologies — our drone crew is already committed to another Bole shoot that day.",
     },
   ];
+  const dbForVendorMsgs = getDb();
+  const vendorOwnerById = new Map(
+    [
+      vendorSelam,
+      vendorFinfinne,
+      vendorEnat,
+      vendorZemen,
+      vendorSheger,
+      vendorEntoto,
+      vendorSaba,
+      vendorAbyssinia,
+    ].map((vd) => [vd.id, vd.ownerId])
+  );
   for (const vi of vInqSeeds) {
-    await ensureVendorInquiry(vi);
+    const row = await ensureVendorInquiry(vi);
+    const existingMsgs = await dbForVendorMsgs
+      .select({ id: vendorInquiryMessages.id })
+      .from(vendorInquiryMessages)
+      .where(eq(vendorInquiryMessages.inquiryId, row.id))
+      .limit(1);
+    if (existingMsgs.length === 0) {
+      await dbForVendorMsgs.insert(vendorInquiryMessages).values({
+        inquiryId: row.id,
+        senderId: row.customerId,
+        content: row.detail,
+        createdAt: row.createdAt,
+      });
+      const ownerId = vendorOwnerById.get(row.vendorId);
+      if (row.response && ownerId) {
+        await dbForVendorMsgs.insert(vendorInquiryMessages).values({
+          inquiryId: row.id,
+          senderId: ownerId,
+          content: row.response,
+          quotedTotalEtb: row.vendorId === vendorSelam.id ? 62000 : null,
+          quotedDepositEtb: row.vendorId === vendorSelam.id ? 18600 : null,
+          createdAt: row.updatedAt,
+        });
+      }
+    }
   }
-  console.log(`✓ ${vInqSeeds.length} Vendor inquiries verified`);
+  console.log(`✓ ${vInqSeeds.length} Vendor inquiries & chat threads verified`);
+
+  // Moderation Rules + Sample Flagged Message
+  await ensureModerationRule({
+    name: "WhatsApp Invite Phrase",
+    ruleType: "keyword",
+    pattern: "whatsapp me",
+    action: "warn_and_flag",
+    description: "Flags off-platform WhatsApp coordination before payment confirmation",
+    createdById: admin.id,
+  });
+  await ensureModerationRule({
+    name: "Telebirr Handle Bypass",
+    ruleType: "keyword",
+    pattern: "telebirr me at",
+    action: "warn_and_flag",
+    description: "Flags attempts to bypass Checkout reporting via chat",
+    createdById: admin.id,
+  });
+  await ensureModerationRule({
+    name: "Hall 200 Guests False Positive Guard",
+    ruleType: "allowlist",
+    pattern: "Hall 200",
+    action: "warn_and_flag",
+    description: "Safe venue hall capacity phrase",
+    createdById: admin.id,
+  });
+  await ensureInquiry({
+    venueId: venueGetfam.id,
+    customerId: custDawit.id,
+    subject: "Direct Coordinator Question (Sample Flag)",
+    initialMessage: "Can we coordinate timing on zero nine one one 556677 before booking?",
+  });
+  console.log("✓ Anti-leakage moderation rules & sample flagged thread verified");
 
   // 11. Saved Favorites (Saved Venues & Saved Vendors)
   console.log("\n❤️ Ensuring Saved Favorites...");

@@ -202,20 +202,8 @@ export async function attachConversationDetails(list: InquiryConversation[], vie
   const managedVenueIds = new Set((await listVenuesForAccount(viewerId)).map((v) => v.id));
 
   if (viewer && (viewer.role === "ops_admin" || viewer.role === "super_admin")) {
-    const convVenueIds = unique(list.map((c) => c.venueId));
-    if (convVenueIds.length > 0) {
-      const conciergeVenues = await db
-        .select({ id: venues.id })
-        .from(venues)
-        .where(
-          and(
-            inArray(venues.id, convVenueIds),
-            eq(venues.managementMode, "concierge_managed")
-          )
-        );
-      for (const v of conciergeVenues) {
-        managedVenueIds.add(v.id);
-      }
+    for (const c of list) {
+      managedVenueIds.add(c.venueId);
     }
   }
 

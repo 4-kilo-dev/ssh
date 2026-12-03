@@ -365,14 +365,14 @@ export function VenueDetails({
             )}
           </section>
 
-          <section className="card">
+          <section id="venue-inquiry-box" className="card">
             <h2>{t("contactInfo", locale)}</h2>
-            {(venue as any).contactPhone || (venue as any).contactEmail || (venue as any).contact ? (
+            {(venue as any).contactPhone || (venue as any).contactEmail ? (
               <div style={{ display: "grid", gap: "6px", marginBottom: "12px" }}>
-                {((venue as any).contactPhone || (venue as any).contact) && (
+                {(venue as any).contactPhone && (
                   <p style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
                     <Phone size={15} aria-hidden="true" />
-                    <span>{(venue as any).contactPhone || (venue as any).contact}</span>
+                    <span>{(venue as any).contactPhone}</span>
                   </p>
                 )}
                 {(venue as any).contactEmail && (
@@ -383,7 +383,10 @@ export function VenueDetails({
                 )}
               </div>
             ) : (
-              <p className="muted">Send a message below to connect with this venue.</p>
+              <p className="muted">
+                Direct phone &amp; email unlock automatically once your booking payment is confirmed. Message the
+                venue below to plan dates and pricing safely on Yabota.
+              </p>
             )}
 
             <div style={{ borderTop: "1px solid var(--line)", paddingTop: "14px", marginTop: "10px" }}>
@@ -496,13 +499,18 @@ export function VenueDetails({
           )}
           <p className="muted">{t("dateRule", locale)}</p>
           {selectedDate && (
-            <button
-              type="button"
-              className="btn btn-primary full-width"
-              onClick={() => router.push(`/bookings/new?venue=${venue.id}&date=${selectedDate}`)}
-            >
-              {t("requestBooking", locale)} · {formatDate(selectedDate, locale)}
-            </button>
+            <div style={{ display: "grid", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn btn-primary full-width"
+                onClick={() => router.push(`/bookings/new?venue=${venue.id}&date=${selectedDate}`)}
+              >
+                {t("requestBooking", locale)} · {formatDate(selectedDate, locale)}
+              </button>
+              <a className="btn btn-secondary full-width" href="#venue-inquiry-box">
+                <MessageSquare size={15} aria-hidden="true" /> Message Venue
+              </a>
+            </div>
           )}
         </aside>
       </div>

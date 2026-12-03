@@ -1,7 +1,17 @@
 "use client";
 
-import React from "react";
-import { MessageSquare, Send } from "lucide-react";
+import React, { useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Coins,
+  ExternalLink,
+  MessageSquare,
+  Paperclip,
+  Send,
+  Tag,
+  XCircle,
+} from "lucide-react";
 import type { InquiryItem, InquiryMessageItem } from "./types";
 
 interface ManagerInquiriesTabProps {
@@ -14,6 +24,18 @@ interface ManagerInquiriesTabProps {
   onRefreshInquiries: () => void;
   onSelectInquiry: (inq: InquiryItem) => void;
   onSendReply: (e: React.FormEvent) => void;
+  linkedPayments?: any[];
+  hasConfirmedBooking?: boolean;
+  attachmentUrl?: string | null;
+  onUploadAttachment?: (file: File) => void;
+  uploadingAttachment?: boolean;
+  quotedTotalEtb?: string;
+  setQuotedTotalEtb?: (val: string) => void;
+  quotedDepositEtb?: string;
+  setQuotedDepositEtb?: (val: string) => void;
+  onVerifyPayment?: (paymentId: string, action: "approve" | "reject") => void;
+  busyPaymentId?: string | null;
+  moderationBanner?: string | null;
 }
 
 export function ManagerInquiriesTab({
@@ -26,16 +48,32 @@ export function ManagerInquiriesTab({
   onRefreshInquiries,
   onSelectInquiry,
   onSendReply,
+  linkedPayments = [],
+  hasConfirmedBooking = false,
+  attachmentUrl = null,
+  onUploadAttachment,
+  uploadingAttachment = false,
+  quotedTotalEtb = "",
+  setQuotedTotalEtb,
+  quotedDepositEtb = "",
+  setQuotedDepositEtb,
+  onVerifyPayment,
+  busyPaymentId = null,
+  moderationBanner = null,
 }: ManagerInquiriesTabProps) {
+  const [showQuoteFields, setShowQuoteFields] = useState(false);
+
+  const pendingPayments = linkedPayments.filter((p) => p.status === "pending_verification");
+
   return (
     <div className="card" style={{ padding: "24px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <MessageSquare size={20} style={{ color: "var(--teal)" }} />
           <div>
-            <h3 style={{ margin: 0, fontSize: "17px" }}>Customer Inquiries &amp; Messages ({inquiries.length})</h3>
+            <h3 style={{ margin: 0, fontSize: "17px" }}>Customer Inquiries, Quotes &amp; Chat ({inquiries.length})</h3>
             <p style={{ margin: "2px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-              Pre-booking inquiry threads between customers and this venue. Private messages are strictly authorized.
+              Discuss requirements, attach formal price quotes, and Confirm Paid once customer transfers clear.
             </p>
           </div>
         </div>
@@ -109,28 +147,87 @@ export function ManagerInquiriesTab({
               borderRadius: "8px",
               border: "1px solid var(--line)",
               padding: "16px",
-              minHeight: "340px",
+              minHeight: "360px",
+              gap: "10px",
             }}
           >
             {selectedInquiry ? (
               <>
-                <div style={{ borderBottom: "1px solid var(--line)", paddingBottom: "10px", marginBottom: "12px" }}>
-                  <h4 style={{ margin: 0, fontSize: "14px" }}>{selectedInquiry.subject || "Inquiry Details"}</h4>
-                  <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                    Thread #{selectedInquiry.id.slice(0, 8)} • Customer: {selectedInquiry.customerId.slice(0, 8)}
-                  </span>
+                <div style={{ borderBottom: "1px solid var(--line)", paddingBottom: "10px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: "14px" }}>{selectedInquiry.subject || "Inquiry Details"}</h4>
+                    <span style={{ fontSize: "11px", color: "var(--muted)" }}>
+                      Thread #{selectedInquiry.id.slice(0, 8)} • Customer: {selectedInquiry.customerId.slice(0, 8)}
+                    </span>
+                  </div>
+                  {hasConfirmedBooking && (
+                    <span className="pill" style={{ background: "var(--teal-soft)", color: "var(--teal-dark)", fontSize: "11px" }}>
+                      Booking Confirmed — Free Contact Unlocked
+                    </span>
+                  )}
                 </div>
+
+                {moderationBanner && !hasConfirmedBooking && (
+                  <div style={{ padding: "10px 12px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #f59e0b", fontSize: "12px", color: "#92400e", display: "flex", gap: "8px", alignItems: "flex-start" }}>
+                    <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: "2px" }} />
+                    <span>{moderationBanner}</span>
+                  </div>
+                )}
+
+                {pendingPayments.length > 0 && onVerifyPayment && (
+                  <div style={{ padding: "10px 12px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #fcd34d", display: "grid", gap: "8px" }}>
+                    <strong style={{ fontSize: "12px", color: "#92400e", display: "flex", alignItems: "center", gap: "6px" }}>
+                      <Coins size={14} /> Customer Transfers Awaiting Confirm Paid ({pendingPayments.length})
+                    </strong>
+                    {pendingPayments.map((p) => (
+                      <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", background: "#fff", padding: "8px 10px", borderRadius: "6px", border: "1px solid #fde68a", fontSize: "12px" }}>
+                        <div>
+                          <strong>ETB {Number(p.amountEtb).toLocaleString()}</strong> ({String(p.provider).toUpperCase()}) · Ref:{" "}
+                          <code>{p.referenceCode}</code>
+                          {p.agreedTotalEtb ? ` · Agreed: ETB ${Number(p.agreedTotalEtb).toLocaleString()}` : ""}
+                          {p.receiptImageUrl && (
+                            <>
+                              {" · "}
+                              <a href={p.receiptImageUrl} target="_blank" rel="noreferrer" style={{ color: "var(--teal-dark)" }}>
+                                Receipt <ExternalLink size={10} style={{ display: "inline" }} />
+                              </a>
+                            </>
+                          )}
+                        </div>
+                        <div style={{ display: "flex", gap: "6px" }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={busyPaymentId === p.id}
+                            onClick={() => onVerifyPayment(p.id, "approve")}
+                            style={{ fontSize: "11px", padding: "4px 9px", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                          >
+                            <CheckCircle2 size={12} /> Confirm Paid
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled={busyPaymentId === p.id}
+                            onClick={() => onVerifyPayment(p.id, "reject")}
+                            style={{ fontSize: "11px", padding: "4px 9px", color: "#b91c1c" }}
+                          >
+                            <XCircle size={12} /> Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div
                   style={{
                     display: "flex",
                     flexDirection: "column",
                     gap: "10px",
-                    maxHeight: "320px",
+                    maxHeight: "340px",
                     flex: 1,
                     overflowY: "auto",
                     paddingRight: "6px",
-                    marginBottom: "14px",
                   }}
                 >
                   {inquiryMessages.map((msg) => {
@@ -140,14 +237,16 @@ export function ManagerInquiriesTab({
                         key={msg.id}
                         style={{
                           alignSelf: isManagerSender ? "flex-end" : "flex-start",
-                          maxWidth: "80%",
+                          maxWidth: "82%",
                           background: isManagerSender ? "var(--teal-soft)" : "var(--surface)",
-                          border: `1px solid ${isManagerSender ? "var(--teal)" : "var(--line)"}`,
+                          border: `1px solid ${msg.moderationFlagged ? "#f59e0b" : isManagerSender ? "var(--teal)" : "var(--line)"}`,
                           borderRadius: "8px",
                           padding: "8px 12px",
+                          display: "grid",
+                          gap: "6px",
                         }}
                       >
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", marginBottom: "3px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
                           <span
                             style={{
                               fontSize: "10px",
@@ -155,37 +254,105 @@ export function ManagerInquiriesTab({
                               color: isManagerSender ? "var(--teal-dark)" : "var(--muted)",
                             }}
                           >
-                            {isManagerSender ? "You (Manager)" : "Customer"}
+                            {isManagerSender ? "You (Venue)" : "Customer"}
                           </span>
                           <span style={{ fontSize: "10px", color: "var(--muted)" }}>
                             {new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                           </span>
                         </div>
                         <p style={{ margin: 0, fontSize: "13px", whiteSpace: "pre-wrap" }}>{msg.content}</p>
+                        {msg.quotedTotalEtb && (
+                          <div style={{ padding: "6px 8px", borderRadius: "6px", background: "#fff", border: "1px solid var(--teal)", fontSize: "12px" }}>
+                            <strong>Price Quote:</strong> Total ETB {Number(msg.quotedTotalEtb).toLocaleString()}
+                            {msg.quotedDepositEtb ? ` · Deposit ETB ${Number(msg.quotedDepositEtb).toLocaleString()}` : ""}
+                          </div>
+                        )}
+                        {msg.attachmentUrl && (
+                          <a href={msg.attachmentUrl} target="_blank" rel="noreferrer" style={{ fontSize: "11px", color: "var(--teal-dark)", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                            <Paperclip size={11} /> View Attachment
+                          </a>
+                        )}
+                        {msg.moderationFlagged && !hasConfirmedBooking && (
+                          <div style={{ fontSize: "11px", color: "#92400e", background: "#fffbeb", padding: "4px 6px", borderRadius: "4px", border: "1px solid #fde68a" }}>
+                            Partner Agreement Warning: Exchanging off-platform contact details before booking confirmation violates your Yabota Partner Agreement.
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
-                <form onSubmit={onSendReply} style={{ display: "flex", gap: "8px", alignItems: "flex-end" }}>
-                  <div style={{ flex: 1 }}>
-                    <input
-                      className="field"
-                      value={replyContent}
-                      onChange={(e) => setReplyContent(e.target.value)}
-                      placeholder="Type a reply to the customer..."
-                      required
-                    />
+                <form onSubmit={onSendReply} style={{ display: "grid", gap: "8px", borderTop: "1px solid var(--line)", paddingTop: "10px" }}>
+                  {showQuoteFields && setQuotedTotalEtb && setQuotedDepositEtb && (
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", padding: "8px", borderRadius: "6px", background: "#fff", border: "1px solid var(--line)" }}>
+                      <div>
+                        <label className="label" style={{ fontSize: "11px" }}>Total Agreed Quote (ETB)</label>
+                        <input
+                          type="number"
+                          className="field"
+                          value={quotedTotalEtb}
+                          onChange={(e) => setQuotedTotalEtb(e.target.value)}
+                          placeholder="e.g. 200000"
+                        />
+                      </div>
+                      <div>
+                        <label className="label" style={{ fontSize: "11px" }}>Requested Deposit (ETB)</label>
+                        <input
+                          type="number"
+                          className="field"
+                          value={quotedDepositEtb}
+                          onChange={(e) => setQuotedDepositEtb(e.target.value)}
+                          placeholder="e.g. 50000"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                    <div style={{ flex: 1, minWidth: "200px" }}>
+                      <input
+                        className="field"
+                        value={replyContent}
+                        onChange={(e) => setReplyContent(e.target.value)}
+                        placeholder="Type a reply or price proposal..."
+                        required
+                      />
+                    </div>
+                    {setQuotedTotalEtb && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setShowQuoteFields((v) => !v)}
+                        style={{ padding: "8px 10px", fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                      >
+                        <Tag size={13} /> {showQuoteFields ? "Hide Quote" : "Attach Quote"}
+                      </button>
+                    )}
+                    {onUploadAttachment && (
+                      <label className="btn btn-secondary" style={{ padding: "8px 10px", fontSize: "12px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                        <Paperclip size={13} />
+                        {uploadingAttachment ? "Uploading..." : attachmentUrl ? "Attached ✓" : "Attach"}
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf"
+                          hidden
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) onUploadAttachment(f);
+                          }}
+                        />
+                      </label>
+                    )}
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={sendingReply || uploadingAttachment || !replyContent.trim()}
+                      style={{ padding: "8px 14px", fontSize: "12px" }}
+                    >
+                      <Send size={13} aria-hidden="true" />
+                      {sendingReply ? "Sending..." : "Reply"}
+                    </button>
                   </div>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={sendingReply || !replyContent.trim()}
-                    style={{ padding: "8px 14px", fontSize: "12px" }}
-                  >
-                    <Send size={13} aria-hidden="true" />
-                    {sendingReply ? "Sending..." : "Reply"}
-                  </button>
                 </form>
               </>
             ) : (

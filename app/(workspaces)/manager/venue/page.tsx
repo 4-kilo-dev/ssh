@@ -22,6 +22,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { VenueSettlementPanel } from "@/components/VenueSettlementPanel";
+import { PartnerSubscriptionLockGate } from "@/components/PartnerSubscriptionLockGate";
 import { ManagerKpiDashboard } from "@/components/manager/ManagerKpiDashboard";
 import { ManagerOverviewTab } from "@/components/manager/ManagerOverviewTab";
 import { ManagerHallsTab } from "@/components/manager/ManagerHallsTab";
@@ -124,6 +125,14 @@ function ManagerVenueContent() {
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [selectedInquiry, setSelectedInquiry] = useState<InquiryItem | null>(null);
   const [inquiryMessages, setInquiryMessages] = useState<InquiryMessageItem[]>([]);
+  const [inquiryLinkedPayments, setInquiryLinkedPayments] = useState<any[]>([]);
+  const [inquiryHasConfirmed, setInquiryHasConfirmed] = useState(false);
+  const [inquiryAttachmentUrl, setInquiryAttachmentUrl] = useState<string | null>(null);
+  const [uploadingInquiryAttachment, setUploadingInquiryAttachment] = useState(false);
+  const [inquiryQuotedTotal, setInquiryQuotedTotal] = useState("");
+  const [inquiryQuotedDeposit, setInquiryQuotedDeposit] = useState("");
+  const [inquiryModerationBanner, setInquiryModerationBanner] = useState<string | null>(null);
+  const [inquiryBusyPaymentId, setInquiryBusyPaymentId] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
 
@@ -222,6 +231,11 @@ function ManagerVenueContent() {
       if (res.ok) {
         const data = await res.json();
         setInquiryMessages(data.messages || []);
+        setInquiryLinkedPayments(Array.isArray(data.linkedPayments) ? data.linkedPayments : []);
+        const confirmed = Array.isArray(data.linkedBookings)
+          ? data.linkedBookings.some((b: any) => b.status === "confirmed")
+          : false;
+        setInquiryHasConfirmed(confirmed);
       }
     } catch (err) {
       console.error(err);
@@ -885,20 +899,80 @@ function ManagerVenueContent() {
     loadInquiryMessages(inq.id);
   };
 
+  const handleUploadInquiryAttachment = async (file: File) => {
+    setUploadingInquiryAttachment(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/uploads/receipt", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      setInquiryAttachmentUrl(data.url);
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err.message || "Attachment upload failed" });
+    } finally {
+      setUploadingInquiryAttachment(false);
+    }
+  };
+
+  const handleVerifyInquiryPayment = async (paymentId: string, action: "approve" | "reject") => {
+    setInquiryBusyPaymentId(paymentId);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/payments/${paymentId}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          rejectionReason: action === "reject" ? "Transfer not confirmed in venue account" : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to verify payment");
+      setStatusMessage({
+        type: "success",
+        text:
+          action === "approve"
+            ? "Confirmed Paid! Booking is held and credit deducted."
+            : "Customer payment rejected.",
+      });
+      if (selectedInquiry) {
+        await loadInquiryMessages(selectedInquiry.id);
+      }
+      await loadBookings();
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err.message || "Failed to verify payment" });
+    } finally {
+      setInquiryBusyPaymentId(null);
+    }
+  };
+
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInquiry || !replyContent.trim()) return;
     setSendingReply(true);
     setStatusMessage(null);
+    setInquiryModerationBanner(null);
     try {
       const res = await fetch(`/api/inquiries/${selectedInquiry.id}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: replyContent }),
+        body: JSON.stringify({
+          content: replyContent,
+          attachmentUrl: inquiryAttachmentUrl,
+          quotedTotalEtb: inquiryQuotedTotal ? Number(inquiryQuotedTotal) : null,
+          quotedDepositEtb: inquiryQuotedDeposit ? Number(inquiryQuotedDeposit) : null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send message");
       setReplyContent("");
+      setInquiryAttachmentUrl(null);
+      setInquiryQuotedTotal("");
+      setInquiryQuotedDeposit("");
+      if (data.moderationWarning) {
+        setInquiryModerationBanner(data.moderationWarning);
+      }
       await loadInquiryMessages(selectedInquiry.id);
       await loadInquiries();
       setStatusMessage({ type: "success", text: "Reply sent to customer!" });
@@ -1231,6 +1305,7 @@ function ManagerVenueContent() {
           {/* Venue KPI Telemetry Dashboard */}
           <ManagerKpiDashboard kpis={kpis} loading={kpisLoading} onSelectTab={switchTab} />
 
+          <PartnerSubscriptionLockGate partnerType="venue" partnerId={venue.id}>
           {/* Sticky Desktop Workspace Navigation Tabs */}
           <nav className="manager-workspace-tabs" aria-label="Venue Workspace Sections">
             {workspaceTabs
@@ -1384,6 +1459,18 @@ function ManagerVenueContent() {
               onRefreshInquiries={() => loadInquiries()}
               onSelectInquiry={handleSelectInquiry}
               onSendReply={handleSendReply}
+              linkedPayments={inquiryLinkedPayments}
+              hasConfirmedBooking={inquiryHasConfirmed}
+              attachmentUrl={inquiryAttachmentUrl}
+              onUploadAttachment={handleUploadInquiryAttachment}
+              uploadingAttachment={uploadingInquiryAttachment}
+              quotedTotalEtb={inquiryQuotedTotal}
+              setQuotedTotalEtb={setInquiryQuotedTotal}
+              quotedDepositEtb={inquiryQuotedDeposit}
+              setQuotedDepositEtb={setInquiryQuotedDeposit}
+              onVerifyPayment={handleVerifyInquiryPayment}
+              busyPaymentId={inquiryBusyPaymentId}
+              moderationBanner={inquiryModerationBanner}
             />
           )}
 
@@ -1425,6 +1512,7 @@ function ManagerVenueContent() {
               onAddStaff={handleAddStaff}
             />
           )}
+          </PartnerSubscriptionLockGate>
         </div>
       )}
     </div>

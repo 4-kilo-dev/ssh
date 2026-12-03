@@ -16,12 +16,14 @@
  *    - Every mutating action logs an immutable audit event.
  */
 
-import { eq, and, desc, notExists, sql } from "drizzle-orm";
+import { eq, and, or, lt, desc, notExists, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   vendors,
   accounts,
   subscriptions,
+  partnerCreditWallets,
+  type CommissionType,
   type Vendor,
   type VendorApplicationStatus,
   type VendorBoostStatus,
@@ -29,6 +31,11 @@ import {
 } from "../db/schema";
 import { logAuditEvent } from "./audit-service";
 import { createNotification } from "./notification-service";
+import { ensurePartnerCreditWallet } from "./credit-service";
+import {
+  assertPartnerSubscriptionUnlocked,
+  ensurePartnerOnboardingSubscription,
+} from "./subscription-guard";
 
 export interface CreateVendorInput {
   ownerId: string;
@@ -72,6 +79,9 @@ export interface UpdateVendorInput {
   status?: VendorStatus;
   applicationStatus?: VendorApplicationStatus;
   reviewNote?: string | null;
+  commissionTypeOverride?: CommissionType | null;
+  commissionValueOverride?: number | null;
+  minPriceFloorPctOverride?: number | null;
 }
 
 export interface SetVendorBoostInput {
@@ -131,6 +141,11 @@ export async function createVendor(input: CreateVendorInput): Promise<Vendor> {
     })
     .returning();
 
+  if (vendor.status === "active" && vendor.applicationStatus === "approved") {
+    await ensurePartnerCreditWallet("vendor", vendor.id, true);
+    await ensurePartnerOnboardingSubscription("vendor", vendor.id);
+  }
+
   await logAuditEvent({
     actorId: input.ownerId,
     action: "vendor.created",
@@ -178,6 +193,7 @@ export async function listVendors(options?: ListVendorsOptions): Promise<Vendor[
   const conditions = [];
 
   if (!options?.includeAllStatuses) {
+    const now = new Date();
     conditions.push(eq(vendors.status, "active"));
     conditions.push(eq(vendors.applicationStatus, "approved"));
     conditions.push(
@@ -189,7 +205,28 @@ export async function listVendors(options?: ListVendorsOptions): Promise<Vendor[
             and(
               eq(subscriptions.partnerType, "vendor"),
               eq(subscriptions.partnerId, vendors.id),
-              eq(subscriptions.status, "suspended")
+              or(
+                eq(subscriptions.status, "suspended"),
+                eq(subscriptions.status, "past_due"),
+                lt(subscriptions.currentPeriodEnd, now)
+              )
+            )
+          )
+      )
+    );
+    conditions.push(
+      notExists(
+        db
+          .select({ id: partnerCreditWallets.id })
+          .from(partnerCreditWallets)
+          .where(
+            and(
+              eq(partnerCreditWallets.partnerType, "vendor"),
+              eq(partnerCreditWallets.partnerId, vendors.id),
+              or(
+                eq(partnerCreditWallets.isCreditListed, false),
+                sql`${partnerCreditWallets.balanceEtb} <= 0`
+              )
             )
           )
       )
@@ -253,6 +290,8 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
     throw new Error("Not authorized: caller is not the owner of this vendor profile");
   }
 
+  await assertPartnerSubscriptionUnlocked("vendor", input.vendorId, caller.role);
+
   const updateData: Partial<typeof vendors.$inferInsert> = {
     updatedAt: new Date(),
   };
@@ -296,6 +335,43 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
     if (input.status !== undefined) {
       updateData.status = input.status;
     }
+    if (input.commissionTypeOverride !== undefined) {
+      if (
+        input.commissionTypeOverride !== null &&
+        input.commissionTypeOverride !== "percentage" &&
+        input.commissionTypeOverride !== "fixed"
+      ) {
+        throw new Error("Invalid commissionTypeOverride");
+      }
+      updateData.commissionTypeOverride = input.commissionTypeOverride;
+    }
+    if (input.commissionValueOverride !== undefined) {
+      if (input.commissionValueOverride === null) {
+        updateData.commissionValueOverride = null;
+      } else if (
+        typeof input.commissionValueOverride !== "number" ||
+        !Number.isInteger(input.commissionValueOverride) ||
+        input.commissionValueOverride < 0
+      ) {
+        throw new Error("commissionValueOverride must be a non-negative integer");
+      } else {
+        updateData.commissionValueOverride = input.commissionValueOverride;
+      }
+    }
+    if (input.minPriceFloorPctOverride !== undefined) {
+      if (input.minPriceFloorPctOverride === null) {
+        updateData.minPriceFloorPctOverride = null;
+      } else if (
+        typeof input.minPriceFloorPctOverride !== "number" ||
+        !Number.isInteger(input.minPriceFloorPctOverride) ||
+        input.minPriceFloorPctOverride < 1 ||
+        input.minPriceFloorPctOverride > 100
+      ) {
+        throw new Error("minPriceFloorPctOverride must be an integer between 1 and 100");
+      } else {
+        updateData.minPriceFloorPctOverride = input.minPriceFloorPctOverride;
+      }
+    }
   } else if (isOwner && vendor.applicationStatus === "needs_changes") {
     // Owner resubmitting after admin requested changes
     updateData.applicationStatus = "pending";
@@ -306,6 +382,11 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
     .set(updateData)
     .where(eq(vendors.id, input.vendorId))
     .returning();
+
+  if (updated.status === "active" && updated.applicationStatus === "approved") {
+    await ensurePartnerCreditWallet("vendor", updated.id, true);
+    await ensurePartnerOnboardingSubscription("vendor", updated.id);
+  }
 
   await logAuditEvent({
     actorId: input.callerId,
@@ -373,6 +454,8 @@ export async function setVendorBoost(input: SetVendorBoostInput): Promise<Vendor
   if (!isOwner && !isAdmin) {
     throw new Error("Not authorized: caller is not the owner of this vendor profile");
   }
+
+  await assertPartnerSubscriptionUnlocked("vendor", input.vendorId, caller.role);
 
   const newBoostScore =
     input.boostScore !== undefined
@@ -492,6 +575,8 @@ export async function deleteVendor(vendorId: string, callerId: string): Promise<
   if (!isOwner && !isAdmin) {
     throw new Error("Not authorized: caller is not the owner of this vendor profile");
   }
+
+  await assertPartnerSubscriptionUnlocked("vendor", vendorId, caller.role);
 
   await db.delete(vendors).where(eq(vendors.id, vendorId));
 

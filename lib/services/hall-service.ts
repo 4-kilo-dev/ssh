@@ -14,6 +14,7 @@ import { halls, venues, type Hall, type HallSetting } from "../db/schema";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 
 export interface CreateHallInput {
   venueId: string;
@@ -73,6 +74,7 @@ export async function createHall(
   if (!access.authorized) {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, managerId);
 
   const pricePerDayEtb =
     input.pricePerDayEtb !== undefined
@@ -185,6 +187,7 @@ export async function updateHall(
   if (!venue || !access.authorized) {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, managerId);
 
   const db = getDb();
 
@@ -257,6 +260,7 @@ export async function deleteHall(hallId: string, managerId: string): Promise<voi
   if (!venue || !access.authorized) {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, managerId);
 
   const db = getDb();
   await db.delete(halls).where(eq(halls.id, hallId));

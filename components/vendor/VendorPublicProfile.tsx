@@ -208,11 +208,16 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
               )}
             </div>
           ) : (
-            <p className="muted">Send an inquiry to connect directly with {vendor.name}.</p>
+            <p className="muted">
+              Direct contact unlocks automatically after payment confirmation. Message {vendor.name} on Yabota to
+              discuss scope, dates, and pricing, or proceed to payment once agreed.
+            </p>
           )}
-          <Link className="btn btn-primary full-width" href={`/inquiries/new?vendor=${vendor.id}`}>
-            {t("sendInquiry", locale)}
-          </Link>
+          <div style={{ display: "grid", gap: "8px" }}>
+            <Link className="btn btn-primary full-width" href={`/inquiries/new?vendor=${vendor.id}`}>
+              {t("sendInquiry", locale)}
+            </Link>
+          </div>
         </aside>
       </div>
     </div>

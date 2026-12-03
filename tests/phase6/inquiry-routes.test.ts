@@ -285,7 +285,7 @@ describe("Phase 6 — Mini-Task 6.2: Venue Inquiry API Routes", () => {
     const mgrData = await viewMgrRes.json();
     expect(mgrData.messages).toHaveLength(1);
 
-    // 4. Super Admin views conversation -> 200 with metadata, but messages array is empty/omitted (privacy invariant)
+    // 4. Super Admin views conversation -> 200 with metadata AND full message transcript (anti-leakage moderation visibility)
     const viewAdminReq = new Request(`http://localhost:3000/api/inquiries/${conv.id}`, {
       headers: makeHeaders(sessionTokenAdmin),
     });
@@ -295,7 +295,8 @@ describe("Phase 6 — Mini-Task 6.2: Venue Inquiry API Routes", () => {
     expect(viewAdminRes.status).toBe(200);
     const adminData = await viewAdminRes.json();
     expect(adminData.conversation.id).toBe(conv.id);
-    expect(adminData.messages).toHaveLength(0); // Private messages excluded from super admin!
+    expect(adminData.messages).toHaveLength(1);
+    expect(adminData.messages[0].content).toContain("security deposit refundable");
 
     // 5. Foreign manager B gets 403 Forbidden
     const viewForeignReq = new Request(`http://localhost:3000/api/inquiries/${conv.id}`, {

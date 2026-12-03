@@ -498,26 +498,41 @@ describe("Phase B — Concierge Onboarding, ops_admin Role & Three-Layer Pricing
     );
     expect(opsUpdateBlocked.status).toBe(403);
 
-    const opsInqBlocked = await getInquiryRoute(
+    // Both ops_admin and super_admin CAN inspect inquiry transcripts across all management modes (anti-leakage moderation),
+    // while ops_admin STILL cannot send messages or impersonate self_managed venue staff.
+    const opsInqInspect = await getInquiryRoute(
       new Request(`http://localhost/api/inquiries/${conv.id}`, {
         headers: authHeaders(opsSession.sessionToken, false),
       }),
       { params: Promise.resolve({ id: conv.id }) }
     );
-    expect(opsInqBlocked.status).toBe(403);
+    expect(opsInqInspect.status).toBe(200);
+    expect((await opsInqInspect.json()).messages.length).toBeGreaterThan(0);
 
-    const adminInqPrivacy = await getInquiryRoute(
+    const opsReplyBlocked = await sendInquiryMessageRoute(
+      new Request(`http://localhost/api/inquiries/${conv.id}/messages`, {
+        method: "POST",
+        headers: authHeaders(opsSession.sessionToken),
+        body: JSON.stringify({ content: "Ops impersonation attempt" }),
+      }),
+      { params: Promise.resolve({ id: conv.id }) }
+    );
+    expect(opsReplyBlocked.status).toBe(403);
+
+    const adminInqInspect = await getInquiryRoute(
       new Request(`http://localhost/api/inquiries/${conv.id}`, {
         headers: authHeaders(adminSession.sessionToken, false),
       }),
       { params: Promise.resolve({ id: conv.id }) }
     );
-    expect(adminInqPrivacy.status).toBe(200);
-    expect((await adminInqPrivacy.json()).messages).toHaveLength(0);
+    expect(adminInqInspect.status).toBe(200);
+    expect((await adminInqInspect.json()).messages.length).toBeGreaterThan(0);
 
-    await expect(
-      getConversationMessages({ conversationId: conv.id, callerId: superAdmin.id })
-    ).rejects.toThrow(/forbidden|excluded/i);
+    const adminMessages = await getConversationMessages({
+      conversationId: conv.id,
+      callerId: superAdmin.id,
+    });
+    expect(adminMessages.length).toBeGreaterThan(0);
   });
 
   it("enforces three-layer pricing calculations (day-parts, flat/per_guest packages, percentage/fixed deposits) and immutable booking snapshots", async () => {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getVenueById, addVenuePhoto, removeVenuePhoto } from "@/lib/services/venue-service";
 import { checkVenueAccess } from "@/lib/services/venue-staff-service";
@@ -184,9 +185,7 @@ export async function POST(req: Request, { params }: RouteParams) {
       venue: updated,
     }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to upload photo";
-    const status = message.includes("Unauthorized") ? 403 : message.includes("not found") ? 404 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to upload photo");
   }
 }
 
@@ -244,8 +243,6 @@ export async function DELETE(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", photos: updated.photos, venue: updated });
   } catch (err) {
-    console.error("[/api/venues/[id]/photos]", err);
-    const message = "Failed to delete photo";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, "Failed to delete photo");
   }
 }

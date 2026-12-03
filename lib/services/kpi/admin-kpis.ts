@@ -3,12 +3,16 @@ import { getDb } from "../../db/client";
 import {
   auditLogs,
   bookings,
+  chatModerationFlags,
   commissionLedger,
   feeStatements,
   halls,
   inquiryConversations,
   inquiryMessages,
+  partnerCreditLedger,
+  partnerCreditWallets,
   paymentTransactions,
+  platformSettings,
   subscriptions,
   supportTickets,
   vendors,
@@ -46,6 +50,10 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     allSubscriptions,
     allVendors,
     allPayoutAccounts,
+    allWallets,
+    allCreditLedger,
+    openModFlagsRow,
+    settingsRows,
   ] = await Promise.all([
     db.select({ count: count() }).from(venues),
     db.select({ count: count() }).from(halls),
@@ -91,6 +99,7 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
         venueId: bookings.venueId,
         status: bookings.status,
         subtotalEtb: bookings.subtotalEtb,
+        agreedTotalEtb: bookings.agreedTotalEtb,
         guestCount: bookings.guestCount,
         holdExpiresAt: bookings.holdExpiresAt,
         createdAt: bookings.createdAt,
@@ -110,6 +119,8 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
         purpose: paymentTransactions.purpose,
         status: paymentTransactions.status,
         amountEtb: paymentTransactions.amountEtb,
+        verificationDueAt: paymentTransactions.verificationDueAt,
+        disputedAt: paymentTransactions.disputedAt,
         createdAt: paymentTransactions.createdAt,
       })
       .from(paymentTransactions),
@@ -137,6 +148,18 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     db
       .select({ id: venuePayoutAccounts.id, verified: venuePayoutAccounts.verified })
       .from(venuePayoutAccounts),
+    db.select().from(partnerCreditWallets),
+    db
+      .select({
+        entryType: partnerCreditLedger.entryType,
+        amountEtb: partnerCreditLedger.amountEtb,
+      })
+      .from(partnerCreditLedger),
+    db
+      .select({ count: count() })
+      .from(chatModerationFlags)
+      .where(eq(chatModerationFlags.status, "open")),
+    db.select().from(platformSettings).where(eq(platformSettings.id, "default")).limit(1),
   ]);
 
   const bookingsByStatus: Record<string, number> = {
@@ -157,6 +180,32 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     ticketsByStatus[tk.status] = (ticketsByStatus[tk.status] ?? 0) + 1;
   }
 
+  const lowThreshold = settingsRows[0]?.lowCreditThresholdEtb ?? 2500;
+  const lowCreditPartnersCount = allWallets.filter(
+    (w) => w.isCreditListed && w.balanceEtb > 0 && w.balanceEtb <= lowThreshold
+  ).length;
+  const delistedPartnersCount = allWallets.filter(
+    (w) => !w.isCreditListed || w.balanceEtb <= 0
+  ).length;
+  const escalatedPaymentsCount = allPayments.filter(
+    (p) =>
+      Boolean(p.disputedAt) ||
+      (p.status === "pending_verification" &&
+        p.verificationDueAt !== null &&
+        p.verificationDueAt.getTime() <= now.getTime())
+  ).length;
+  const openModerationFlagsCount = Number(openModFlagsRow[0]?.count ?? 0);
+
+  const creditTopupsSettledEtb = allPayments
+    .filter((p) => p.purpose === "credit_topup" && p.status === "succeeded")
+    .reduce((s, p) => s + p.amountEtb, 0);
+  const subscriptionsSettledCashEtb = allPayments
+    .filter((p) => p.purpose === "annual_subscription" && p.status === "succeeded")
+    .reduce((s, p) => s + p.amountEtb, 0);
+  const boostsSettledCashEtb = allPayments
+    .filter((p) => p.purpose === "premium_boost" && p.status === "succeeded")
+    .reduce((s, p) => s + p.amountEtb, 0);
+
   const overview = {
     venuesCount: Number(venuesRow?.count ?? 0),
     hallsCount: Number(hallsRow?.count ?? 0),
@@ -168,7 +217,15 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     pendingPaymentsCount: Number(pendingPayRow?.count ?? 0),
     pendingPayoutsCount: Number(pendingPayoutRow?.count ?? 0),
     pendingPayoutsEtb: Number(pendingPayoutRow?.totalEtb ?? 0),
-    settledPlatformRevenueEtb: Number(settledCommissionRow?.totalEtb ?? 0),
+    settledPlatformRevenueEtb:
+      Number(settledCommissionRow?.totalEtb ?? 0) +
+      creditTopupsSettledEtb +
+      subscriptionsSettledCashEtb +
+      boostsSettledCashEtb,
+    lowCreditPartnersCount,
+    delistedPartnersCount,
+    escalatedPaymentsCount,
+    openModerationFlagsCount,
   };
 
   // --- Operations & Concierge SLA Queue KPIs (shared across ops_admin & super_admin) ---
@@ -274,6 +331,10 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
       oldestPendingPaymentHours,
       expiringHolds24hCount,
       unverifiedPayoutAccountsCount,
+      lowCreditPartnersCount,
+      delistedPartnersCount,
+      escalatedPaymentsCount,
+      openModerationFlagsCount,
     },
     conciergeReadiness: {
       conciergeVenuesCount: conciergeVenues.length,
@@ -394,6 +455,15 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
         )
       : 0;
 
+  const creditsConsumedEtb = allCreditLedger
+    .filter(
+      (r) =>
+        r.entryType === "booking_commission_debit" ||
+        r.entryType === "vendor_commission_debit" ||
+        r.entryType === "delta_commission_debit"
+    )
+    .reduce((s, r) => s + Math.abs(r.amountEtb), 0);
+
   const superAdminMetrics = {
     gmvConfirmedEtb,
     gmv30dEtb,
@@ -401,6 +471,8 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     averageBookingValueEtb,
     revenueBySource: {
       commissionsSettledEtb,
+      creditTopupsSettledEtb,
+      creditsConsumedEtb,
       subscriptionsSettledEtb,
       boostsSettledEtb,
       commissionsInvoicedEtb,

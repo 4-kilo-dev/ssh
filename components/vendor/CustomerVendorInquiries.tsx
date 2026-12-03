@@ -1,199 +1,213 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Link } from "@/lib/nav";
-import { ArrowLeft, CalendarDays, Mail, Phone, Send } from "lucide-react";
+import { Link, useRouter } from "@/lib/nav";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CalendarDays,
+  CreditCard,
+  ExternalLink,
+  MessageSquare,
+  Paperclip,
+  Send,
+} from "lucide-react";
 import { useDemo } from "@/lib/store";
-import { formatDate } from "@/lib/format";
+import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { ListState } from "@/components/StatePatterns";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Heading, localCategory } from "./shared";
 
-interface VendorInquiryRow {
-  id: string;
-  vendorId: string;
-  vendorName: string;
-  vendorCategory: string;
-  vendorArea: string | null;
-  vendorPhone: string | null;
-  vendorEmail: string | null;
-  eventDate: string | null;
-  detail: string;
-  status: "new" | "responded" | "confirmed" | "declined";
-  response: string | null;
-  createdAt: string;
-}
-
-interface VenueConversationRow {
-  id: string;
-  venueId: string;
-  subject: string | null;
+interface CombinedThreadSummary {
+  threadId: string;
+  kind: "venue" | "vendor";
+  title: string;
+  subtitle: string;
+  status: string;
+  agreedTotalEtb?: number;
+  amountPaidEtb?: number;
+  quotedTotalEtb?: number | null;
   updatedAt: string;
-  venue?: { id: string; name: string; area: string; type: string } | null;
-  lastMessage?: { content: string; createdAt: string } | null;
-  unreadCount?: number;
-}
-
-function toDisplayStatus(status: string): "New" | "Responded" | "Confirmed" | "Declined" {
-  switch (status) {
-    case "responded":
-      return "Responded";
-    case "confirmed":
-      return "Confirmed";
-    case "declined":
-      return "Declined";
-    default:
-      return "New";
-  }
+  preview?: string | null;
 }
 
 export function CustomerInquiries() {
   const { locale } = useDemo();
   const [loading, setLoading] = useState(true);
-  const [vendorInquiries, setVendorInquiries] = useState<VendorInquiryRow[]>([]);
-  const [venueConversations, setVenueConversations] = useState<VenueConversationRow[]>([]);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [threads, setThreads] = useState<CombinedThreadSummary[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    Promise.all([fetch("/api/vendor-inquiries?scope=customer"), fetch("/api/inquiries")])
-      .then(async ([vRes, convRes]) => {
+    Promise.all([fetch("/api/inquiries"), fetch("/api/vendor-inquiries?scope=customer")])
+      .then(async ([venueRes, vendorRes]) => {
         if (cancelled) return;
-        const vData = vRes.ok ? await vRes.json() : { inquiries: [] };
-        const convData = convRes.ok ? await convRes.json() : [];
-        setVendorInquiries(Array.isArray(vData.inquiries) ? vData.inquiries : []);
-        setVenueConversations(Array.isArray(convData) ? convData : []);
+        const venueData = venueRes.ok ? await venueRes.json() : [];
+        const vendorData = vendorRes.ok ? await vendorRes.json() : { inquiries: [] };
+
+        const vList: CombinedThreadSummary[] = (Array.isArray(venueData) ? venueData : []).map((c: any) => ({
+          threadId: `venue-${c.id}`,
+          kind: "venue",
+          title: c.venue?.name || c.subject || "Venue Inquiry",
+          subtitle: c.subject || "Venue Chat",
+          status: c.status || "open",
+          updatedAt: c.updatedAt || c.createdAt,
+          preview: c.lastMessage?.content || null,
+        }));
+
+        const vendList: CombinedThreadSummary[] = (
+          Array.isArray(vendorData.inquiries) ? vendorData.inquiries : []
+        ).map((vi: any) => ({
+          threadId: vi.id,
+          kind: "vendor",
+          title: vi.vendorName || "Vendor",
+          subtitle: `${localCategory(vi.vendorCategory || "", locale)}${vi.eventDate ? ` · ${vi.eventDate}` : ""}`,
+          status: vi.status,
+          agreedTotalEtb: vi.agreedTotalEtb,
+          amountPaidEtb: vi.amountPaidEtb,
+          quotedTotalEtb: vi.quotedTotalEtb,
+          updatedAt: vi.updatedAt || vi.createdAt,
+          preview: vi.lastMessage?.content || vi.detail,
+        }));
+
+        const merged = [...vList, ...vendList].sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+        setThreads(merged);
       })
-      .catch(() => {
-        if (!cancelled) setErrorMsg("Unable to load inquiries right now.");
-      })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locale]);
 
-  const combined = [
-    ...vendorInquiries.map((inq) => ({
-      kind: "vendor" as const,
-      id: inq.id,
-      href: `/my-inquiries/${inq.id}`,
-      eyebrow: localCategory(inq.vendorCategory, locale) || t("vendor", locale),
-      title: inq.vendorName,
-      detail: inq.detail,
-      dateText: inq.eventDate ? formatDate(inq.eventDate, locale) : formatDate(inq.createdAt.slice(0, 10), locale),
-      status: toDisplayStatus(inq.status),
-      sortAt: inq.createdAt,
-    })),
-    ...venueConversations.map((conv) => ({
-      kind: "venue" as const,
-      id: conv.id,
-      href: `/my-inquiries/venue-${conv.id}`,
-      eyebrow: t("venue", locale),
-      title: conv.venue?.name || conv.subject || "Venue Inquiry",
-      detail: conv.lastMessage?.content || conv.subject || "Venue message thread",
-      dateText: formatDate((conv.updatedAt || "").slice(0, 10) || new Date().toISOString().slice(0, 10), locale),
-      status: conv.unreadCount && conv.unreadCount > 0 ? ("Responded" as const) : ("New" as const),
-      sortAt: conv.updatedAt,
-    })),
-  ].sort((a, b) => (b.sortAt || "").localeCompare(a.sortAt || ""));
-
-  const filtered = combined.filter((item) =>
-    `${item.title} ${item.detail} ${item.status} ${item.eyebrow}`.toLowerCase().includes(query.toLowerCase())
-  );
+  if (loading) {
+    return (
+      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
+        <p className="muted">Loading your venue &amp; vendor conversations...</p>
+      </section>
+    );
+  }
 
   return (
     <div className="page-stack">
-      <Heading title={t("myInquiries", locale)} description={t("inquiryListHelp", locale)} />
-      {errorMsg && <div className="conflict-alert">{errorMsg}</div>}
-      <label className="label" htmlFor="my-inquiry-search">
-        {t("search", locale)}
-      </label>
-      <input
-        id="my-inquiry-search"
-        className="field"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t("searchInquiriesPlaceholder", locale)}
+      <Heading
+        title="My Inquiries & Chats"
+        description="Negotiate dates and prices with venues and vendors, then click Proceed to Payment once agreed."
       />
-      <ListState
-        locale={locale}
-        items={filtered.length}
-        loading={loading}
-        noResults={Boolean(query)}
-        emptyKey="noInquiries"
-      >
+
+      {threads.length === 0 ? (
+        <section className="card empty-state">
+          <MessageSquare size={28} style={{ opacity: 0.4 }} />
+          <h2>No inquiries yet</h2>
+          <p>Start an inquiry from any venue or vendor page to plan your event safely on Yabota.</p>
+          <div className="form-actions">
+            <Link className="btn btn-primary" href="/venues">
+              Browse Venues
+            </Link>
+            <Link className="btn btn-secondary" href="/vendors">
+              Browse Vendors
+            </Link>
+          </div>
+        </section>
+      ) : (
         <div className="stacked-list">
-          {filtered.map((item) => (
-            <article className="card inquiry-row" key={`${item.kind}-${item.id}`}>
+          {threads.map((item) => (
+            <article className="card inquiry-row" key={item.threadId}>
               <div>
-                <p className="eyebrow">{item.eyebrow}</p>
-                <h2>{item.title}</h2>
-                <p className="muted line-clamp-2">{item.detail}</p>
-                <p className="small-note">
-                  <CalendarDays size={14} aria-hidden="true" />
-                  {item.dateText}
+                <p className="eyebrow">
+                  {item.kind === "venue" ? "Venue Chat" : "Vendor Chat"} · {item.subtitle}
                 </p>
+                <h2>{item.title}</h2>
+                {item.preview && <p style={{ margin: "4px 0" }}>{item.preview}</p>}
+                {item.agreedTotalEtb ? (
+                  <p className="small-note">
+                    Paid {formatETB(item.amountPaidEtb || 0, locale)} /{" "}
+                    {formatETB(item.agreedTotalEtb, locale)}
+                  </p>
+                ) : item.quotedTotalEtb ? (
+                  <p className="small-note">Quoted Total: {formatETB(item.quotedTotalEtb, locale)}</p>
+                ) : null}
               </div>
-              <div className="inquiry-row-side">
+              <div className="inquiry-row-side" style={{ display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-end" }}>
                 <StatusBadge status={item.status} locale={locale} />
-                <Link className="btn btn-secondary" href={item.href}>
-                  {t("viewDetails", locale)}
+                <Link className="btn btn-primary" href={`/my-inquiries/${item.threadId}`}>
+                  Open Chat
                 </Link>
               </div>
             </article>
           ))}
         </div>
-      </ListState>
+      )}
     </div>
   );
 }
 
 export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const { locale } = useDemo();
-  const isVenueThread = inquiryId.startsWith("venue-");
-  const cleanId = isVenueThread ? inquiryId.slice("venue-".length) : inquiryId;
+  const router = useRouter();
+  const isVenue = inquiryId.startsWith("venue-");
+  const rawId = isVenue ? inquiryId.slice(6) : inquiryId;
 
   const [loading, setLoading] = useState(true);
-  const [vendorInquiry, setVendorInquiry] = useState<VendorInquiryRow | null>(null);
-  const [venueConv, setVenueConv] = useState<any>(null);
-  const [venueMessages, setVenueMessages] = useState<any[]>([]);
-  const [replyText, setReplyText] = useState("");
-  const [sendingReply, setSendingReply] = useState(false);
-  const [replyError, setReplyError] = useState<string | null>(null);
+  const [threadData, setThreadData] = useState<any | null>(null);
+  const [venueCatalog, setVenueCatalog] = useState<{ halls: any[]; packages: any[] }>({
+    halls: [],
+    packages: [],
+  });
+  const [showSlotPicker, setShowSlotPicker] = useState(false);
+  const [slotHallId, setSlotHallId] = useState("");
+  const [slotPackageId, setSlotPackageId] = useState("");
+  const [slotDate, setSlotDate] = useState(() =>
+    new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 10)
+  );
+  const [slotStartHour, setSlotStartHour] = useState("10");
+  const [slotEndHour, setSlotEndHour] = useState("18");
+  const [slotGuests, setSlotGuests] = useState("150");
+
+  const [replyContent, setReplyContent] = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [holdingCheckout, setHoldingCheckout] = useState(false);
+  const [disputingId, setDisputingId] = useState<string | null>(null);
+  const [moderationBanner, setModerationBanner] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
   const loadDetail = async () => {
     setLoading(true);
     try {
-      if (isVenueThread) {
-        const res = await fetch(`/api/inquiries/${encodeURIComponent(cleanId)}`);
-        if (res.ok) {
-          const data = await res.json();
-          setVenueConv(data.conversation || null);
-          setVenueMessages(Array.isArray(data.messages) ? data.messages : []);
-        }
-      } else {
-        const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(cleanId)}`);
-        if (res.ok) {
-          const data = await res.json();
-          setVendorInquiry(data.inquiry || null);
-        } else {
-          // Fallback: if someone navigated directly with a venue conversation UUID
-          const convRes = await fetch(`/api/inquiries/${encodeURIComponent(cleanId)}`);
-          if (convRes.ok) {
-            const data = await convRes.json();
-            setVenueConv(data.conversation || null);
-            setVenueMessages(Array.isArray(data.messages) ? data.messages : []);
+      const endpoint = isVenue
+        ? `/api/inquiries/${encodeURIComponent(rawId)}`
+        : `/api/vendor-inquiries/${encodeURIComponent(rawId)}`;
+      const res = await fetch(endpoint);
+      if (!res.ok) {
+        setThreadData(null);
+        return;
+      }
+      const data = await res.json();
+      setThreadData(data);
+
+      if (isVenue && data?.conversation?.venueId) {
+        const vRes = await fetch(`/api/venues/${encodeURIComponent(data.conversation.venueId)}`);
+        if (vRes.ok) {
+          const vData = await vRes.json();
+          const hList = Array.isArray(vData.halls) ? vData.halls : [];
+          setVenueCatalog({
+            halls: hList,
+            packages: Array.isArray(vData.packages) ? vData.packages : [],
+          });
+          if (hList.length > 0 && !slotHallId) {
+            setSlotHallId(hList[0].id);
           }
         }
       }
     } catch {
-      // Handled by not-found view
+      setThreadData(null);
     } finally {
       setLoading(false);
     }
@@ -204,173 +218,433 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inquiryId]);
 
-  const sendVenueReply = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replyText.trim() || !venueConv) return;
-    setSendingReply(true);
-    setReplyError(null);
+  const handleUploadAttachment = async (file: File) => {
+    setUploadingAttachment(true);
+    setFeedback(null);
     try {
-      const res = await fetch(`/api/inquiries/${encodeURIComponent(venueConv.id)}/messages`, {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/uploads/receipt", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      setAttachmentUrl(data.url);
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyContent.trim()) return;
+    setSending(true);
+    setFeedback(null);
+    setModerationBanner(null);
+    try {
+      const postUrl = isVenue
+        ? `/api/inquiries/${encodeURIComponent(rawId)}/messages`
+        : `/api/vendor-inquiries/${encodeURIComponent(rawId)}/messages`;
+      const res = await fetch(postUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: replyText.trim() }),
+        body: JSON.stringify({
+          content: replyContent.trim(),
+          attachmentUrl,
+        }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Unable to send reply");
-      setReplyText("");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send message");
+      setReplyContent("");
+      setAttachmentUrl(null);
+      if (data.moderationWarning) {
+        setModerationBanner(data.moderationWarning);
+      }
       await loadDetail();
-    } catch (err) {
-      setReplyError(err instanceof Error ? err.message : "Unable to send reply");
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
     } finally {
-      setSendingReply(false);
+      setSending(false);
+    }
+  };
+
+  const handleVendorProceedToPayment = async () => {
+    setHoldingCheckout(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/payments/checkout-hold", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ partnerType: "vendor", vendorInquiryId: rawId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not start checkout hold");
+      router.push(`/payments/deposit?vendorInquiry=${encodeURIComponent(rawId)}`);
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setHoldingCheckout(false);
+    }
+  };
+
+  const handleVenueProceedToPayment = async (existingBookingId?: string) => {
+    setHoldingCheckout(true);
+    setFeedback(null);
+    try {
+      let bodyPayload: any;
+      if (existingBookingId) {
+        bodyPayload = { partnerType: "venue", bookingId: existingBookingId };
+      } else {
+        if (!slotHallId || !slotDate) {
+          throw new Error("Select a hall and date first");
+        }
+        const startIso = `${slotDate}T${String(slotStartHour).padStart(2, "0")}:00:00Z`;
+        const endIso = `${slotDate}T${String(slotEndHour).padStart(2, "0")}:00:00Z`;
+        bodyPayload = {
+          partnerType: "venue",
+          venueId: threadData.conversation.venueId,
+          hallIds: [slotHallId],
+          startTime: startIso,
+          endTime: endIso,
+          guestCount: Number(slotGuests || 100),
+          packageId: slotPackageId || null,
+          inquiryConversationId: rawId,
+        };
+      }
+
+      const res = await fetch("/api/payments/checkout-hold", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not lock slot for checkout");
+      router.push(`/payments/deposit?booking=${encodeURIComponent(data.booking.id)}`);
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setHoldingCheckout(false);
+    }
+  };
+
+  const handleDispute = async (paymentId: string) => {
+    const reason = window.prompt("Explain why you are disputing this pending transfer:");
+    if (!reason || !reason.trim()) return;
+    setDisputingId(paymentId);
+    try {
+      const res = await fetch(`/api/payments/${paymentId}/dispute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to escalate dispute");
+      setFeedback({ type: "success", text: "Dispute escalated to Operations Admin." });
+      await loadDetail();
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setDisputingId(null);
     }
   };
 
   if (loading) {
     return (
       <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading inquiry...</p>
+        <p className="muted">Loading conversation...</p>
       </section>
     );
   }
 
-  if (venueConv) {
-    return (
-      <div className="page-stack">
-        <div className="breadcrumbs">
-          <Link href="/my-inquiries">{t("myInquiries", locale)}</Link>
-          <span aria-hidden="true">/</span>
-          <span>{venueConv.venue?.name || venueConv.subject || "Venue Inquiry"}</span>
-        </div>
-        <section className="card inquiry-detail-card">
-          <div className="card-title-row">
-            <div>
-              <p className="eyebrow">{t("venue", locale)}</p>
-              <h1>{venueConv.venue?.name || venueConv.subject || "Venue Inquiry"}</h1>
-              {venueConv.subject && <p className="muted">{venueConv.subject}</p>}
-            </div>
-          </div>
-
-          <div style={{ display: "grid", gap: "10px", margin: "16px 0" }}>
-            {venueMessages.map((msg) => {
-              const isMine = msg.senderId === venueConv.customerId;
-              return (
-                <div
-                  key={msg.id}
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--line)",
-                    background: isMine ? "rgba(13, 148, 136, 0.06)" : "var(--paper)",
-                  }}
-                >
-                  <div style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-                    {isMine ? "You" : venueConv.venue?.name || "Venue Team"}{" "}
-                    <span className="muted" style={{ fontWeight: 400 }}>
-                      · {new Date(msg.createdAt).toLocaleString()}
-                    </span>
-                  </div>
-                  <p style={{ margin: 0 }}>{msg.content}</p>
-                </div>
-              );
-            })}
-          </div>
-
-          {replyError && <div className="conflict-alert">{replyError}</div>}
-
-          <form onSubmit={sendVenueReply} style={{ display: "grid", gap: "10px", marginTop: "12px" }}>
-            <label className="label" htmlFor="venue-thread-reply">
-              Reply to venue
-            </label>
-            <textarea
-              id="venue-thread-reply"
-              className="field textarea"
-              value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
-              placeholder="Write a follow-up question..."
-            />
-            <div className="form-actions">
-              <Link className="btn btn-secondary" href="/my-inquiries">
-                <ArrowLeft size={15} aria-hidden="true" />
-                {t("back", locale)}
-              </Link>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={sendingReply || !replyText.trim()}
-              >
-                <Send size={15} aria-hidden="true" />
-                {sendingReply ? "Sending..." : "Send Reply"}
-              </button>
-            </div>
-          </form>
-        </section>
-      </div>
-    );
-  }
-
-  if (!vendorInquiry) {
+  if (!threadData || (!threadData.conversation && !threadData.inquiry)) {
     return (
       <section className="card">
-        <h1>{t("inquiryNotFound", locale)}</h1>
+        <h1>Conversation not found</h1>
         <Link className="btn btn-secondary" href="/my-inquiries">
-          {t("myInquiries", locale)}
+          <ArrowLeft size={15} /> Back to My Inquiries
         </Link>
       </section>
     );
   }
+
+  const messages: any[] = Array.isArray(threadData.messages) ? threadData.messages : [];
+  const payments: any[] = isVenue
+    ? Array.isArray(threadData.linkedPayments)
+      ? threadData.linkedPayments
+      : []
+    : Array.isArray(threadData.payments)
+    ? threadData.payments
+    : [];
+  const pendingPayments = payments.filter((p) => p.status === "pending_verification");
+
+  const activeBooking = isVenue
+    ? (Array.isArray(threadData.linkedBookings) ? threadData.linkedBookings : []).find(
+        (b: any) => b.status !== "cancelled"
+      ) ?? null
+    : null;
+
+  const isConfirmed = isVenue
+    ? Boolean(activeBooking?.status === "confirmed")
+    : threadData.inquiry?.status === "confirmed";
+
+  const title = isVenue
+    ? threadData.conversation.venue?.name || threadData.conversation.subject || "Venue Chat"
+    : threadData.inquiry.vendorName;
+  const agreedTotal = isVenue
+    ? Number(activeBooking?.agreedTotalEtb || activeBooking?.subtotalEtb || 0)
+    : Number(threadData.inquiry?.agreedTotalEtb || 0);
+  const amountPaid = isVenue
+    ? Number(activeBooking?.amountPaidEtb || 0)
+    : Number(threadData.inquiry?.amountPaidEtb || 0);
+  const directContact = isVenue
+    ? threadData.venueContact
+    : threadData.inquiry?.vendorPhone || threadData.inquiry?.vendorEmail
+    ? { contactPhone: threadData.inquiry.vendorPhone, contactEmail: threadData.inquiry.vendorEmail }
+    : null;
 
   return (
     <div className="page-stack">
       <div className="breadcrumbs">
-        <Link href="/my-inquiries">{t("myInquiries", locale)}</Link>
+        <Link href="/my-inquiries">My Inquiries</Link>
         <span aria-hidden="true">/</span>
-        <span>{vendorInquiry.vendorName}</span>
+        <span>{title}</span>
       </div>
-      <section className="card inquiry-detail-card">
-        <div className="card-title-row">
-          <div>
-            <p className="eyebrow">
-              {t("inquiryDetail", locale)} · {localCategory(vendorInquiry.vendorCategory, locale)}
-            </p>
-            <h1>{vendorInquiry.vendorName}</h1>
-          </div>
-          <StatusBadge status={toDisplayStatus(vendorInquiry.status)} locale={locale} />
+
+      {feedback && (
+        <div className={feedback.type === "error" ? "conflict-alert" : "success-message"}>
+          {feedback.text}
         </div>
-        <p>{vendorInquiry.detail}</p>
-        {vendorInquiry.eventDate && (
-          <p>
-            <CalendarDays size={15} aria-hidden="true" />
-            {t("eventDateLabel", locale)} · {formatDate(vendorInquiry.eventDate, locale)}
-          </p>
+      )}
+
+      <section className="card" style={{ display: "grid", gap: "12px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
+          <div>
+            <p className="eyebrow">{isVenue ? "Venue Conversation" : "Vendor Conversation"}</p>
+            <h1 style={{ margin: 0 }}>{title}</h1>
+            {!isVenue && threadData.inquiry?.eventDate && (
+              <p className="small-note" style={{ margin: "4px 0 0" }}>
+                <CalendarDays size={13} style={{ display: "inline", marginRight: "4px" }} />
+                Event Date: {threadData.inquiry.eventDate}
+              </p>
+            )}
+            {directContact && (directContact.contactPhone || directContact.contactEmail) && (
+              <p className="small-note" style={{ margin: "4px 0 0", color: "var(--teal-dark)", fontWeight: 600 }}>
+                Direct Contact Unlocked: {directContact.contactPhone || ""}{" "}
+                {directContact.contactEmail ? `· ${directContact.contactEmail}` : ""}
+              </p>
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            {agreedTotal > 0 && (
+              <span className="pill" style={{ background: "var(--teal-soft)", color: "var(--teal-dark)", fontWeight: 700 }}>
+                Paid {formatETB(amountPaid, locale)} / Agreed {formatETB(agreedTotal, locale)}
+              </span>
+            )}
+            {!isVenue ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={holdingCheckout}
+                onClick={handleVendorProceedToPayment}
+              >
+                <CreditCard size={15} /> {holdingCheckout ? "Preparing..." : "Proceed to Payment"}
+              </button>
+            ) : activeBooking ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={holdingCheckout}
+                onClick={() => handleVenueProceedToPayment(activeBooking.id)}
+              >
+                <CreditCard size={15} /> {holdingCheckout ? "Locking 10m Hold..." : "Proceed to Payment"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setShowSlotPicker((v) => !v)}
+              >
+                <CreditCard size={15} /> {showSlotPicker ? "Hide Slot Selector" : "Proceed to Payment"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isVenue && showSlotPicker && !activeBooking && (
+          <div style={{ padding: "14px", borderRadius: "8px", background: "var(--paper)", border: "1px solid var(--teal)", display: "grid", gap: "10px" }}>
+            <strong style={{ fontSize: "13px" }}>
+              Select Hall &amp; Time Slot to Lock 10-Minute Checkout Hold
+            </strong>
+            <div className="form-grid-2col">
+              <div>
+                <label className="label">Hall *</label>
+                <select className="field" value={slotHallId} onChange={(e) => setSlotHallId(e.target.value)}>
+                  {venueCatalog.halls.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name} (Cap {h.capacity} · {formatETB(h.pricePerDayEtb, locale)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {venueCatalog.packages.length > 0 && (
+                <div>
+                  <label className="label">Package (optional)</label>
+                  <select className="field" value={slotPackageId} onChange={(e) => setSlotPackageId(e.target.value)}>
+                    <option value="">Hall Only</option>
+                    {venueCatalog.packages.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({formatETB(p.priceEtb, locale)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="label">Event Date *</label>
+                <input type="date" className="field" value={slotDate} onChange={(e) => setSlotDate(e.target.value)} />
+              </div>
+              <div>
+                <label className="label">Guests</label>
+                <input type="number" min={1} className="field" value={slotGuests} onChange={(e) => setSlotGuests(e.target.value)} />
+              </div>
+              <div>
+                <label className="label">Start Hour (UTC)</label>
+                <input type="number" min={6} max={22} className="field" value={slotStartHour} onChange={(e) => setSlotStartHour(e.target.value)} />
+              </div>
+              <div>
+                <label className="label">End Hour (UTC)</label>
+                <input type="number" min={7} max={23} className="field" value={slotEndHour} onChange={(e) => setSlotEndHour(e.target.value)} />
+              </div>
+            </div>
+            <div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={holdingCheckout || !slotHallId}
+                onClick={() => handleVenueProceedToPayment()}
+              >
+                {holdingCheckout ? "Locking 10m Hold..." : "Lock 10-Min Hold & Proceed to Payment"}
+              </button>
+            </div>
+          </div>
         )}
-        <section className="response-box">
-          <h2>{t("vendorResponse", locale)}</h2>
-          {vendorInquiry.response ? (
-            <p>{vendorInquiry.response}</p>
-          ) : (
-            <p className="muted">{t("noResponseYet", locale)}</p>
-          )}
+      </section>
+
+      {moderationBanner && !isConfirmed && (
+        <div className="card" style={{ background: "#fffbeb", borderColor: "#f59e0b", display: "flex", gap: "8px", alignItems: "flex-start" }}>
+          <AlertTriangle size={16} style={{ color: "#b45309", flexShrink: 0, marginTop: "2px" }} />
+          <span style={{ fontSize: "13px", color: "#92400e" }}>{moderationBanner}</span>
+        </div>
+      )}
+
+      {pendingPayments.length > 0 && (
+        <section className="card" style={{ display: "grid", gap: "8px", background: "#fffbeb", borderColor: "#fde68a" }}>
+          <strong>Pending Verification Transfers ({pendingPayments.length})</strong>
+          {pendingPayments.map((p) => (
+            <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", background: "#fff", padding: "8px 10px", borderRadius: "6px", border: "1px solid #fcd34d" }}>
+              <span style={{ fontSize: "13px" }}>
+                <strong>{formatETB(p.amountEtb, locale)}</strong> ({String(p.provider).toUpperCase()}) · Ref:{" "}
+                <code>{p.referenceCode}</code>
+                {p.customerDisputedAt ? " · DISPUTED / ESCALATED TO OPS" : ""}
+                {p.receiptImageUrl && (
+                  <>
+                    {" · "}
+                    <a href={p.receiptImageUrl} target="_blank" rel="noreferrer">
+                      Receipt <ExternalLink size={11} style={{ display: "inline" }} />
+                    </a>
+                  </>
+                )}
+              </span>
+              {!p.customerDisputedAt && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={disputingId === p.id}
+                  onClick={() => handleDispute(p.id)}
+                  style={{ fontSize: "12px" }}
+                >
+                  {disputingId === p.id ? "Escalating..." : "Dispute / Provider Hasn't Confirmed"}
+                </button>
+              )}
+            </div>
+          ))}
         </section>
-        {(vendorInquiry.vendorPhone || vendorInquiry.vendorEmail) && (
-          <section className="response-box">
-            <h2>{t("contactInfo", locale)}</h2>
-            {vendorInquiry.vendorPhone && (
-              <p style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <Phone size={14} aria-hidden="true" /> {vendorInquiry.vendorPhone}
-              </p>
-            )}
-            {vendorInquiry.vendorEmail && (
-              <p style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <Mail size={14} aria-hidden="true" /> {vendorInquiry.vendorEmail}
-              </p>
-            )}
-          </section>
-        )}
-        <Link className="btn btn-secondary" href="/my-inquiries">
-          <ArrowLeft size={15} aria-hidden="true" />
-          {t("back", locale)}
-        </Link>
+      )}
+
+      <section className="card" style={{ display: "grid", gap: "14px" }}>
+        <h2 style={{ margin: 0 }}>Messages ({messages.length})</h2>
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "420px", overflowY: "auto" }}>
+          {messages.map((m) => {
+            const customerId = isVenue ? threadData.conversation.customerId : threadData.inquiry.customerId;
+            const isMine = m.senderId === customerId;
+            return (
+              <div
+                key={m.id}
+                style={{
+                  alignSelf: isMine ? "flex-end" : "flex-start",
+                  maxWidth: "82%",
+                  background: isMine ? "var(--teal-soft)" : "var(--paper)",
+                  border: `1px solid ${m.moderationFlagged ? "#f59e0b" : isMine ? "var(--teal)" : "var(--line)"}`,
+                  borderRadius: "10px",
+                  padding: "10px 14px",
+                  display: "grid",
+                  gap: "6px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "11px", color: "var(--muted)" }}>
+                  <strong>{isMine ? "You" : isVenue ? "Venue" : threadData.inquiry.vendorName}</strong>
+                  <span>{new Date(m.createdAt).toLocaleString()}</span>
+                </div>
+                <p style={{ margin: 0, fontSize: "14px", whiteSpace: "pre-wrap" }}>{m.content}</p>
+                {m.quotedTotalEtb && (
+                  <div style={{ padding: "6px 10px", borderRadius: "6px", background: "#fff", border: "1px solid var(--teal)", fontSize: "12px" }}>
+                    <strong>Official Price Quote:</strong> Total {formatETB(m.quotedTotalEtb, locale)}
+                    {m.quotedDepositEtb ? ` · Deposit ${formatETB(m.quotedDepositEtb, locale)}` : ""}
+                  </div>
+                )}
+                {m.attachmentUrl && (
+                  <a href={m.attachmentUrl} target="_blank" rel="noreferrer" style={{ fontSize: "12px" }}>
+                    <Paperclip size={12} style={{ display: "inline", marginRight: "4px" }} />
+                    View Attachment
+                  </a>
+                )}
+                {m.moderationFlagged && !isConfirmed && (
+                  <div style={{ fontSize: "11px", color: "#92400e", background: "#fffbeb", padding: "4px 8px", borderRadius: "4px", border: "1px solid #fde68a" }}>
+                    Safety Notice: Yabota is NOT liable for any financial loss that occurs from off-platform
+                    communication or direct external payments made outside Checkout.
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <form onSubmit={handleSendMessage} style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--line)", paddingTop: "12px" }}>
+          <input
+            className="field"
+            style={{ flex: 1, minWidth: "220px" }}
+            value={replyContent}
+            onChange={(e) => setReplyContent(e.target.value)}
+            placeholder="Write a message about dates, packages, or pricing..."
+            required
+          />
+          <label className="btn btn-secondary" style={{ cursor: "pointer" }}>
+            <Paperclip size={14} /> {uploadingAttachment ? "Uploading..." : attachmentUrl ? "Attached ✓" : "Attach"}
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleUploadAttachment(f);
+              }}
+            />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={sending || uploadingAttachment}>
+            <Send size={14} /> {sending ? "Sending..." : "Send"}
+          </button>
+        </form>
       </section>
     </div>
   );

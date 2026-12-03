@@ -26,11 +26,19 @@ export const ALLOWED_PROVIDERS = new Set<PaymentProvider>([
   "cbe",
   "bank_transfer",
   "gateway_split",
+  "awash",
+  "abyssinia",
+  "dashen",
+  "other_bank",
 ]);
 
 export const ALLOWED_PAYOUT_ACCOUNT_PROVIDERS = new Set<PayoutAccountProvider>([
   "cbe",
   "telebirr",
+  "awash",
+  "abyssinia",
+  "dashen",
+  "other_bank",
 ]);
 
 export function getBaseAppUrl(): string {
@@ -55,6 +63,13 @@ export function validateNonNegativeInt(value: unknown, field: string): number {
 export function validatePositiveInt(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
     throw new Error(`${field} must be a positive whole-Birr integer`);
+  }
+  return value;
+}
+
+export function validateBoundedInt(value: unknown, field: string, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${field} must be a whole integer between ${min} and ${max}`);
   }
   return value;
 }
