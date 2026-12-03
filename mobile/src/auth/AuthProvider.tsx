@@ -22,6 +22,8 @@ interface AuthContextValue {
   signIn: (phone: string, password: string) => Promise<Account>;
   signUp: (name: string, phone: string, password: string) => Promise<Account>;
   activate: (token: string, password: string) => Promise<Account>;
+  resetPassword: (phone: string, code: string, newPassword: string) => Promise<Account>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<Account>;
   signOut: () => Promise<void>;
 }
 
@@ -117,6 +119,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [finish]
   );
 
+  const resetPassword = useCallback(
+    async (phone: string, code: string, newPassword: string) =>
+      finish(await authApi.resetPassword({ phone, code, newPassword })),
+    [finish]
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) =>
+      finish(await authApi.changePassword(currentPassword, newPassword)),
+    [finish]
+  );
+
   const signOut = useCallback(async () => {
     try {
       await authApi.logout();
@@ -127,8 +141,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [forgetSession]);
 
   const value = useMemo(
-    () => ({ ready, account, signIn, signUp, activate, signOut }),
-    [ready, account, signIn, signUp, activate, signOut]
+    () => ({
+      ready,
+      account,
+      signIn,
+      signUp,
+      activate,
+      resetPassword,
+      changePassword,
+      signOut,
+    }),
+    [ready, account, signIn, signUp, activate, resetPassword, changePassword, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

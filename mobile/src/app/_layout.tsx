@@ -79,6 +79,8 @@ function RootStack() {
       <Stack.Screen name="sign-in" options={{ ...modal, headerShown: false }} />
       <Stack.Screen name="sign-up" options={{ ...modal, headerShown: false }} />
       <Stack.Screen name="set-password" options={{ ...modal, headerShown: false }} />
+      <Stack.Screen name="forgot-password" options={{ ...modal, headerShown: false }} />
+      <Stack.Screen name="change-password" options={{ ...modal, headerShown: false }} />
       <Stack.Screen name="block" options={{ ...modal, headerShown: false }} />
       <Stack.Screen name="venue-edit" options={{ ...modal, headerShown: false }} />
       <Stack.Screen name="hall-edit" options={{ ...modal, headerShown: false }} />

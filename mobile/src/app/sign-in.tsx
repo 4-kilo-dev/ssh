@@ -85,6 +85,11 @@ export default function SignIn() {
         {error ? <Notice tone="danger">{error}</Notice> : null}
         <View style={styles.actions}>
           <Button title={busy ? t("signingIn") : t("signIn")} loading={busy} onPress={submit} />
+          <Button
+            title={t("forgotPassword")}
+            variant="ghost"
+            onPress={() => router.push("/forgot-password")}
+          />
           <Button title={t("noAccount")} variant="ghost" onPress={() => router.replace("/sign-up")} />
           <Button title={t("activate")} variant="ghost" onPress={() => router.replace("/set-password")} />
         </View>

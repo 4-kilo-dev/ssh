@@ -7,6 +7,7 @@ import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
+import { AccountPasswordCard } from "@/components/AccountPasswordCard";
 import { PageHeading } from "./shared";
 
 export function CustomerSettings() {
@@ -229,6 +230,7 @@ export function CustomerSettings() {
           </div>
         </form>
       </FormState>
+      <AccountPasswordCard />
     </div>
   );
 }

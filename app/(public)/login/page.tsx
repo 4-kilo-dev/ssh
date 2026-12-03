@@ -237,9 +237,26 @@ export default function LoginPage() {
           </div>
 
           <div style={{ marginTop: "16px" }}>
-            <label className="label" htmlFor="login-password">
-              Password <span aria-hidden="true">*</span>
-            </label>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "baseline",
+                justifyContent: "space-between",
+                gap: "12px",
+              }}
+            >
+              <label className="label" htmlFor="login-password">
+                Password <span aria-hidden="true">*</span>
+              </label>
+              {mode === "login" && (
+                <Link
+                  href="/forgot-password"
+                  style={{ fontSize: "13px", fontWeight: 500, color: "var(--teal-dark)" }}
+                >
+                  Forgot password?
+                </Link>
+              )}
+            </div>
             <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
               <input
                 id="login-password"

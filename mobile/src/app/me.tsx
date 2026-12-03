@@ -62,6 +62,12 @@ export default function Me() {
 
       {account ? (
         <Section title={t("help")}>
+          <Button
+            title={t("changePasswordButton")}
+            icon="key-outline"
+            variant="secondary"
+            onPress={() => router.push("/change-password")}
+          />
           <Button title={t("help")} icon="help-buoy-outline" variant="secondary" onPress={() => router.push("/support")} />
           <Button title={t("signOut")} icon="log-out-outline" variant="danger" onPress={confirmSignOut} />
         </Section>

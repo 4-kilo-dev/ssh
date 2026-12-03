@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ShieldCheck } from "lucide-react";
+import { AdminResetLinkButton } from "./AdminResetLinkButton";
 import type { OpsStaffItem } from "./types";
 
 interface AdminOpsStaffTabProps {
@@ -166,14 +167,17 @@ export function AdminOpsStaffTab({
                   </div>
                 </div>
                 {member.role === "ops_admin" && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleActive(member.id, member.isActive)}
-                    className="btn btn-secondary"
-                    style={{ fontSize: "11px", padding: "5px 10px" }}
-                  >
-                    {member.isActive ? "Deactivate" : "Reactivate"}
-                  </button>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                    <AdminResetLinkButton accountId={member.id} accountLabel={member.name} />
+                    <button
+                      type="button"
+                      onClick={() => onToggleActive(member.id, member.isActive)}
+                      className="btn btn-secondary"
+                      style={{ fontSize: "11px", padding: "5px 10px" }}
+                    >
+                      {member.isActive ? "Deactivate" : "Reactivate"}
+                    </button>
+                  </div>
                 )}
               </div>
             ))}

@@ -247,4 +247,21 @@ export const am: Record<CopyKey, string> = {
   adminTitle: "አስተዳዳሪ",
   adminBody: "የአስተዳዳሪ መሳሪያዎች ሪፖርቶችን እና ግምገማዎችን ለማየት በሚመች ድረ-ገጹ ላይ ናቸው።",
   openWebsite: "ድረ-ገጹን ክፈት",
+
+  // Password recovery & rotation
+  forgotPassword: "የይለፍ ቃል ረስተዋል?",
+  forgotPasswordTitle: "የይለፍ ቃል ዳግም አስጀምር",
+  forgotPasswordBody: "በቴሌግራም ባለ 6-አሃዝ ኮድ ለመቀበል ስልክ ቁጥርዎን ያስገቡ።",
+  sendResetCode: "ባለ 6-አሃዝ ኮድ ላክ",
+  sendingCode: "ኮድ በመላክ ላይ…",
+  resendCode: "ኮድ እንደገና ላክ",
+  resetCodeLabel: "ባለ 6-አሃዝ የቴሌግራም ኮድ",
+  resetCodeInvalid: "ወደ ቴሌግራም የተላከውን ባለ 6-አሃዝ ኮድ ያስገቡ።",
+  newPassword: "አዲስ የይለፍ ቃል",
+  currentPassword: "የአሁኑ የይለፍ ቃል",
+  resetPasswordButton: "አዲስ የይለፍ ቃል አስቀምጥ",
+  changePasswordTitle: "የይለፍ ቃል ቀይር",
+  changePasswordBody: "የይለፍ ቃልዎን ያዘምኑ። በሌሎች መሳሪያዎች ላይ የገቡ ክፍለ-ጊዜዎች ይዘጋሉ።",
+  changePasswordButton: "የይለፍ ቃል ቀይር",
+  passwordUpdated: "የይለፍ ቃል ተዘምኗል።",
 };

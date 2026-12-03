@@ -40,6 +40,18 @@ export const authApi = {
     api<AuthResult>("/api/auth/register", { method: "POST", body: { name, phone, password } }),
   setPassword: (token: string, password: string) =>
     api<AuthResult>("/api/auth/onboard/set-password", { method: "POST", body: { token, password } }),
+  forgotPassword: (phone: string) =>
+    api<{ status: string; message: string }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: { phone },
+    }),
+  resetPassword: (input: { phone: string; code: string; newPassword: string }) =>
+    api<AuthResult>("/api/auth/reset-password", { method: "POST", body: input }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api<AuthResult>("/api/auth/change-password", {
+      method: "POST",
+      body: { currentPassword, newPassword },
+    }),
   me: async () => (await api<{ account: Account }>("/api/auth/me")).account,
   logout: () => api<{ status: string }>("/api/auth/logout", { method: "POST" }),
 };

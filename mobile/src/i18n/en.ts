@@ -242,6 +242,23 @@ export const en = {
   adminTitle: "Admin",
   adminBody: "Admin tools are on the website, where there is room for reports and reviews.",
   openWebsite: "Open website",
+
+  // Password recovery & rotation
+  forgotPassword: "Forgot password?",
+  forgotPasswordTitle: "Reset password",
+  forgotPasswordBody: "Enter your phone number to receive a 6-digit recovery code on Telegram.",
+  sendResetCode: "Send 6-digit code",
+  sendingCode: "Sending code…",
+  resendCode: "Resend code",
+  resetCodeLabel: "6-digit Telegram code",
+  resetCodeInvalid: "Enter the 6-digit code sent to your Telegram.",
+  newPassword: "New password",
+  currentPassword: "Current password",
+  resetPasswordButton: "Set new password",
+  changePasswordTitle: "Change password",
+  changePasswordBody: "Update your password. Earlier sessions on other devices will be signed out.",
+  changePasswordButton: "Change password",
+  passwordUpdated: "Password updated.",
 } as const;
 
 export type CopyKey = keyof typeof en;

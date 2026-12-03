@@ -77,6 +77,37 @@ export const onboardingTokens = pgTable("onboarding_tokens", {
 export type OnboardingToken = typeof onboardingTokens.$inferSelect;
 export type NewOnboardingToken = typeof onboardingTokens.$inferInsert;
 
+export type PasswordResetChannel = "telegram_bot" | "telegram_gateway" | "admin_assisted";
+
+export const passwordResetTokens = pgTable(
+  "password_reset_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<PasswordResetChannel>().notNull(),
+    codeHash: text("code_hash"),
+    linkToken: text("link_token").unique(),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(5),
+    issuedByAccountId: uuid("issued_by_account_id").references(() => accounts.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    invalidatedAt: timestamp("invalidated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("password_reset_tokens_account_created_idx").on(table.accountId, table.createdAt),
+    index("password_reset_tokens_expires_at_idx").on(table.expiresAt),
+  ]
+);
+
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
+export type NewPasswordResetToken = typeof passwordResetTokens.$inferInsert;
+
 // Phase 2: Sessions table — database-backed server sessions with user-agent & last-seen tracking
 export const sessions = pgTable(
   "sessions",

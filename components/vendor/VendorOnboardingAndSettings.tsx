@@ -8,6 +8,7 @@ import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { FormState, ListState, type FormStatus } from "@/components/StatePatterns";
+import { AccountPasswordCard } from "@/components/AccountPasswordCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { categoryLabel, Heading, splitLines } from "./shared";
 
@@ -670,6 +671,7 @@ export function VendorSettings() {
           </button>
         </form>
       </FormState>
+      <AccountPasswordCard />
     </div>
   );
 }

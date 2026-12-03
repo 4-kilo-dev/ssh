@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { setupTestDatabase, type TestDbInstance } from "../helpers/db";
@@ -1384,93 +1384,147 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
   });
 
   it("uploads receipts without base64 fallback and enforces authenticated same-origin receipt proxy authorization", async () => {
-    const f = await seedMarketplaceFixture();
-    const receiptBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
-    const file = new File([receiptBytes], "cbe-slip.jpg", { type: "image/jpeg" });
-    const fd = new FormData();
-    fd.append("file", file);
+    vi.stubEnv("S3_ENDPOINT", "http://mock-s3.local:9000");
+    vi.stubEnv("S3_ACCESS_KEY", "test-access-key");
+    vi.stubEnv("S3_SECRET_KEY", "test-secret-key");
+    vi.stubEnv("S3_BUCKET_NAME", "venues");
 
-    const uploadRes = await uploadReceiptRoute(
-      new Request("http://localhost/api/uploads/receipt", {
-        method: "POST",
-        headers: authHeaders(f.custAToken, false),
-        body: fd,
-      })
-    );
-    expect(uploadRes.status).toBe(201);
-    const uploadBody = await uploadRes.json();
-    expect(uploadBody.status).toBe("ok");
-    expect(typeof uploadBody.key).toBe("string");
-    expect(uploadBody.url).toMatch(/^\/api\/uploads\/receipt\/file\?key=receipts%2F/);
-    expect(uploadBody.url.startsWith("data:")).toBe(false);
+    const storedObjects = new Map<string, { body: Uint8Array; contentType: string }>();
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        const method = (init?.method || "GET").toUpperCase();
+        const headers = (init?.headers || {}) as Record<string, string>;
 
-    // Attach receipt to a booking payment for f.venue
-    const day = addDays(todayInAddis(), 28);
-    const bRes = await createBookingRoute(
-      new Request("http://localhost/api/bookings", {
-        method: "POST",
-        headers: authHeaders(f.custAToken),
-        body: JSON.stringify({
-          venueId: f.venue.id,
-          hallIds: [f.hall.id],
-          startTime: `${day}T10:00:00Z`,
-          endTime: `${day}T18:00:00Z`,
-          guestCount: 200,
-        }),
-      })
-    );
-    expect(bRes.status).toBe(201);
-    const booking = await bRes.json();
+        if (method === "PUT") {
+          expect(headers.Authorization || headers.authorization || "").toMatch(/^AWS4-HMAC-SHA256 /);
+          const rawBody = init?.body;
+          const bytes =
+            rawBody instanceof Uint8Array
+              ? new Uint8Array(rawBody)
+              : rawBody instanceof ArrayBuffer
+                ? new Uint8Array(rawBody)
+                : new Uint8Array(Buffer.from(String(rawBody ?? "")));
+          storedObjects.set(urlStr, {
+            body: bytes,
+            contentType: headers["Content-Type"] || headers["content-type"] || "image/jpeg",
+          });
+          return new Response(null, { status: 200 });
+        }
 
-    const payRes = await submitPaymentRoute(
-      new NextRequest("http://localhost/api/payments", {
-        method: "POST",
-        headers: authHeaders(f.custAToken),
-        body: JSON.stringify({
-          purpose: "booking_deposit",
-          provider: "cbe",
-          bookingId: booking.id,
-          receivingAccountId: f.venueReceivingAccount.id,
-          agreedTotalEtb: 200000,
-          amountEtb: 50000,
-          referenceCode: "FT-RECEIPT-PROXY-1",
-          receiptImageUrl: uploadBody.url,
-        }),
-      })
-    );
-    expect(payRes.status).toBe(201);
+        if (method === "GET") {
+          const entry = storedObjects.get(urlStr);
+          if (!entry) {
+            return new Response("Not found", { status: 404 });
+          }
+          return new Response(new Uint8Array(entry.body), {
+            status: 200,
+            headers: { "Content-Type": entry.contentType },
+          });
+        }
 
-    const fileUrl = `http://localhost${uploadBody.url}`;
+        if (method === "DELETE") {
+          storedObjects.delete(urlStr);
+          return new Response(null, { status: 204 });
+        }
 
-    // 1. Unauthenticated -> 401
-    const unauthRes = await getReceiptFileRoute(new Request(fileUrl));
-    expect(unauthRes.status).toBe(401);
+        return new Response("Method not allowed", { status: 405 });
+      });
 
-    // 2. Unrelated customer -> 403
-    const otherRes = await getReceiptFileRoute(
-      new Request(fileUrl, { headers: authHeaders(f.custBToken, false) })
-    );
-    expect(otherRes.status).toBe(403);
+    try {
+      const f = await seedMarketplaceFixture();
+      const receiptBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+      const file = new File([receiptBytes], "cbe-slip.jpg", { type: "image/jpeg" });
+      const fd = new FormData();
+      fd.append("file", file);
 
-    // 3. Path traversal -> 400
-    const traversalRes = await getReceiptFileRoute(
-      new Request("http://localhost/api/uploads/receipt/file?key=receipts/../secret", {
-        headers: authHeaders(f.custAToken, false),
-      })
-    );
-    expect(traversalRes.status).toBe(400);
-
-    // 4. Uploader, venue manager, and ops_admin -> 200 with matching bytes & content-type
-    for (const token of [f.custAToken, f.managerToken, f.opsToken]) {
-      const okRes = await getReceiptFileRoute(
-        new Request(fileUrl, { headers: authHeaders(token, false) })
+      const uploadRes = await uploadReceiptRoute(
+        new Request("http://localhost/api/uploads/receipt", {
+          method: "POST",
+          headers: authHeaders(f.custAToken, false),
+          body: fd,
+        })
       );
-      expect(okRes.status).toBe(200);
-      expect(okRes.headers.get("content-type")).toBe("image/jpeg");
-      const gotBytes = new Uint8Array(await okRes.arrayBuffer());
-      expect(Array.from(gotBytes)).toEqual(Array.from(receiptBytes));
-    }
+      expect(uploadRes.status).toBe(201);
+      const uploadBody = await uploadRes.json();
+      expect(uploadBody.status).toBe("ok");
+      expect(typeof uploadBody.key).toBe("string");
+      expect(uploadBody.url).toMatch(/^\/api\/uploads\/receipt\/file\?key=receipts%2F/);
+      expect(uploadBody.url.startsWith("data:")).toBe(false);
 
-    await deleteFromS3(uploadBody.key).catch(() => {});
+      // Attach receipt to a booking payment for f.venue
+      const day = addDays(todayInAddis(), 28);
+      const bRes = await createBookingRoute(
+        new Request("http://localhost/api/bookings", {
+          method: "POST",
+          headers: authHeaders(f.custAToken),
+          body: JSON.stringify({
+            venueId: f.venue.id,
+            hallIds: [f.hall.id],
+            startTime: `${day}T10:00:00Z`,
+            endTime: `${day}T18:00:00Z`,
+            guestCount: 200,
+          }),
+        })
+      );
+      expect(bRes.status).toBe(201);
+      const booking = await bRes.json();
+
+      const payRes = await submitPaymentRoute(
+        new NextRequest("http://localhost/api/payments", {
+          method: "POST",
+          headers: authHeaders(f.custAToken),
+          body: JSON.stringify({
+            purpose: "booking_deposit",
+            provider: "cbe",
+            bookingId: booking.id,
+            receivingAccountId: f.venueReceivingAccount.id,
+            agreedTotalEtb: 200000,
+            amountEtb: 50000,
+            referenceCode: "FT-RECEIPT-PROXY-1",
+            receiptImageUrl: uploadBody.url,
+          }),
+        })
+      );
+      expect(payRes.status).toBe(201);
+
+      const fileUrl = `http://localhost${uploadBody.url}`;
+
+      // 1. Unauthenticated -> 401
+      const unauthRes = await getReceiptFileRoute(new Request(fileUrl));
+      expect(unauthRes.status).toBe(401);
+
+      // 2. Unrelated customer -> 403
+      const otherRes = await getReceiptFileRoute(
+        new Request(fileUrl, { headers: authHeaders(f.custBToken, false) })
+      );
+      expect(otherRes.status).toBe(403);
+
+      // 3. Path traversal -> 400
+      const traversalRes = await getReceiptFileRoute(
+        new Request("http://localhost/api/uploads/receipt/file?key=receipts/../secret", {
+          headers: authHeaders(f.custAToken, false),
+        })
+      );
+      expect(traversalRes.status).toBe(400);
+
+      // 4. Uploader, venue manager, and ops_admin -> 200 with matching bytes & content-type
+      for (const token of [f.custAToken, f.managerToken, f.opsToken]) {
+        const okRes = await getReceiptFileRoute(
+          new Request(fileUrl, { headers: authHeaders(token, false) })
+        );
+        expect(okRes.status).toBe(200);
+        expect(okRes.headers.get("content-type")).toBe("image/jpeg");
+        const gotBytes = new Uint8Array(await okRes.arrayBuffer());
+        expect(Array.from(gotBytes)).toEqual(Array.from(receiptBytes));
+      }
+
+      await deleteFromS3(uploadBody.key);
+      expect(storedObjects.size).toBe(0);
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 });

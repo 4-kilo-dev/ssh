@@ -22,6 +22,7 @@ import {
   UserPlus,
   Wallet,
 } from "lucide-react";
+import { AdminPhoneResetCard, AdminResetLinkButton } from "./AdminResetLinkButton";
 import type {
   Account,
   AuditLogItem,
@@ -700,24 +701,29 @@ export function AdminOverviewTab({
                           : "Not priced"}
                       </td>
                       <td style={{ padding: "9px 10px", textAlign: "right" }}>
-                        {blockedForOps ? (
-                          <span style={{ fontSize: "11px", color: "var(--muted)" }}>Self-Managed Locked</span>
-                        ) : (
-                          <Link
-                            href={`/manager/venue?venueId=${v.id}`}
-                            className="btn btn-secondary"
-                            style={{
-                              fontSize: "11px",
-                              padding: "4px 10px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                            }}
-                          >
-                            <span>Open Workspace</span>
-                            <ArrowRight size={12} />
-                          </Link>
-                        )}
+                        <div style={{ display: "inline-flex", gap: "6px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                          {v.managerId && (
+                            <AdminResetLinkButton accountId={v.managerId} accountLabel={v.name} />
+                          )}
+                          {blockedForOps ? (
+                            <span style={{ fontSize: "11px", color: "var(--muted)" }}>Self-Managed Locked</span>
+                          ) : (
+                            <Link
+                              href={`/manager/venue?venueId=${v.id}`}
+                              className="btn btn-secondary"
+                              style={{
+                                fontSize: "11px",
+                                padding: "4px 10px",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                              }}
+                            >
+                              <span>Open Workspace</span>
+                              <ArrowRight size={12} />
+                            </Link>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -727,6 +733,8 @@ export function AdminOverviewTab({
           </div>
         )}
       </div>
+
+      <AdminPhoneResetCard />
 
       {/* Live Booking Pipeline */}
       <div className="admin-pipeline-card">

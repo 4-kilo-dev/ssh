@@ -9,6 +9,7 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
+import { AdminResetLinkButton } from "./AdminResetLinkButton";
 
 interface AdminVendorItem {
   id: string;
@@ -395,6 +396,9 @@ export function AdminVendorsTab({
                         <Sparkles size={13} /> {v.boostStatus === "boosted" ? "Unboost" : "Boost"}
                       </button>
                     </>
+                  )}
+                  {v.ownerId && (
+                    <AdminResetLinkButton accountId={v.ownerId} accountLabel={v.name} />
                   )}
                 </div>
               </div>

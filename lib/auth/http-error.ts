@@ -2,7 +2,28 @@ import { NextResponse } from "next/server";
 import { ConflictError } from "@/lib/services/booking-service";
 import { isSubscriptionLockedError } from "@/lib/services/subscription-guard";
 
+export class HttpError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export function apiErrorResponse(err: unknown, fallbackMessage = "Request failed") {
+  if (err instanceof HttpError) {
+    return NextResponse.json(
+      {
+        error: err.message,
+        ...(err.code ? { code: err.code } : {}),
+      },
+      { status: err.status }
+    );
+  }
   if (isSubscriptionLockedError(err)) {
     return NextResponse.json(
       {
