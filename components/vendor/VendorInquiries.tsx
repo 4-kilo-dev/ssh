@@ -50,7 +50,7 @@ export function VendorInquiries() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack vendor-content-page vendor-inquiries-page">
       <Heading
         title={t("inquiries", locale)}
         description="Chat with event hosts, send formal price quotes, and Confirm Paid on customer transfers."
@@ -272,7 +272,7 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const priceFloor = detail.priceFloor;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack vendor-content-page vendor-inquiry-detail-page">
       <div className="breadcrumbs">
         <Link href="/vendor/inquiries">{t("inquiries", locale)}</Link>
         <span aria-hidden="true">/</span>

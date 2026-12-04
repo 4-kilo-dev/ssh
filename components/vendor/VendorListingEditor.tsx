@@ -150,7 +150,7 @@ export function VendorListingEditor() {
   const categoryOptions = Array.from(new Set([...categories, category].filter(Boolean)));
 
   return (
-    <div className="page-stack narrow-form">
+    <div className="page-stack vendor-content-page vendor-listing-editor-page narrow-form">
       <Heading
         title={t("vendorListingEditorTitle", locale)}
         description="Update the details customers see on your public vendor listing."
@@ -359,7 +359,7 @@ export function VendorListingPreview() {
       : vendor.priceRange || "Price on request";
 
   return (
-    <div className="page-stack">
+    <div className="page-stack vendor-content-page vendor-listing-preview-page">
       <Heading
         title={t("vendorPreviewTitle", locale)}
         description="This is how your published listing appears to customers."

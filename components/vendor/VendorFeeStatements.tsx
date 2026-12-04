@@ -284,7 +284,7 @@ export function VendorFeeStatements() {
   );
 
   return (
-    <div className="page-stack">
+    <div className="page-stack vendor-content-page vendor-billing-page">
       <Heading
         title="Credit Wallet, Receiving Accounts & Billing"
         description={`${vendorName} · Direct customer payments, prepaid commission credits & annual subscription.`}
@@ -620,7 +620,7 @@ export function VendorFeeStatementDetail({ statementId }: { statementId: string 
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack vendor-content-page vendor-billing-detail-page">
       <div className="breadcrumbs">
         <Link href="/vendor/fee-statements">Credits &amp; Billing</Link>
         <span aria-hidden="true">/</span>

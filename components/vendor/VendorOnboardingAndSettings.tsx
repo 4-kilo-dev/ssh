@@ -386,7 +386,7 @@ export function VendorApplicationStatus() {
       : "Your vendor listing is approved and active in the public directory.";
 
   return (
-    <div className="page-stack">
+    <div className="page-stack vendor-content-page vendor-application-page">
       <Heading title={t("applicationStatus", locale)} description={vendor.name} />
       <section className="card detail-record">
         <div className="card-title-row">
@@ -461,7 +461,7 @@ export function VendorNotifications() {
   );
 
   return (
-    <div className="page-stack">
+    <div className="page-stack vendor-content-page vendor-notifications-page">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
         <Heading
           title={t("notificationsTitle", locale)}
@@ -589,7 +589,7 @@ export function VendorSettings() {
   }
 
   return (
-    <div className="page-stack narrow-form">
+    <div className="page-stack vendor-content-page vendor-settings-page narrow-form">
       <Heading
         title={t("vendorAccountSettingsTitle", locale)}
         description="Manage your vendor account details, language, and notification preferences."
