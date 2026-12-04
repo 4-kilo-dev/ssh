@@ -189,6 +189,35 @@
   border-radius: 18px;
   box-shadow: 0 10px 26px rgba(27, 54, 45, .045);
 }
+.venue-settlement-panel { gap: 24px !important; }
+.venue-settlement-panel > h4,
+.venue-settlement-panel .venue-payment-queue > h4,
+.venue-settlement-panel .venue-receiving-section > h4 { color: #2f5148; letter-spacing: -.01em; }
+.venue-credit-summary { padding: 22px !important; border-radius: 16px !important; }
+.venue-credit-summary > div:first-child { align-items: end !important; }
+.venue-credit-summary > div:last-child { padding-top: 4px; border-top: 1px solid rgba(112, 145, 131, .2); }
+.venue-account-form,
+.venue-platform-form { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 16px !important; padding: 20px !important; border-radius: 16px !important; align-items: end !important; }
+.venue-platform-form > div:first-child { grid-column: span 2; }
+.venue-account-form .label,
+.venue-platform-form .label { min-height: 30px; display: flex; align-items: end; }
+.venue-account-form .btn,
+.venue-platform-form .btn { min-height: 48px; }
+.venue-ledger { padding: 20px !important; border-radius: 16px !important; }
+.venue-ledger > div > div { min-height: 48px; padding: 12px 14px !important; border-radius: 10px !important; }
+.manager-staff-card { min-height: 176px; }
+.manager-staff-card > div:last-child { min-height: 44px; margin-top: auto; }
+.manager-staff-form { padding: 24px !important; border-radius: 16px !important; }
+.manager-staff-form > div:last-child { padding-top: 4px; border-top: 1px solid rgba(112, 145, 131, .2); }
+@media (max-width: 900px) {
+  .venue-account-form, .venue-platform-form { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .venue-platform-form > div:first-child { grid-column: span 2; }
+}
+@media (max-width: 560px) {
+  .venue-account-form, .venue-platform-form { grid-template-columns: 1fr !important; }
+  .venue-platform-form > div:first-child { grid-column: auto; }
+  .venue-credit-summary > div:first-child { align-items: start !important; }
+}
 
 /* 3. Reusable Form & Layout Grid Helpers */
 .form-grid-2col {

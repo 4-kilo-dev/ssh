@@ -214,10 +214,11 @@ export function ManagerStaffTab({
         </div>
       )}
 
-      <div className="manager-cards-grid" style={{ marginBottom: "24px" }}>
+      <div className="manager-cards-grid manager-staff-grid" style={{ marginBottom: "24px" }}>
         {staffList.map((member) => (
           <div
             key={member.id}
+            className="manager-staff-card"
             style={{
               display: "flex",
               flexDirection: "column",
@@ -331,6 +332,7 @@ export function ManagerStaffTab({
 
       <form
         onSubmit={onAddStaff}
+        className="manager-staff-form"
         style={{
           padding: "20px",
           background: "var(--paper)",

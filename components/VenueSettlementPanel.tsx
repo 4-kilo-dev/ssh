@@ -294,7 +294,7 @@ export function VenueSettlementPanel({
   }
 
   return (
-    <div className="card" style={{ padding: "24px", display: "grid", gap: "20px" }}>
+    <div className="card venue-settlement-panel" style={{ padding: "24px", display: "grid", gap: "20px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -319,6 +319,7 @@ export function VenueSettlementPanel({
 
       {/* Credit Wallet Summary */}
       <div
+        className="venue-credit-summary"
         style={{
           padding: "16px",
           borderRadius: "10px",
@@ -395,7 +396,7 @@ export function VenueSettlementPanel({
       </div>
 
       {/* Pending Customer Transfers Queue */}
-      <div style={{ display: "grid", gap: "10px" }}>
+      <div className="venue-payment-queue" style={{ display: "grid", gap: "10px" }}>
         <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
           <Coins size={15} style={{ color: "var(--teal)" }} />
           Customer Payments Awaiting Your Verification ({pendingCustomerTransfers.length})
@@ -468,7 +469,7 @@ export function VenueSettlementPanel({
       </div>
 
       {/* Receiving Accounts CRUD */}
-      <div style={{ display: "grid", gap: "10px" }}>
+      <div className="venue-receiving-section" style={{ display: "grid", gap: "10px" }}>
         <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
           <Landmark size={15} style={{ color: "var(--teal)" }} />
           Direct Customer Receiving Accounts ({accounts.length})
@@ -528,6 +529,7 @@ export function VenueSettlementPanel({
 
         <form
           onSubmit={handleAddAccount}
+          className="venue-account-form"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
@@ -592,6 +594,7 @@ export function VenueSettlementPanel({
 
       {/* Top Up Credit, Annual Subscription, Optional Boost */}
       <form
+        className="venue-platform-form"
         onSubmit={handleSubmitPlatformPayment}
         style={{
           padding: "14px",
@@ -707,7 +710,7 @@ export function VenueSettlementPanel({
       </form>
 
       {/* Credit Ledger History */}
-      <div style={{ padding: "12px", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--paper)" }}>
+      <div className="venue-ledger" style={{ padding: "12px", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--paper)" }}>
         <h4 style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: 700 }}>
           Credit Wallet Ledger ({ledger.length})
         </h4>
@@ -732,13 +735,13 @@ export function VenueSettlementPanel({
               >
                 <div>
                   <strong style={{ color: entry.deltaEtb >= 0 ? "#166534" : "#b91c1c" }}>
-                    {entry.deltaEtb >= 0 ? "+" : ""}ETB {Number(entry.deltaEtb).toLocaleString()}
+                    {Number(entry.deltaEtb || 0) >= 0 ? "+" : ""}ETB {Number(entry.deltaEtb || 0).toLocaleString()}
                   </strong>{" "}
                   · <span className="pill" style={{ fontSize: "10px" }}>{String(entry.entryType).replace(/_/g, " ")}</span>
                   {entry.note ? ` · ${entry.note}` : ""}
                 </div>
                 <div style={{ color: "var(--muted)", fontSize: "11px" }}>
-                  Balance after: <strong>ETB {Number(entry.balanceAfterEtb).toLocaleString()}</strong> ·{" "}
+                  Balance after: <strong>ETB {Number(entry.balanceAfterEtb || 0).toLocaleString()}</strong> ·{" "}
                   {new Date(entry.createdAt).toLocaleString()}
                 </div>
               </div>
