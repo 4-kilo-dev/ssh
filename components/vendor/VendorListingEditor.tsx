@@ -365,11 +365,19 @@ export function VendorListingPreview() {
         description="This is how your published listing appears to customers."
       />
       <article className="card vendor-preview-card">
-        <p className="eyebrow">
-          {categoryLabel(vendor.category, locale)} · {vendor.area || "Addis Ababa"}
-        </p>
-        <h2>{vendor.name}</h2>
-        <p>{vendor.description}</p>
+        <div className="vendor-preview-intro">
+          <div>
+            <p className="eyebrow">
+              {categoryLabel(vendor.category, locale)} · {vendor.area || "Addis Ababa"}
+            </p>
+            <h2>{vendor.name}</h2>
+            <p>{vendor.description}</p>
+          </div>
+          <div className="vendor-preview-price">
+            <span>{t("startingAt", locale)}</span>
+            <strong>{priceDisplay}</strong>
+          </div>
+        </div>
         <div className="tag-list">
           {(vendor.services?.length ? vendor.services : [vendor.category]).map((service) => (
             <span className="tag" key={service}>
@@ -377,14 +385,11 @@ export function VendorListingPreview() {
             </span>
           ))}
         </div>
-        <p>
-          {t("startingAt", locale)} <strong>{priceDisplay}</strong>
-        </p>
         {(vendor.phone || vendor.email) && (
-          <p>{[vendor.phone, vendor.email].filter(Boolean).join(" · ")}</p>
+          <p className="vendor-preview-contact">{[vendor.phone, vendor.email].filter(Boolean).join(" · ")}</p>
         )}
         {vendor.media?.length ? (
-          <div className="vendor-gallery">
+          <div className="vendor-gallery vendor-preview-gallery">
             {vendor.media.map((image, index) => (
               <img
                 src={image}
@@ -405,7 +410,7 @@ export function VendorListingPreview() {
             ))}
           </ul>
         ) : null}
-        <div className="form-actions">
+        <div className="form-actions vendor-preview-actions">
           <Link className="btn btn-secondary" href="/vendor/profile">
             {t("vendorListingEditorTitle", locale)}
           </Link>
