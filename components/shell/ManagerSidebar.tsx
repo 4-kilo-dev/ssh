@@ -11,7 +11,6 @@ import {
   DoorOpen,
   Image as ImageIcon,
   Layers,
-  LayoutGrid,
   MessageSquare,
   Users,
   Wallet,
@@ -27,7 +26,6 @@ const items = [
   ["inquiries", MessageSquare, "Inquiries", "Review customer requests"],
   ["settlements", Wallet, "Settlements", "Payouts and bank accounts"],
   ["staff", Users, "Team & Staff", "Manage your venue team"],
-  ["all", LayoutGrid, "All Sections", "Show the complete workspace"],
 ] as const;
 
 export function ManagerSidebar() {

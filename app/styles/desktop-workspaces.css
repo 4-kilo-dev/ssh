@@ -139,6 +139,56 @@
 .manager-sidebar { min-height: 520px; }
 .manager-dashboard-layout .manager-workspace-page { max-width: none; }
 .manager-dashboard-layout .manager-workspace-tabs { display: none; }
+.manager-dashboard-layout .manager-workspace-page > .page-heading {
+  padding: 8px 4px 4px;
+}
+.manager-dashboard-layout .manager-workspace-page > .page-heading h1 {
+  font-size: clamp(32px, 4vw, 52px);
+  letter-spacing: -.055em;
+}
+.manager-dashboard-layout .manager-workspace-page > .page-heading > div {
+  align-items: end !important;
+}
+.manager-dashboard-layout .manager-workspace-page > .card,
+.manager-dashboard-layout .manager-overview-grid > .card,
+.manager-dashboard-layout .manager-cards-grid > div,
+.manager-dashboard-layout .manager-split-layout > .card {
+  border-color: #d5e3dc;
+  border-radius: 18px;
+  box-shadow: 0 10px 26px rgba(27, 54, 45, .045);
+}
+.manager-dashboard-layout .manager-workspace-page > .card {
+  background: linear-gradient(145deg, #fff 0%, #fbfdfb 100%);
+}
+.manager-dashboard-layout .manager-cards-grid > div {
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.manager-dashboard-layout .manager-cards-grid > div:hover {
+  border-color: #9fc7b7 !important;
+  box-shadow: 0 14px 28px rgba(27, 54, 45, .09);
+  transform: translateY(-2px);
+}
+.manager-dashboard-layout .manager-workspace-page .field {
+  min-height: 48px;
+  border-radius: 12px;
+  background: #fff;
+}
+.manager-dashboard-layout .manager-workspace-page .label {
+  color: #2f4b43;
+  letter-spacing: .01em;
+}
+.manager-dashboard-layout .manager-workspace-page .btn {
+  border-radius: 11px;
+}
+.manager-dashboard-layout .manager-workspace-page .btn-primary {
+  box-shadow: 0 7px 16px rgba(13, 93, 86, .14);
+}
+.manager-dashboard-layout .manager-workspace-page .kpi-band-stack > div > .card,
+.manager-dashboard-layout .manager-workspace-page .kpi-grid-2 > .card {
+  border-color: #d5e3dc;
+  border-radius: 18px;
+  box-shadow: 0 10px 26px rgba(27, 54, 45, .045);
+}
 
 /* 3. Reusable Form & Layout Grid Helpers */
 .form-grid-2col {
