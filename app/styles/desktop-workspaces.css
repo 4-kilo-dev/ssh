@@ -201,9 +201,10 @@
 .venue-credit-summary { padding: 22px !important; border-radius: 16px !important; }
 .venue-credit-summary > div:first-child { align-items: end !important; }
 .venue-credit-summary > div:last-child { padding-top: 4px; border-top: 1px solid rgba(112, 145, 131, .2); }
-.venue-account-form,
-.venue-platform-form { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 16px !important; padding: 20px !important; border-radius: 16px !important; align-items: end !important; }
-.venue-platform-form > div:first-child { grid-column: span 2; }
+.venue-account-form { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 16px !important; padding: 20px !important; border-radius: 16px !important; align-items: end !important; }
+.venue-platform-form { grid-template-columns: 1fr !important; gap: 16px !important; padding: 20px !important; border-radius: 16px !important; align-items: stretch !important; }
+.venue-platform-form > div:first-child { grid-column: 1 / -1; }
+.venue-platform-form > div:nth-child(2) { grid-column: 1 / -1; display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 16px !important; align-items: end !important; }
 .venue-account-form .label,
 .venue-platform-form .label { min-height: 30px; display: flex; align-items: end; }
 .venue-account-form .btn,
@@ -228,12 +229,12 @@
 .manager-hall-form .field { color: #1e3933; }
 @media (max-width: 900px) {
   .venue-finance-actions { grid-template-columns: 1fr; }
-  .venue-account-form, .venue-platform-form { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .venue-platform-form > div:first-child { grid-column: span 2; }
+  .venue-account-form { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .venue-platform-form > div:nth-child(2) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
 @media (max-width: 560px) {
-  .venue-account-form, .venue-platform-form { grid-template-columns: 1fr !important; }
-  .venue-platform-form > div:first-child { grid-column: auto; }
+  .venue-account-form { grid-template-columns: 1fr !important; }
+  .venue-platform-form > div:nth-child(2) { grid-template-columns: 1fr !important; }
   .venue-credit-summary > div:first-child { align-items: start !important; }
 }
 
