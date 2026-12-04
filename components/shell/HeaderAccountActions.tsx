@@ -43,7 +43,7 @@ export function HeaderAccountActions() {
 
     return (
       <div className="header-user-cluster">
-        {account.role !== "user" && (
+        {account.role !== "user" && account.role !== "vendor" && (
           <Link
             href={roleConfig.workspaceHref}
             className="btn btn-secondary header-workspace-btn"

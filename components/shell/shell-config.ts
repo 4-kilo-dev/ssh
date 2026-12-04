@@ -36,9 +36,6 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
     { href: "/my-bookings", labelKey: "myBookings" },
   ],
   vendor: [
-    { href: "/vendor", labelKey: "vendorDashboard", exact: true },
-    { href: "/vendor/inquiries", labelKey: "inquiries" },
-    { href: "/vendor/fee-statements", labelKey: "feeStatements" },
     { href: "/venues", labelKey: "venues" },
     { href: "/vendors", labelKey: "vendors" },
   ],

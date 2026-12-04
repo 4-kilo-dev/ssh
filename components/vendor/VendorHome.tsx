@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Link } from "@/lib/nav";
 import {
   ArrowRight,
@@ -68,6 +69,26 @@ interface OwnedVendor {
   area: string | null;
   status: "pending" | "active" | "suspended";
   applicationStatus: "pending" | "needs_changes" | "approved" | "rejected";
+}
+
+function VendorSidebar({ appStatusKey, unreadNotifications }: { appStatusKey: string; unreadNotifications: number }) {
+  const pathname = usePathname();
+  const items = [
+    ["/vendor/inquiries", MessageCircle, "Inquiries", "Review and respond to customer requests."],
+    ["/vendor/fee-statements", CircleDollarSign, "Credits & Receiving Accounts", "Top up credits, bank/Telebirr accounts & subscription"],
+    ["/vendor/profile", MessageCircle, "Edit your vendor listing", "Edit your public vendor profile and services"],
+    ["/vendor/application", CheckCircle2, "Application status", appStatusKey === "approved" ? "Approved" : appStatusKey.replace("_", " ")],
+    ["/vendor/listing-preview", Eye, "Customer-facing listing preview", "View how customers see your listing"],
+    ["/vendor/notifications", Bell, "Notifications", unreadNotifications > 0 ? `${unreadNotifications} unread` : "All caught up"],
+    ["/vendor/settings", Settings, "Vendor account settings", "Manage your account preferences"],
+  ] as const;
+
+  return <aside className="vendor-sidebar" aria-label="Vendor tools">
+    <div className="vendor-sidebar-heading"><strong>Vendor tools</strong><small>Manage your business</small></div>
+    <nav className="vendor-sidebar-nav">
+      {items.map(([href, Icon, title, description]) => <Link key={href} href={href} className={pathname === href || pathname.startsWith(`${href}/`) ? "active" : ""}><Icon size={17} aria-hidden="true" /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={15} aria-hidden="true" /></Link>)}
+    </nav>
+  </aside>;
 }
 
 export function VendorHome() {
@@ -161,7 +182,9 @@ export function VendorHome() {
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="page-stack">
+    <div className="vendor-dashboard-layout">
+      <VendorSidebar appStatusKey={appStatusKey} unreadNotifications={unreadNotifications} />
+      <div className="vendor-dashboard-content"><div className="page-stack">
       <Heading
         title={t("vendorDashboard", locale)}
         description={`${backendKpis?.vendorName || vendor.name} · ${localCategory(
@@ -296,64 +319,6 @@ export function VendorHome() {
         </article>
       </div>
 
-      <div className="quick-links">
-        <Link className="card quick-link" href="/vendor/inquiries">
-          <MessageCircle aria-hidden="true" />
-          <span>
-            <strong>{t("inquiries", locale)}</strong>
-            <small>{t("reviewVendorInquiries", locale)}</small>
-          </span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-        <Link className="card quick-link" href="/vendor/fee-statements">
-          <CircleDollarSign aria-hidden="true" />
-          <span>
-            <strong>Credits &amp; Receiving Accounts</strong>
-            <small>Top up credits, bank/Telebirr accounts &amp; subscription</small>
-          </span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-        <Link className="card quick-link" href="/vendor/profile">
-          <MessageCircle aria-hidden="true" />
-          <span>
-            <strong>{t("vendorListingEditorTitle", locale)}</strong>
-            <small>Edit your public vendor profile and services</small>
-          </span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-        <Link className="card quick-link" href="/vendor/application">
-          <CheckCircle2 aria-hidden="true" />
-          <span>
-            <strong>{t("applicationStatus", locale)}</strong>
-            <small>{t(appStatusKey, locale)}</small>
-          </span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-        <Link className="card quick-link" href="/vendor/listing-preview">
-          <Eye aria-hidden="true" />
-          <span>
-            <strong>{t("vendorPreviewTitle", locale)}</strong>
-            <small>View how customers see your listing</small>
-          </span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-        <Link className="card quick-link" href="/vendor/notifications">
-          <Bell aria-hidden="true" />
-          <span>
-            <strong>{t("notificationsTitle", locale)}</strong>
-            <small>{unreadNotifications > 0 ? `${unreadNotifications} unread` : "All caught up"}</small>
-          </span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-        <Link className="card quick-link" href="/vendor/settings">
-          <Settings aria-hidden="true" />
-          <span>
-            <strong>{t("vendorAccountSettingsTitle", locale)}</strong>
-            <small>{t("vendorNotificationSettings", locale)}</small>
-          </span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-      </div>
-    </div>
+      </div></div></div>
   );
 }
