@@ -371,18 +371,6 @@ function ManagerVenueContent() {
     await refreshData(venueId);
   };
 
-  const handleLogout = async () => {
-    setLoading(true);
-    setStatusMessage(null);
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      window.location.href = "/login";
-    } catch {
-      setStatusMessage({ type: "error", text: "Failed to log out" });
-      setLoading(false);
-    }
-  };
-
   const handleCreateVenue = async (e: React.FormEvent) => {
     e.preventDefault();
     setVenueCreating(true);
@@ -1056,23 +1044,13 @@ function ManagerVenueContent() {
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          {account ? (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={handleLogout}
-              disabled={loading}
-              style={{ fontSize: "12px", padding: "6px 12px" }}
-            >
-              Sign Out
-            </button>
-          ) : (
+        {!account && (
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
             <Link href="/login" className="btn btn-primary" style={{ fontSize: "12px", padding: "6px 12px", textDecoration: "none" }}>
               Sign In
             </Link>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Status Messages */}
@@ -1303,7 +1281,7 @@ function ManagerVenueContent() {
           )}
 
           {/* Venue KPI Telemetry Dashboard */}
-          <ManagerKpiDashboard kpis={kpis} loading={kpisLoading} onSelectTab={switchTab} />
+          <ManagerKpiDashboard kpis={kpis} loading={kpisLoading} onSelectTab={switchTab} activeTab={activeTab} />
 
           <PartnerSubscriptionLockGate partnerType="venue" partnerId={venue.id}>
           {/* Sticky Desktop Workspace Navigation Tabs */}

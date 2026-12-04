@@ -19,9 +19,10 @@ interface ManagerKpiDashboardProps {
   kpis: VenueKpisData | null;
   loading: boolean;
   onSelectTab: (tab: ManagerTabKey) => void;
+  activeTab: ManagerTabKey;
 }
 
-export function ManagerKpiDashboard({ kpis, loading, onSelectTab }: ManagerKpiDashboardProps) {
+export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab }: ManagerKpiDashboardProps) {
   if (loading && !kpis) {
     return (
       <div className="card" style={{ padding: "18px 20px", color: "var(--muted)", fontSize: "13px" }}>
@@ -45,7 +46,7 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab }: ManagerKpiDa
   return (
     <div className="kpi-band-stack">
       {/* Band 1: Financials & Settlements (Hidden for receptionists) */}
-      {canViewFinancials && financials ? (
+      {canViewFinancials && financials && (activeTab === "settlements" || activeTab === "all") ? (
         <div>
           <div className="kpi-band-header" style={{ marginBottom: "10px" }}>
             <h2 className="kpi-band-title">
