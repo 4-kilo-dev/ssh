@@ -9,6 +9,7 @@ import {
   type NavItem,
 } from "./shell-config";
 import { SiteHeader } from "./SiteHeader";
+import { VendorSidebar } from "@/components/vendor/VendorSidebar";
 
 export type WorkspaceVariant = "manager" | "vendor";
 
@@ -58,7 +59,7 @@ export function WorkspaceShell({
         className={`main-content site-wide-refresh ${cfg.mainClass}`}
         tabIndex={-1}
       >
-        {children}
+        {variant === "vendor" ? <div className="vendor-dashboard-layout"><VendorSidebar /><div className="vendor-dashboard-content">{children}</div></div> : children}
       </main>
     </div>
   );

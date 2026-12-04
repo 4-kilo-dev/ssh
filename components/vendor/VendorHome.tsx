@@ -1,20 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import { Link } from "@/lib/nav";
 import {
   ArrowRight,
   Award,
-  Bell,
   CalendarDays,
   CheckCircle2,
   CircleDollarSign,
-  Eye,
   MessageCircle,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Settings,
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
@@ -73,36 +67,11 @@ interface OwnedVendor {
   applicationStatus: "pending" | "needs_changes" | "approved" | "rejected";
 }
 
-function VendorSidebar({ appStatusKey, unreadNotifications, collapsed, onToggle }: { appStatusKey: string; unreadNotifications: number; collapsed: boolean; onToggle: () => void }) {
-  const pathname = usePathname();
-  const items = [
-    ["/vendor/inquiries", MessageCircle, "Inquiries", "Review and respond to customer requests."],
-    ["/vendor/fee-statements", CircleDollarSign, "Credits & Receiving Accounts", "Top up credits, bank/Telebirr accounts & subscription"],
-    ["/vendor/profile", MessageCircle, "Edit your vendor listing", "Edit your public vendor profile and services"],
-    ["/vendor/application", CheckCircle2, "Application status", appStatusKey === "approved" ? "Approved" : appStatusKey.replace("_", " ")],
-    ["/vendor/listing-preview", Eye, "Customer-facing listing preview", "View how customers see your listing"],
-    ["/vendor/notifications", Bell, "Notifications", unreadNotifications > 0 ? `${unreadNotifications} unread` : "All caught up"],
-    ["/vendor/settings", Settings, "Vendor account settings", "Manage your account preferences"],
-  ] as const;
-
-  return <aside className={`vendor-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label="Vendor tools">
-    <div className="vendor-sidebar-heading"><strong>Vendor tools</strong><small>Manage your business</small></div>
-    <nav className="vendor-sidebar-nav">
-      {items.map(([href, Icon, title, description]) => <Link key={href} href={href} className={pathname === href || pathname.startsWith(`${href}/`) ? "active" : ""}><Icon size={17} aria-hidden="true" /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={15} aria-hidden="true" /></Link>)}
-    </nav>
-    <button className="vendor-sidebar-toggle" type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={collapsed ? "Expand vendor tools" : "Collapse vendor tools"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
-      {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}<span>{collapsed ? "Expand" : "Collapse"}</span>
-    </button>
-  </aside>;
-}
-
 export function VendorHome() {
   const { locale } = useDemo();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [myVendors, setMyVendors] = useState<OwnedVendor[]>([]);
   const [backendKpis, setBackendKpis] = useState<VendorBackendKpis | null>(null);
-  const [unreadNotifications, setUnreadNotifications] = useState<number>(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,19 +79,14 @@ export function VendorHome() {
     Promise.all([
       fetch("/api/vendors?mine=true"),
       fetch("/api/vendors/me/kpis"),
-      fetch("/api/notifications?limit=10"),
     ])
-      .then(async ([vRes, kpiRes, notifRes]) => {
+      .then(async ([vRes, kpiRes]) => {
         if (cancelled) return;
         const vData = vRes.ok ? await vRes.json() : { vendors: [] };
         const kpiData = kpiRes.ok ? await kpiRes.json() : null;
-        const notifData = notifRes.ok ? await notifRes.json() : null;
         setMyVendors(Array.isArray(vData.vendors) ? vData.vendors : []);
         if (kpiData?.hasProfile && kpiData?.kpis) {
           setBackendKpis(kpiData.kpis);
-        }
-        if (typeof notifData?.unread === "number") {
-          setUnreadNotifications(notifData.unread);
         }
       })
       .catch(() => {})
@@ -188,9 +152,7 @@ export function VendorHome() {
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className={`vendor-dashboard-layout${sidebarCollapsed ? " is-collapsed" : ""}`}>
-      <VendorSidebar appStatusKey={appStatusKey} unreadNotifications={unreadNotifications} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((value) => !value)} />
-      <div className="vendor-dashboard-content"><div className="page-stack">
+    <div className="page-stack">
       <Heading
         title={t("vendorDashboard", locale)}
         description={`${backendKpis?.vendorName || vendor.name} · ${localCategory(
@@ -325,6 +287,6 @@ export function VendorHome() {
         </article>
       </div>
 
-      </div></div></div>
+    </div>
   );
 }
