@@ -78,7 +78,7 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
   } = props;
 
   return (
-    <div className="card" style={{ padding: "24px" }}>
+    <div className="card manager-halls-panel" style={{ padding: "24px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
         <div>
           <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -109,10 +109,11 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
           </p>
         </div>
       ) : (
-        <div className="manager-cards-grid" style={{ marginBottom: "24px" }}>
+        <div className="manager-cards-grid manager-halls-grid" style={{ marginBottom: "24px" }}>
           {halls.map((hall) => (
             <div
               key={hall.id}
+              className="manager-hall-card"
               style={{
                 display: "flex",
                 flexDirection: "column",
@@ -333,6 +334,7 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
 
       {/* Add Hall Inline Form */}
       <form
+        className="manager-hall-form"
         onSubmit={onCreateHall}
         style={{
           padding: "20px",

@@ -468,7 +468,8 @@ export function VenueSettlementPanel({
         )}
       </div>
 
-      {/* Receiving Accounts CRUD */}
+      {/* Receiving Accounts and Top-Up Actions */}
+      <div className="venue-finance-actions">
       <div className="venue-receiving-section" style={{ display: "grid", gap: "10px" }}>
         <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
           <Landmark size={15} style={{ color: "var(--teal)" }} />
@@ -708,6 +709,7 @@ export function VenueSettlementPanel({
           </div>
         </div>
       </form>
+      </div>
 
       {/* Credit Ledger History */}
       <div className="venue-ledger" style={{ padding: "12px", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--paper)" }}>

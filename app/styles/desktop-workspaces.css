@@ -190,6 +190,11 @@
   box-shadow: 0 10px 26px rgba(27, 54, 45, .045);
 }
 .venue-settlement-panel { gap: 24px !important; }
+.venue-finance-actions { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+.venue-finance-actions > .venue-receiving-section,
+.venue-finance-actions > .venue-platform-form { min-width: 0; height: 100%; }
+.venue-finance-actions > .venue-receiving-section { padding: 20px; border: 1px solid #d5e3dc; border-radius: 16px; background: #fbfdfb; }
+.venue-finance-actions > .venue-platform-form { align-content: start; }
 .venue-settlement-panel > h4,
 .venue-settlement-panel .venue-payment-queue > h4,
 .venue-settlement-panel .venue-receiving-section > h4 { color: #2f5148; letter-spacing: -.01em; }
@@ -209,7 +214,20 @@
 .manager-staff-card > div:last-child { min-height: 44px; margin-top: auto; }
 .manager-staff-form { padding: 24px !important; border-radius: 16px !important; }
 .manager-staff-form > div:last-child { padding-top: 4px; border-top: 1px solid rgba(112, 145, 131, .2); }
+.manager-halls-panel { color: #203a35; }
+.manager-halls-panel > div:first-child h3,
+.manager-halls-panel > div:first-child p { color: #294b42 !important; }
+.manager-hall-card { background: #fff !important; min-height: 250px; }
+.manager-hall-card strong { color: #1e3933; }
+.manager-hall-card > div:first-child > div:nth-child(2) { color: #405a53 !important; line-height: 1.6; }
+.manager-hall-card > div:first-child > div:nth-child(2) strong { color: #203f37; }
+.manager-hall-card > div:last-child { margin-top: auto; padding-top: 14px; border-top: 1px solid #e4eee9; }
+.manager-hall-form { padding: 26px !important; background: #fbfdfb !important; border-radius: 16px !important; border-color: #d5e3dc !important; }
+.manager-hall-form h4 { color: #21473e; font-size: 17px !important; padding-bottom: 12px; border-bottom: 1px solid #e4eee9; }
+.manager-hall-form .label { color: #294b42; font-size: 13px; }
+.manager-hall-form .field { color: #1e3933; }
 @media (max-width: 900px) {
+  .venue-finance-actions { grid-template-columns: 1fr; }
   .venue-account-form, .venue-platform-form { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .venue-platform-form > div:first-child { grid-column: span 2; }
 }
