@@ -136,7 +136,51 @@
 .vendor-sidebar.is-collapsed .vendor-sidebar-nav a,
 .vendor-sidebar.is-collapsed .vendor-sidebar-toggle { justify-content: center; }
 .vendor-sidebar.is-collapsed .vendor-sidebar-nav a > svg:first-child { margin: 0; }
-.manager-sidebar { min-height: 520px; }
+.workspace-sidebar {
+  position: sticky;
+  top: 104px;
+  width: auto;
+  min-width: 0;
+  min-height: 560px;
+  height: calc(100vh - 128px);
+  max-height: calc(100vh - 128px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(27, 54, 45, .045);
+}
+.workspace-sidebar-header { flex: none; padding: 16px 16px 14px; }
+.workspace-sidebar-brand { color: var(--ink); text-decoration: none; }
+.workspace-sidebar-brand > span:last-child { display: grid; gap: 2px; }
+.workspace-sidebar-brand strong { font-size: 14px; line-height: 1.2; }
+.workspace-sidebar-brand small { color: var(--muted); font-size: 11px; line-height: 1.2; }
+.workspace-sidebar-nav { min-height: 0; padding: 12px 8px; gap: 2px; overflow-y: auto; }
+.workspace-sidebar-nav .admin-frame-nav-link { min-height: 40px; padding: 8px 10px; border-radius: 7px; }
+.workspace-sidebar-nav .admin-frame-nav-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-sidebar-nav .admin-frame-nav-link.active { background: var(--teal); color: #fff; box-shadow: 0 7px 14px rgba(13, 93, 86, .14); }
+.workspace-sidebar-nav .admin-frame-nav-link:hover:not(.active) { background: #f1f5f3; color: var(--teal-dark); }
+.workspace-sidebar-nav .admin-frame-nav-link svg { color: #637973; flex: none; }
+.workspace-sidebar-nav .admin-frame-nav-link.active svg { color: #fff; }
+.workspace-sidebar-footer { flex: none; padding: 12px 14px; }
+.workspace-sidebar-toggle { display: none; }
+.vendor-dashboard-layout:has(.workspace-sidebar.is-collapsed) { grid-template-columns: 76px minmax(0, 1fr); }
+.workspace-sidebar.is-collapsed .workspace-sidebar-brand > span:last-child,
+.workspace-sidebar.is-collapsed .admin-nav-section-title,
+.workspace-sidebar.is-collapsed .admin-frame-nav-link span,
+.workspace-sidebar.is-collapsed .admin-user-meta { display: none; }
+.workspace-sidebar.is-collapsed .workspace-sidebar-header { padding-inline: 12px; }
+.workspace-sidebar.is-collapsed .workspace-sidebar-brand { justify-content: center; }
+.workspace-sidebar.is-collapsed .workspace-sidebar-nav { padding-inline: 8px; }
+.workspace-sidebar.is-collapsed .admin-frame-nav-link { justify-content: center; padding-inline: 0; }
+.workspace-sidebar.is-collapsed .admin-frame-nav-link .admin-nav-badge { display: none; }
+.workspace-sidebar.is-collapsed .admin-user-tile { justify-content: center; }
+.workspace-sidebar.is-collapsed .admin-user-avatar { margin: 0; }
+.workspace-sidebar.is-collapsed .admin-logout-icon-btn { margin-left: 0; }
+.manager-sidebar { min-height: 560px; }
 .manager-dashboard-layout .manager-workspace-page { max-width: none; }
 .manager-dashboard-layout .manager-workspace-tabs { display: none; }
 .manager-dashboard-layout .manager-workspace-page > .page-heading {
@@ -264,6 +308,14 @@
   .vendor-sidebar { position: static; }
   .vendor-sidebar-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .vendor-dashboard-layout.is-collapsed { grid-template-columns: 1fr; }
+  .workspace-sidebar { position: static; height: auto; max-height: none; min-height: 0; }
+  .workspace-sidebar-nav { overflow: visible; }
+  .workspace-sidebar.is-collapsed .workspace-sidebar-brand > span:last-child,
+  .workspace-sidebar.is-collapsed .admin-nav-section-title,
+  .workspace-sidebar.is-collapsed .admin-frame-nav-link span,
+  .workspace-sidebar.is-collapsed .admin-user-meta { display: initial; }
+  .workspace-sidebar.is-collapsed .admin-frame-nav-link { justify-content: flex-start; padding-inline: 10px; }
+  .workspace-sidebar.is-collapsed .admin-user-tile { justify-content: initial; }
   .vendor-sidebar.is-collapsed .vendor-sidebar-heading { justify-items: start; padding-inline: 4px; }
   .vendor-sidebar.is-collapsed .vendor-sidebar-heading strong,
   .vendor-sidebar.is-collapsed .vendor-sidebar-heading small,

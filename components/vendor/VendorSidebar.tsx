@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowRight, Bell, CheckCircle2, CircleDollarSign, Eye, MessageCircle, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import { Bell, Building2, CheckCircle2, CircleDollarSign, Eye, MessageCircle, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { Link } from "@/lib/nav";
 
 export function VendorSidebar() {
@@ -36,13 +36,28 @@ export function VendorSidebar() {
     ["/vendor/settings", Settings, "Vendor account settings", "Manage your account preferences"],
   ] as const;
 
-  return <aside className={`vendor-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label="Vendor tools">
-    <div className="vendor-sidebar-heading"><strong>Vendor tools</strong><small>Manage your business</small></div>
-    <nav className="vendor-sidebar-nav">
-      {items.map(([href, Icon, title, description]) => <Link key={href} href={href} className={pathname === href || pathname.startsWith(`${href}/`) ? "active" : ""}><Icon size={17} aria-hidden="true" /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={15} aria-hidden="true" /></Link>)}
+  return <aside className={`workspace-sidebar admin-frame-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label="Vendor workspace navigation">
+    <div className="admin-frame-sidebar-header workspace-sidebar-header">
+      <Link href="/vendor" className="brand-lockup workspace-sidebar-brand">
+        <span className="brand-mark" aria-hidden="true"><span /><span /></span>
+        <span><strong>Addis Gathering</strong><small>Vendor workspace</small></span>
+      </Link>
+    </div>
+    <nav className="admin-frame-nav workspace-sidebar-nav">
+      <span className="admin-nav-section-title">Menu</span>
+      {items.map(([href, Icon, title]) => <Link key={href} href={href} className={`admin-frame-nav-link ${pathname === href || pathname.startsWith(`${href}/`) ? "active" : ""}`}><Icon size={16} aria-hidden="true" /><span>{title}</span>{title === "Notifications" && unreadNotifications > 0 && <span className="admin-nav-badge">{unreadNotifications}</span>}</Link>)}
     </nav>
-    <button className="vendor-sidebar-toggle" type="button" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} aria-label={collapsed ? "Expand vendor tools" : "Collapse vendor tools"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
-      {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}<span>{collapsed ? "Expand" : "Collapse"}</span>
+    <div className="admin-frame-sidebar-footer workspace-sidebar-footer">
+      <div className="admin-user-tile">
+        <div className="admin-user-avatar"><Building2 size={15} /></div>
+        <div className="admin-user-meta"><div className="admin-user-name">Vendor account</div><div className="admin-user-role">{appStatus === "approved" ? "Approved listing" : "Application pending"}</div></div>
+        <button type="button" onClick={() => setCollapsed((value) => !value)} className="admin-logout-icon-btn" aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+        </button>
+      </div>
+    </div>
+    <button className="workspace-sidebar-toggle" type="button" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} aria-label={collapsed ? "Expand vendor tools" : "Collapse vendor tools"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+      {collapsed ? "Expand" : "Collapse"}
     </button>
   </aside>;
 }

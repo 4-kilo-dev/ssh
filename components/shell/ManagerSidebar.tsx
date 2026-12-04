@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowRight,
   Building2,
   Calendar,
   ChevronLeft,
@@ -34,30 +33,33 @@ export function ManagerSidebar() {
   const active = searchParams.get("tab") || "overview";
 
   return (
-    <aside className={`vendor-sidebar manager-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label="Venue tools">
-      <div className="vendor-sidebar-heading">
-        <strong>Venue tools</strong>
-        <small>Manage your property</small>
+    <aside className={`workspace-sidebar admin-frame-sidebar manager-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label="Venue workspace navigation">
+      <div className="admin-frame-sidebar-header workspace-sidebar-header">
+        <Link href="/manager/venue" className="brand-lockup workspace-sidebar-brand">
+          <span className="brand-mark" aria-hidden="true"><span /><span /></span>
+          <span><strong>Addis Gathering</strong><small>Venue workspace</small></span>
+        </Link>
       </div>
-      <nav className="vendor-sidebar-nav">
-        {items.map(([tab, Icon, title, description]) => (
-          <Link key={tab} href={`/manager/venue?tab=${tab}`} className={active === tab ? "active" : ""}>
-            <Icon size={17} aria-hidden="true" />
-            <span><strong>{title}</strong><small>{description}</small></span>
-            <ArrowRight size={15} aria-hidden="true" />
+      <nav className="admin-frame-nav workspace-sidebar-nav">
+        <span className="admin-nav-section-title">Menu</span>
+        {items.map(([tab, Icon, title]) => (
+          <Link key={tab} href={`/manager/venue?tab=${tab}`} className={`admin-frame-nav-link ${active === tab ? "active" : ""}`}>
+            <Icon size={16} aria-hidden="true" />
+            <span>{title}</span>
           </Link>
         ))}
       </nav>
-      <button
-        className="vendor-sidebar-toggle"
-        type="button"
-        onClick={() => setCollapsed((value) => !value)}
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? "Expand venue tools" : "Collapse venue tools"}
-        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      >
-        {collapsed ? <ChevronRight size={17} aria-hidden="true" /> : <ChevronLeft size={17} aria-hidden="true" />}
-        <span>{collapsed ? "Expand" : "Collapse"}</span>
+      <div className="admin-frame-sidebar-footer workspace-sidebar-footer">
+        <div className="admin-user-tile">
+          <div className="admin-user-avatar"><Building2 size={15} /></div>
+          <div className="admin-user-meta"><div className="admin-user-name">Venue manager</div><div className="admin-user-role">Manage your property</div></div>
+          <button type="button" onClick={() => setCollapsed((value) => !value)} className="admin-logout-icon-btn" aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+          </button>
+        </div>
+      </div>
+      <button className="workspace-sidebar-toggle" type="button" onClick={() => setCollapsed((value) => !value)} aria-expanded={!collapsed} aria-label={collapsed ? "Expand venue tools" : "Collapse venue tools"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+        {collapsed ? "Expand" : "Collapse"}
       </button>
     </aside>
   );
