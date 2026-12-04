@@ -1281,7 +1281,9 @@ function ManagerVenueContent() {
           )}
 
           {/* Venue KPI Telemetry Dashboard */}
-          <ManagerKpiDashboard kpis={kpis} loading={kpisLoading} onSelectTab={switchTab} activeTab={activeTab} />
+          {activeTab === "overview" && (
+            <ManagerKpiDashboard kpis={kpis} loading={kpisLoading} onSelectTab={switchTab} activeTab={activeTab} />
+          )}
 
           <PartnerSubscriptionLockGate partnerType="venue" partnerId={venue.id}>
           {/* Sticky Desktop Workspace Navigation Tabs */}
