@@ -12,6 +12,8 @@ import {
   CircleDollarSign,
   Eye,
   MessageCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldCheck,
   TrendingUp,
@@ -71,7 +73,7 @@ interface OwnedVendor {
   applicationStatus: "pending" | "needs_changes" | "approved" | "rejected";
 }
 
-function VendorSidebar({ appStatusKey, unreadNotifications }: { appStatusKey: string; unreadNotifications: number }) {
+function VendorSidebar({ appStatusKey, unreadNotifications, collapsed, onToggle }: { appStatusKey: string; unreadNotifications: number; collapsed: boolean; onToggle: () => void }) {
   const pathname = usePathname();
   const items = [
     ["/vendor/inquiries", MessageCircle, "Inquiries", "Review and respond to customer requests."],
@@ -83,16 +85,20 @@ function VendorSidebar({ appStatusKey, unreadNotifications }: { appStatusKey: st
     ["/vendor/settings", Settings, "Vendor account settings", "Manage your account preferences"],
   ] as const;
 
-  return <aside className="vendor-sidebar" aria-label="Vendor tools">
+  return <aside className={`vendor-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label="Vendor tools">
     <div className="vendor-sidebar-heading"><strong>Vendor tools</strong><small>Manage your business</small></div>
     <nav className="vendor-sidebar-nav">
       {items.map(([href, Icon, title, description]) => <Link key={href} href={href} className={pathname === href || pathname.startsWith(`${href}/`) ? "active" : ""}><Icon size={17} aria-hidden="true" /><span><strong>{title}</strong><small>{description}</small></span><ArrowRight size={15} aria-hidden="true" /></Link>)}
     </nav>
+    <button className="vendor-sidebar-toggle" type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={collapsed ? "Expand vendor tools" : "Collapse vendor tools"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+      {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}<span>{collapsed ? "Expand" : "Collapse"}</span>
+    </button>
   </aside>;
 }
 
 export function VendorHome() {
   const { locale } = useDemo();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [myVendors, setMyVendors] = useState<OwnedVendor[]>([]);
   const [backendKpis, setBackendKpis] = useState<VendorBackendKpis | null>(null);
@@ -182,8 +188,8 @@ export function VendorHome() {
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="vendor-dashboard-layout">
-      <VendorSidebar appStatusKey={appStatusKey} unreadNotifications={unreadNotifications} />
+    <div className={`vendor-dashboard-layout${sidebarCollapsed ? " is-collapsed" : ""}`}>
+      <VendorSidebar appStatusKey={appStatusKey} unreadNotifications={unreadNotifications} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((value) => !value)} />
       <div className="vendor-dashboard-content"><div className="page-stack">
       <Heading
         title={t("vendorDashboard", locale)}
