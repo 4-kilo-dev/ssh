@@ -40,7 +40,6 @@ const NAV_BY_ROLE: Record<string, NavItem[]> = {
     { href: "/vendors", labelKey: "vendors" },
   ],
   venue_manager: [
-    { href: "/manager/venue", labelKey: "venueWorkspace" },
     { href: "/venues", labelKey: "venues" },
     { href: "/vendors", labelKey: "vendors" },
   ],
@@ -118,7 +117,6 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
 }
 
 export const MANAGER_WORKSPACE_NAV: NavItem[] = [
-  { href: "/manager/venue", labelKey: "venueWorkspace" },
   { href: "/venues", labelKey: "venues" },
   { href: "/vendors", labelKey: "vendors" },
   { href: "/", labelKey: "marketplace", exact: true },

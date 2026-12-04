@@ -136,6 +136,9 @@
 .vendor-sidebar.is-collapsed .vendor-sidebar-nav a,
 .vendor-sidebar.is-collapsed .vendor-sidebar-toggle { justify-content: center; }
 .vendor-sidebar.is-collapsed .vendor-sidebar-nav a > svg:first-child { margin: 0; }
+.manager-sidebar { min-height: 520px; }
+.manager-dashboard-layout .manager-workspace-page { max-width: none; }
+.manager-dashboard-layout .manager-workspace-tabs { display: none; }
 
 /* 3. Reusable Form & Layout Grid Helpers */
 .form-grid-2col {
