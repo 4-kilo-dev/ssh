@@ -3,6 +3,7 @@
 import React from "react";
 import { Calendar, Clock, DoorOpen, Plus, Trash2, Unlock } from "lucide-react";
 import { ManagerAvailabilityMonth } from "./ManagerAvailabilityMonth";
+import { ManagerScheduleDatePicker } from "./ManagerScheduleDatePicker";
 import type { ActiveSlotBlock, Hall, MonthAvailabilityDay, TimelineSlot } from "./types";
 
 interface ManagerHallsTabProps {
@@ -206,17 +207,7 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
               </p>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <label htmlFor="sched-date" style={{ fontSize: "12px", fontWeight: 600 }}>Date:</label>
-              <input
-                id="sched-date"
-                type="date"
-                className="field"
-                style={{ padding: "4px 8px", fontSize: "13px" }}
-                value={scheduleDate}
-                onChange={(e) => setScheduleDate(e.target.value)}
-              />
-            </div>
+            <ManagerScheduleDatePicker value={scheduleDate} onChange={setScheduleDate} />
           </div>
 
           <ManagerAvailabilityMonth

@@ -3,6 +3,7 @@
 import React from "react";
 import { CalendarCheck, CheckCircle2, Clock, Unlock, Users, XCircle } from "lucide-react";
 import { ManagerAvailabilityMonth } from "./ManagerAvailabilityMonth";
+import { ManagerScheduleDatePicker } from "./ManagerScheduleDatePicker";
 import type { ActiveSlotBlock, BookingItem, Hall, MonthAvailabilityDay, TimelineSlot } from "./types";
 
 interface ManagerCalendarTabProps {
@@ -97,14 +98,7 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
                 ))}
               </select>
             )}
-            <input
-              type="date"
-              aria-label="Schedule date"
-              className="field"
-              style={{ width: "auto" }}
-              value={scheduleDate}
-              onChange={(e) => setScheduleDate(e.target.value)}
-            />
+            <ManagerScheduleDatePicker value={scheduleDate} onChange={setScheduleDate} />
           </div>
         </div>
 

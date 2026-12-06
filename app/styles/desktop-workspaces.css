@@ -189,6 +189,18 @@
 .vendor-dashboard-content { margin-left: 240px; padding: 24px 28px 64px; }
 .vendor-dashboard-layout:has(.workspace-sidebar.is-collapsed) .vendor-dashboard-content { margin-left: 76px; }
 .manager-sidebar { min-height: 0; }
+.manager-schedule-date-picker { position: relative; display: inline-flex; align-items: stretch; gap: 4px; padding: 4px; border: 1px solid #c8ddd4; border-radius: 14px; background: #f5faf7; box-shadow: 0 4px 12px rgba(27, 54, 45, .05); }
+.manager-date-step,
+.manager-date-display { border: 0; background: transparent; color: #17423b; cursor: pointer; }
+.manager-date-step { display: grid; place-items: center; width: 34px; min-height: 44px; border-radius: 9px; }
+.manager-date-step:hover { background: #dff1e8; }
+.manager-date-display { display: inline-flex; align-items: center; gap: 9px; min-width: 190px; padding: 7px 12px; border-radius: 10px; text-align: left; }
+.manager-date-display:hover { background: #e7f5ee; }
+.manager-date-display > svg { color: var(--teal); flex: 0 0 auto; }
+.manager-date-display span { display: grid; gap: 2px; }
+.manager-date-display strong { font-size: 13px; font-weight: 800; line-height: 1.2; }
+.manager-date-display small { color: #668078; font-size: 10px; font-weight: 700; line-height: 1.2; }
+.manager-date-native-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .manager-availability-month {
   padding: 18px;
   border: 1px solid #d5e3dc;
@@ -338,6 +350,10 @@
   .manager-month-blank { min-height: 58px; }
   .manager-month-day { padding: 7px; }
   .manager-month-day span { font-size: 9px; }
+  .manager-date-display { min-width: 0; padding-inline: 8px; }
+  .manager-date-display strong { font-size: 12px; }
+  .manager-date-display small { font-size: 9px; }
+  .manager-date-step { width: 30px; }
   .venue-account-form { grid-template-columns: 1fr !important; }
   .venue-platform-form > div:nth-child(2) { grid-template-columns: 1fr !important; }
   .venue-credit-summary > div:first-child { align-items: start !important; }
