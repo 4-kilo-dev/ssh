@@ -17,7 +17,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  UserCheck,
   Users,
   Wallet,
 } from "lucide-react";
@@ -1017,41 +1016,6 @@ function ManagerVenueContent() {
           </div>
         </div>
       </header>
-
-      {/* Quick Session Switcher Strip */}
-      <div
-        className="card"
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "12px",
-          padding: "14px 18px",
-          background: "var(--paper)",
-          border: "1px solid var(--line)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <UserCheck size={18} style={{ color: "var(--teal)" }} />
-          <div>
-            <div style={{ fontSize: "13px", fontWeight: 700 }}>
-              {account ? `Current: ${account.name} (${account.role})` : "Not Logged In"}
-            </div>
-            <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-              {account ? `Phone: ${account.phone}` : "Sign in as a venue manager to access dashboard"}
-            </div>
-          </div>
-        </div>
-
-        {!account && (
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <Link href="/login" className="btn btn-primary" style={{ fontSize: "12px", padding: "6px 12px", textDecoration: "none" }}>
-              Sign In
-            </Link>
-          </div>
-        )}
-      </div>
 
       {/* Status Messages */}
       {statusMessage && (
