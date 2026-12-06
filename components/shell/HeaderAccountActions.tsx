@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, Languages, LogOut } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
@@ -14,6 +14,7 @@ export function HeaderAccountActions() {
   const { locale, setLocale } = useDemo();
   const { account, status, clear: clearSession } = useSession();
   const router = useRouter();
+  const pathname = usePathname();
 
   const handleLogout = async () => {
     try {
@@ -40,10 +41,13 @@ export function HeaderAccountActions() {
 
     const roleConfig = getRoleConfig(account.role);
     const RoleIcon = roleConfig.icon;
+    const isWorkspacePage =
+      (account.role === "venue_manager" && pathname.startsWith("/manager")) ||
+      (account.role === "vendor" && pathname.startsWith("/vendor"));
 
     return (
       <div className="header-user-cluster">
-        {account.role !== "user" && account.role !== "vendor" && account.role !== "venue_manager" && (
+        {account.role !== "user" && !isWorkspacePage && (
           <Link
             href={roleConfig.workspaceHref}
             className="btn btn-secondary header-workspace-btn"
