@@ -7,6 +7,7 @@ import {
   Coins,
   MessageSquare,
   Paperclip,
+  Search,
   Send,
   Tag,
   XCircle,
@@ -62,8 +63,18 @@ export function ManagerInquiriesTab({
   moderationBanner = null,
 }: ManagerInquiriesTabProps) {
   const [showQuoteFields, setShowQuoteFields] = useState(false);
+  const [chatQuery, setChatQuery] = useState("");
+  const [personQuery, setPersonQuery] = useState("");
 
   const pendingPayments = linkedPayments.filter((p) => p.status === "pending_verification");
+  const normalizedChatQuery = chatQuery.trim().toLowerCase();
+  const normalizedPersonQuery = personQuery.trim().toLowerCase();
+  const visibleInquiries = inquiries.filter((inq) => {
+    const chatText = `${inq.subject || "Venue Inquiry"} ${inq.id}`.toLowerCase();
+    const personText = inq.customerId.toLowerCase();
+    return (!normalizedChatQuery || chatText.includes(normalizedChatQuery)) &&
+      (!normalizedPersonQuery || personText.includes(normalizedPersonQuery));
+  });
 
   return (
     <div className="card" style={{ padding: "24px" }}>
@@ -103,12 +114,24 @@ export function ManagerInquiriesTab({
           <p style={{ margin: 0 }}>No customer inquiries yet for this venue.</p>
         </div>
       ) : (
+        <>
+        <div className="manager-inquiry-search" role="search" aria-label="Search inquiries">
+          <label>
+            <span><Search size={14} aria-hidden="true" /> Search chats</span>
+            <input className="field" value={chatQuery} onChange={(e) => setChatQuery(e.target.value)} placeholder="Subject or thread ID" />
+          </label>
+          <label>
+            <span><Search size={14} aria-hidden="true" /> Search people</span>
+            <input className="field" value={personQuery} onChange={(e) => setPersonQuery(e.target.value)} placeholder="Customer ID" />
+          </label>
+        </div>
+
         <div className="manager-split-layout">
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <h5 style={{ margin: "0 0 6px", fontSize: "12px", fontWeight: 700, color: "var(--muted)" }}>
-              Inquiry Threads ({inquiries.length})
+              Inquiry Threads ({visibleInquiries.length}{visibleInquiries.length !== inquiries.length ? ` of ${inquiries.length}` : ""})
             </h5>
-            {inquiries.map((inq) => {
+            {visibleInquiries.map((inq) => {
               const isSelected = selectedInquiry?.id === inq.id;
               return (
                 <button
@@ -137,6 +160,9 @@ export function ManagerInquiriesTab({
                 </button>
               );
             })}
+            {visibleInquiries.length === 0 && (
+              <div className="manager-inquiry-empty-search">No chats match these searches.</div>
+            )}
           </div>
 
           <div
@@ -363,6 +389,7 @@ export function ManagerInquiriesTab({
             )}
           </div>
         </div>
+        </>
       )}
     </div>
   );

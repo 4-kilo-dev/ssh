@@ -2,7 +2,8 @@
 
 import React from "react";
 import { CalendarCheck, CheckCircle2, Clock, Unlock, Users, XCircle } from "lucide-react";
-import type { ActiveSlotBlock, BookingItem, Hall, TimelineSlot } from "./types";
+import { ManagerAvailabilityMonth } from "./ManagerAvailabilityMonth";
+import type { ActiveSlotBlock, BookingItem, Hall, MonthAvailabilityDay, TimelineSlot } from "./types";
 
 interface ManagerCalendarTabProps {
   halls: Hall[];
@@ -10,6 +11,10 @@ interface ManagerCalendarTabProps {
   setSelectedHall: (hall: Hall | null) => void;
   scheduleDate: string;
   setScheduleDate: (val: string) => void;
+  monthCursor: string;
+  setMonthCursor: (val: string) => void;
+  monthAvailability: MonthAvailabilityDay[];
+  monthAvailabilityLoading: boolean;
   timelineSlots: TimelineSlot[];
   activeBlocks: ActiveSlotBlock[];
   blockStartHour: string;
@@ -35,6 +40,10 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
     setSelectedHall,
     scheduleDate,
     setScheduleDate,
+    monthCursor,
+    setMonthCursor,
+    monthAvailability,
+    monthAvailabilityLoading,
     timelineSlots,
     activeBlocks,
     blockStartHour,
@@ -104,7 +113,18 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
             Add a hall in the Halls &amp; Spaces tab to view schedules and place manual holds.
           </div>
         ) : (
-          <div className="manager-overview-grid">
+          <>
+          <ManagerAvailabilityMonth
+            halls={halls}
+            selectedHall={activeHall}
+            selectedDate={scheduleDate}
+            setSelectedDate={setScheduleDate}
+            monthCursor={monthCursor}
+            setMonthCursor={setMonthCursor}
+            days={monthAvailability}
+            loading={monthAvailabilityLoading}
+          />
+          <div className="manager-overview-grid" style={{ marginTop: "18px" }}>
             {/* Left: Hourly Timeline */}
             <div>
               <label className="label" style={{ marginTop: 0, marginBottom: "8px" }}>
@@ -241,6 +261,7 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
               </form>
             </div>
           </div>
+          </>
         )}
       </div>
 

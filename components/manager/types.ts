@@ -60,6 +60,14 @@ export interface Hall {
   eveningPriceEtb?: number | null;
 }
 
+export interface MonthAvailabilityDay {
+  date: string;
+  halls: Array<{
+    hallId: string;
+    free: { morning: boolean; evening: boolean; fullDay: boolean };
+  }>;
+}
+
 export interface PackageItem {
   id: string;
   venueId: string;

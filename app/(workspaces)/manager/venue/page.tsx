@@ -38,6 +38,7 @@ import type {
   InquiryItem,
   InquiryMessageItem,
   ManagerTabKey,
+  MonthAvailabilityDay,
   PackageItem,
   StaffMember,
   TimelineSlot,
@@ -109,6 +110,9 @@ function ManagerVenueContent() {
   const todayStr = new Date().toISOString().split("T")[0];
   const [selectedHall, setSelectedHall] = useState<Hall | null>(null);
   const [scheduleDate, setScheduleDate] = useState(todayStr);
+  const [monthCursor, setMonthCursor] = useState(`${todayStr.slice(0, 7)}-01`);
+  const [monthAvailability, setMonthAvailability] = useState<MonthAvailabilityDay[]>([]);
+  const [monthAvailabilityLoading, setMonthAvailabilityLoading] = useState(false);
   const [timelineSlots, setTimelineSlots] = useState<TimelineSlot[]>([]);
   const [activeBlocks, setActiveBlocks] = useState<ActiveSlotBlock[]>([]);
   const [blockStartHour, setBlockStartHour] = useState("14:00");
@@ -217,12 +221,38 @@ function ManagerVenueContent() {
     }
   };
 
+  const loadMonthAvailability = async (month: string) => {
+    if (!venue) return;
+    setMonthAvailabilityLoading(true);
+    try {
+      const monthStart = `${month.slice(0, 7)}-01`;
+      const [year, monthNumber] = month.slice(0, 7).split("-").map(Number);
+      const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      const monthEnd = `${month.slice(0, 7)}-${String(lastDay).padStart(2, "0")}`;
+      const res = await fetch(`/api/venues/${venue.id}/availability?from=${monthStart}&to=${monthEnd}`);
+      if (res.ok) {
+        const data = await res.json();
+        setMonthAvailability(Array.isArray(data.days) ? data.days : []);
+      } else {
+        setMonthAvailability([]);
+      }
+    } catch {
+      setMonthAvailability([]);
+    } finally {
+      setMonthAvailabilityLoading(false);
+    }
+  };
+
   useEffect(() => {
     const targetHall = selectedHall || halls[0] || null;
     if (targetHall && venue) {
       loadHallSchedule(targetHall.id, scheduleDate);
     }
   }, [selectedHall, halls, scheduleDate, venue?.id]);
+
+  useEffect(() => {
+    if (venue) loadMonthAvailability(monthCursor);
+  }, [monthCursor, venue?.id]);
 
   const loadInquiryMessages = async (convId: string) => {
     try {
@@ -1295,6 +1325,10 @@ function ManagerVenueContent() {
               setSelectedHall={setSelectedHall}
               scheduleDate={scheduleDate}
               setScheduleDate={setScheduleDate}
+              monthCursor={monthCursor}
+              setMonthCursor={setMonthCursor}
+              monthAvailability={monthAvailability}
+              monthAvailabilityLoading={monthAvailabilityLoading}
               timelineSlots={timelineSlots}
               activeBlocks={activeBlocks}
               blockStartHour={blockStartHour}
@@ -1373,6 +1407,10 @@ function ManagerVenueContent() {
               setSelectedHall={setSelectedHall}
               scheduleDate={scheduleDate}
               setScheduleDate={setScheduleDate}
+              monthCursor={monthCursor}
+              setMonthCursor={setMonthCursor}
+              monthAvailability={monthAvailability}
+              monthAvailabilityLoading={monthAvailabilityLoading}
               timelineSlots={timelineSlots}
               activeBlocks={activeBlocks}
               blockStartHour={blockStartHour}

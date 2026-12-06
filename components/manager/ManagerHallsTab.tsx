@@ -2,7 +2,8 @@
 
 import React from "react";
 import { Calendar, Clock, DoorOpen, Plus, Trash2, Unlock } from "lucide-react";
-import type { ActiveSlotBlock, Hall, TimelineSlot } from "./types";
+import { ManagerAvailabilityMonth } from "./ManagerAvailabilityMonth";
+import type { ActiveSlotBlock, Hall, MonthAvailabilityDay, TimelineSlot } from "./types";
 
 interface ManagerHallsTabProps {
   halls: Hall[];
@@ -10,6 +11,10 @@ interface ManagerHallsTabProps {
   setSelectedHall: (hall: Hall | null) => void;
   scheduleDate: string;
   setScheduleDate: (val: string) => void;
+  monthCursor: string;
+  setMonthCursor: (val: string) => void;
+  monthAvailability: MonthAvailabilityDay[];
+  monthAvailabilityLoading: boolean;
   timelineSlots: TimelineSlot[];
   activeBlocks: ActiveSlotBlock[];
   blockStartHour: string;
@@ -47,6 +52,10 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
     setSelectedHall,
     scheduleDate,
     setScheduleDate,
+    monthCursor,
+    setMonthCursor,
+    monthAvailability,
+    monthAvailabilityLoading,
     timelineSlots,
     activeBlocks,
     blockStartHour,
@@ -210,7 +219,18 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
             </div>
           </div>
 
-          <div style={{ marginBottom: "18px" }}>
+          <ManagerAvailabilityMonth
+            halls={halls}
+            selectedHall={selectedHall}
+            selectedDate={scheduleDate}
+            setSelectedDate={setScheduleDate}
+            monthCursor={monthCursor}
+            setMonthCursor={setMonthCursor}
+            days={monthAvailability}
+            loading={monthAvailabilityLoading}
+          />
+
+          <div style={{ marginBottom: "18px", marginTop: "18px" }}>
             <label className="label" style={{ marginBottom: "8px" }}>Hourly Derived Availability</label>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "8px" }}>
               {timelineSlots.map((slot) => (

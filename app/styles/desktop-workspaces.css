@@ -189,6 +189,47 @@
 .vendor-dashboard-content { margin-left: 240px; padding: 24px 28px 64px; }
 .vendor-dashboard-layout:has(.workspace-sidebar.is-collapsed) .vendor-dashboard-content { margin-left: 76px; }
 .manager-sidebar { min-height: 0; }
+.manager-availability-month {
+  padding: 18px;
+  border: 1px solid #d5e3dc;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fbfdfb 0%, #f4faf6 100%);
+}
+.manager-availability-month-header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.manager-availability-kicker { color: var(--teal); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.manager-availability-month h4 { margin: 3px 0 2px; color: #173b37; font-size: 20px; letter-spacing: -.025em; }
+.manager-availability-month p { margin: 0; color: var(--ops-muted); font-size: 12px; }
+.manager-availability-month-actions { display: flex; gap: 6px; }
+.manager-availability-month-actions .btn { min-width: 36px; min-height: 36px; padding: 8px; }
+.manager-availability-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 10px; color: #61746d; font-size: 11px; font-weight: 600; }
+.manager-availability-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.manager-availability-legend i { width: 7px; height: 7px; border-radius: 50%; background: #72b19a; }
+.manager-availability-legend i.is-partial { background: #d49a3a; }
+.manager-availability-legend i.is-unavailable { background: #c97878; }
+.manager-month-weekdays,
+.manager-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.manager-month-weekdays { margin-bottom: 6px; }
+.manager-month-weekdays span { padding: 0 8px; color: #789087; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.manager-month-day,
+.manager-month-blank { min-height: 72px; }
+.manager-month-day { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 4px; padding: 9px; border: 1px solid #d7e7df; border-radius: 10px; background: #fff; color: #27453d; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.manager-month-day:hover { border-color: var(--teal); box-shadow: 0 5px 14px rgba(27, 54, 45, .08); transform: translateY(-1px); }
+.manager-month-day strong { font-size: 14px; }
+.manager-month-day span { grid-column: 1 / -1; align-self: end; color: #71857e; font-size: 10px; font-weight: 700; }
+.manager-month-day svg { color: #65a58d; }
+.manager-month-day.is-partial { background: #fffaf0; border-color: #ead9b4; }
+.manager-month-day.is-partial span { color: #a4772f; }
+.manager-month-day.is-partial svg { color: #c98e32; }
+.manager-month-day.is-unavailable { background: #fff7f7; border-color: #efd0d0; }
+.manager-month-day.is-unavailable span { color: #ad6868; }
+.manager-month-day.is-unavailable svg { color: #c97878; }
+.manager-month-day.is-selected { border: 2px solid var(--teal); box-shadow: 0 0 0 3px rgba(13, 93, 86, .1); }
+.manager-availability-loading { margin-top: 10px !important; color: var(--teal) !important; }
+.manager-inquiry-search { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; padding: 12px; border: 1px solid #d5e3dc; border-radius: 12px; background: #fbfdfb; }
+.manager-inquiry-search label { display: grid; gap: 6px; }
+.manager-inquiry-search label > span { display: inline-flex; align-items: center; gap: 5px; color: #47645a; font-size: 11px; font-weight: 800; }
+.manager-inquiry-search .field { min-height: 42px; }
+.manager-inquiry-empty-search { padding: 16px 12px; border: 1px dashed var(--line); border-radius: 9px; color: var(--muted); font-size: 12px; text-align: center; }
 .manager-dashboard-layout .manager-workspace-page { max-width: none; }
 .manager-dashboard-layout .manager-workspace-tabs { display: none; }
 .manager-dashboard-layout .manager-workspace-page > .page-heading {
@@ -285,6 +326,14 @@
   .venue-platform-form > div:nth-child(2) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
 @media (max-width: 560px) {
+  .manager-inquiry-search { grid-template-columns: 1fr; }
+  .manager-availability-month { padding: 14px; }
+  .manager-month-weekdays,
+  .manager-month-grid { gap: 4px; }
+  .manager-month-day,
+  .manager-month-blank { min-height: 58px; }
+  .manager-month-day { padding: 7px; }
+  .manager-month-day span { font-size: 9px; }
   .venue-account-form { grid-template-columns: 1fr !important; }
   .venue-platform-form > div:nth-child(2) { grid-template-columns: 1fr !important; }
   .venue-credit-summary > div:first-child { align-items: start !important; }
