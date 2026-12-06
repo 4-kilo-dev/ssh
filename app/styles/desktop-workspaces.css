@@ -214,15 +214,19 @@
 .manager-month-blank { min-height: 72px; }
 .manager-month-day { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 4px; padding: 9px; border: 1px solid #d7e7df; border-radius: 10px; background: #fff; color: #27453d; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
 .manager-month-day:hover { border-color: var(--teal); box-shadow: 0 5px 14px rgba(27, 54, 45, .08); transform: translateY(-1px); }
-.manager-month-day strong { font-size: 14px; }
+.manager-month-day strong { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.manager-month-day strong small { color: inherit; font-size: 9px; font-weight: 700; opacity: .8; }
 .manager-month-day span { grid-column: 1 / -1; align-self: end; color: #71857e; font-size: 10px; font-weight: 700; }
 .manager-month-day svg { color: #65a58d; }
-.manager-month-day.is-partial { background: #fffaf0; border-color: #ead9b4; }
-.manager-month-day.is-partial span { color: #a4772f; }
+.manager-month-day.is-available { background: #e9f7ef; border-color: #8bc8a5; color: #145c3d; }
+.manager-month-day.is-available span { color: #2d8059; }
+.manager-month-day.is-available svg { color: #208052; }
+.manager-month-day.is-partial { background: #fff3d8; border-color: #e5bd6d; color: #805813; }
+.manager-month-day.is-partial span { color: #996d1d; }
 .manager-month-day.is-partial svg { color: #c98e32; }
-.manager-month-day.is-unavailable { background: #fff7f7; border-color: #efd0d0; }
-.manager-month-day.is-unavailable span { color: #ad6868; }
-.manager-month-day.is-unavailable svg { color: #c97878; }
+.manager-month-day.is-unavailable { background: #fee9e9; border-color: #e2a0a0; color: #8f2f2f; }
+.manager-month-day.is-unavailable span { color: #a43f3f; }
+.manager-month-day.is-unavailable svg { color: #bd4d4d; }
 .manager-month-day.is-selected { border: 2px solid var(--teal); box-shadow: 0 0 0 3px rgba(13, 93, 86, .1); }
 .manager-availability-loading { margin-top: 10px !important; color: var(--teal) !important; }
 .manager-inquiry-search { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; padding: 12px; border: 1px solid #d5e3dc; border-radius: 12px; background: #fbfdfb; }

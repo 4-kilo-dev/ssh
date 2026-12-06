@@ -23,7 +23,14 @@ function formatDate(date: Date) {
 }
 
 function monthLabel(monthCursor: string) {
-  return new Date(`${monthCursor}T12:00:00`).toLocaleDateString([], { month: "long", year: "numeric" });
+  const date = new Date(`${monthCursor}T12:00:00`);
+  const gregorian = date.toLocaleDateString([], { month: "long", year: "numeric" });
+  const ethiopian = new Intl.DateTimeFormat("am-ET-u-ca-ethiopic", { month: "long", year: "numeric" }).format(date);
+  return `${gregorian} · ${ethiopian}`;
+}
+
+function ethiopianDayLabel(date: Date) {
+  return new Intl.DateTimeFormat("am-ET-u-ca-ethiopic", { day: "numeric", month: "short" }).format(date);
 }
 
 export function ManagerAvailabilityMonth({
@@ -50,7 +57,7 @@ export function ManagerAvailabilityMonth({
     <section className="manager-availability-month" aria-label="Monthly hall availability">
       <div className="manager-availability-month-header">
         <div>
-          <span className="manager-availability-kicker">Availability overview</span>
+          <span className="manager-availability-kicker">Availability overview · Ethiopian calendar</span>
           <h4>{monthLabel(monthCursor)}</h4>
           <p>{selectedHall ? `Showing ${selectedHall.name}` : halls.length ? "Select a hall to inspect availability" : "Add a hall to start scheduling"}</p>
         </div>
@@ -79,6 +86,7 @@ export function ManagerAvailabilityMonth({
           const freeCount = hallAvailability ? Object.values(hallAvailability.free).filter(Boolean).length : 0;
           const status = !hallAvailability ? "unknown" : freeCount === 3 ? "available" : freeCount > 0 ? "partial" : "unavailable";
           const isSelected = selectedDate === dateValue;
+          const ethiopianDate = ethiopianDayLabel(date);
           return (
             <button
               key={dateValue}
@@ -86,9 +94,9 @@ export function ManagerAvailabilityMonth({
               className={`manager-month-day is-${status}${isSelected ? " is-selected" : ""}`}
               onClick={() => setSelectedDate(dateValue)}
               aria-pressed={isSelected}
-              aria-label={`${date.toLocaleDateString([], { month: "long", day: "numeric" })}: ${status === "unknown" ? "availability unavailable" : `${freeCount} of 3 time periods available`}`}
+              aria-label={`${date.toLocaleDateString([], { month: "long", day: "numeric" })} (${ethiopianDate}): ${status === "unknown" ? "availability unavailable" : `${freeCount} of 3 time periods available`}`}
             >
-              <strong>{index + 1}</strong>
+              <strong>{index + 1}<small>{ethiopianDate}</small></strong>
               <span>{status === "unknown" ? "—" : `${freeCount}/3 free`}</span>
               {status === "available" ? <CircleCheck size={14} aria-hidden="true" /> : status === "unavailable" ? <CircleX size={14} aria-hidden="true" /> : null}
             </button>
