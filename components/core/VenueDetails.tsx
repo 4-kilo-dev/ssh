@@ -343,11 +343,11 @@ export function VenueDetails({
             </section>
           )}
 
-          {venue.amenities.length > 0 && (
+          {venue.amenities.filter((amenity: string) => amenity.trim()).length > 0 && (
             <section className="card">
               <h2>{t("amenities", locale)}</h2>
               <div className="tag-list">
-                {venue.amenities.map((value: string) => (
+                {venue.amenities.filter((value: string) => value.trim()).map((value: string) => (
                   <span className="tag" key={value}>
                     {amenityLabel(value, locale)}
                   </span>

@@ -99,13 +99,18 @@ export function VenueCard({ venue }: { venue: Venue }) {
             )}
           </span>
         </div>
-        <div className="tag-list">
-          {venue.amenities.slice(0, 3).map((amenity) => (
-            <span className="tag" key={amenity}>
-              {amenityLabel(amenity, locale)}
-            </span>
-          ))}
-        </div>
+        {venue.amenities.filter((amenity) => amenity.trim()).length > 0 && (
+          <div className="tag-list">
+            {venue.amenities
+              .filter((amenity) => amenity.trim())
+              .slice(0, 3)
+              .map((amenity) => (
+                <span className="tag" key={amenity}>
+                  {amenityLabel(amenity, locale)}
+                </span>
+              ))}
+          </div>
+        )}
         <Link className="btn btn-primary full-width venue-card-cta" href={`/venues/${venue.id}`}>
           {t("viewDetails", locale)} <ArrowRight size={15} aria-hidden="true" />
         </Link>

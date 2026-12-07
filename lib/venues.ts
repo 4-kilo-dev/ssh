@@ -17,7 +17,17 @@ const venueTypeKeys: Record<string, string> = { "Wedding hall": "venueWeddingHal
 export const venueTypeLabel = (value: string, locale: "en" | "am") => t(venueTypeKeys[value] || "venue", locale);
 
 const amenityKeys: Record<string, string> = { Parking: "amenityParking", Catering: "amenityCatering", Garden: "amenityGarden", Stage: "amenityStage", Projector: "amenityProjector", "Wi-Fi": "amenityWifi", "Accessible entry": "amenityAccessible", "Sound system": "amenitySound", "Changing room": "amenityChanging" };
-export const amenityLabel = (value: string, locale: "en" | "am") => t(amenityKeys[value] || "amenityOther", locale);
+export const amenityLabel = (value: string, locale: "en" | "am") => {
+  const key = amenityKeys[value];
+  if (key) return t(key, locale);
+
+  // Keep venue-specific amenities visible instead of replacing them with the
+  // generic "Venue amenity" fallback. This also supports new amenities added
+  // by managers without requiring a translation key for every value first.
+  const label = value.trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!label) return t("amenityOther", locale);
+  return label.replace(/\b\w/g, (character) => character.toUpperCase());
+};
 
 export type VenueFilters = {
   query: string; area: string; date: string; capacity: string;
