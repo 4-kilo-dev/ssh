@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Link, useRouter } from "@/lib/nav";
-import { ArrowRight, CalendarDays, Mail, MapPin, MessageSquare, Phone, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Mail, MapPin, MessageSquare, Phone, ShieldCheck, Users } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatMonthYear, formatNumber } from "@/lib/format";
@@ -33,6 +33,19 @@ interface ServerPackage {
   pricingModel?: "flat" | "per_guest";
 }
 
+interface PublicAvailabilityDay {
+  date: string;
+  halls: Array<{ fullDay: boolean; morning: boolean; evening: boolean }>;
+}
+
+function dateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function monthKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
+}
+
 export function VenueDetails({
   venueId,
   calendar,
@@ -49,6 +62,9 @@ export function VenueDetails({
   const [halls, setHalls] = useState<ServerHall[]>([]);
   const [serverPackages, setServerPackages] = useState<ServerPackage[]>([]);
   const [heldDates, setHeldDates] = useState<string[]>([]);
+  const [availabilityMonth, setAvailabilityMonth] = useState(monthKey(new Date()));
+  const [availabilityDays, setAvailabilityDays] = useState<PublicAvailabilityDay[]>([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -59,8 +75,6 @@ export function VenueDetails({
   const [inquiryFeedback, setInquiryFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const today = new Date();
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const monthDays = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
 
   useEffect(() => {
     let cancelled = false;
@@ -90,6 +104,7 @@ export function VenueDetails({
         if (availRes.ok) {
           const aData = await availRes.json();
           const days = Array.isArray(aData.days) ? aData.days : [];
+          setAvailabilityDays(days);
           const fullDates = days
             .filter(
               (d: any) =>
@@ -113,6 +128,48 @@ export function VenueDetails({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const cursor = new Date(`${availabilityMonth}T12:00:00`);
+    const fromDate = monthKey(cursor);
+    const toDate = dateKey(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0, 12));
+    setAvailabilityLoading(true);
+
+    fetch(`/api/venues/${encodeURIComponent(venueId)}/availability?from=${fromDate}&to=${toDate}`)
+      .then((response) => (response.ok ? response.json() : { days: [] }))
+      .then((data) => {
+        if (!cancelled) setAvailabilityDays(Array.isArray(data.days) ? data.days : []);
+      })
+      .catch(() => {
+        if (!cancelled) setAvailabilityDays([]);
+      })
+      .finally(() => {
+        if (!cancelled) setAvailabilityLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [availabilityMonth, venueId]);
+
+  const availabilityMonthStart = new Date(`${availabilityMonth}T12:00:00`);
+  const availabilityDaysInMonth = new Date(availabilityMonthStart.getFullYear(), availabilityMonthStart.getMonth() + 1, 0).getDate();
+  const availabilityLead = availabilityMonthStart.getDay();
+  const availabilityByDate = new Map(availabilityDays.map((day) => [day.date, day]));
+  const currentMonthKey = monthKey(today);
+
+  const shiftAvailabilityMonth = (offset: number) => {
+    const next = new Date(availabilityMonthStart.getFullYear(), availabilityMonthStart.getMonth() + offset, 1, 12);
+    setAvailabilityMonth(monthKey(next));
+  };
+
+  const getAvailabilityStatus = (day: PublicAvailabilityDay | undefined) => {
+    if (!day?.halls?.length) return { kind: "unknown", free: 0, total: 0 } as const;
+    const total = day.halls.length * 3;
+    const free = day.halls.reduce((count, hall) => count + Number(hall.fullDay) + Number(hall.morning) + Number(hall.evening), 0);
+    return { kind: free === 0 ? "held" : free === total ? "open" : "partial", free, total } as const;
+  };
 
   const venue = serverVenue
     ? {
@@ -467,21 +524,36 @@ export function VenueDetails({
             calendar({ selectedDate, onSelectDate: setSelectedDate, heldDates, venueId: venue.id })
           ) : (
             <>
-              <p className="muted">{formatMonthYear(monthStart, locale)}</p>
-              <div className="date-grid" role="group" aria-label={t("availability", locale)}>
-                {Array.from({ length: monthDays }, (_, i) => {
+              <div className="availability-month-toolbar">
+                <button type="button" className="availability-month-step" onClick={() => shiftAvailabilityMonth(-1)} disabled={availabilityMonth <= currentMonthKey} aria-label="Previous month">
+                  <ChevronLeft size={15} aria-hidden="true" />
+                </button>
+                <div>
+                  <strong>{formatMonthYear(availabilityMonthStart, locale)}</strong>
+                  <small>{new Intl.DateTimeFormat("am-ET-u-ca-ethiopic", { month: "long", year: "numeric" }).format(availabilityMonthStart)}</small>
+                </div>
+                <button type="button" className="availability-month-step" onClick={() => shiftAvailabilityMonth(1)} disabled={availabilityLoading} aria-label="Next month">
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="date-weekdays" aria-hidden="true">
+                {Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale === "am" ? "am-ET" : "en-US", { weekday: "narrow" }).format(new Date(2024, 0, 7 + index))).map((weekday, index) => <span key={`${weekday}-${index}`}>{weekday}</span>)}
+              </div>
+              <div className="date-grid" role="group" aria-label={t("availability", locale)} aria-busy={availabilityLoading}>
+                {Array.from({ length: availabilityLead }, (_, index) => <span key={`availability-blank-${index}`} className="date-cell-blank" />)}
+                {Array.from({ length: availabilityDaysInMonth }, (_, i) => {
                   const day = i + 1;
-                  const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(
-                    day
-                  ).padStart(2, "0")}`;
-                  const held = heldDates.includes(date);
+                  const date = dateKey(new Date(availabilityMonthStart.getFullYear(), availabilityMonthStart.getMonth(), day, 12));
+                  const status = getAvailabilityStatus(availabilityByDate.get(date));
+                  const past = date < today.toISOString().slice(0, 10);
+                  const unavailable = status.kind === "held" || status.kind === "unknown";
                   return (
                     <button
                       key={date}
                       type="button"
-                      className={`date-cell ${held ? "is-held" : ""}`}
-                      disabled={held || date < today.toISOString().slice(0, 10)}
-                      aria-label={`${formatDate(date, locale)}${held ? ` — ${t("reserved", locale)}` : ""}`}
+                      className={`date-cell is-${status.kind}`}
+                      disabled={unavailable || past}
+                      aria-label={`${formatDate(date, locale)} — ${status.kind === "held" ? t("reserved", locale) : status.kind === "partial" ? "Partly booked" : status.kind === "open" ? t("dateOpen", locale) : "Availability loading"}`}
                       aria-pressed={selectedDate === date}
                       onClick={() => setSelectedDate(date)}
                     >
@@ -492,8 +564,8 @@ export function VenueDetails({
               </div>
               <p className="availability-legend">
                 <span className="legend-dot open" />
-                {t("dateOpen", locale)} <span className="legend-dot held" />
-                {t("reserved", locale)}
+                {t("dateOpen", locale)} <span className="legend-dot partial" />
+                Partly booked <span className="legend-dot held" /> {t("reserved", locale)}
               </p>
             </>
           )}

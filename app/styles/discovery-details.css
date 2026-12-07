@@ -65,12 +65,27 @@
 .avatar-dot { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #e7efeb; color: var(--teal); font-weight: 800; }
 .availability-panel { position: sticky; top: 105px; }
 .availability-panel h2 { margin-bottom: 6px; }
-.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 13px 0; }
-.date-cell { height: 37px; border: 1px solid transparent; border-radius: 8px; background: #f1f6f2; color: #22433a; cursor: pointer; }
+.availability-month-toolbar { display: grid; grid-template-columns: 30px 1fr 30px; align-items: center; gap: 6px; margin: 8px 0 10px; }
+.availability-month-toolbar > div { display: grid; gap: 1px; text-align: center; }
+.availability-month-toolbar strong { color: #22433a; font-size: 13px; }
+.availability-month-toolbar small { color: #71857e; font-size: 10px; font-weight: 700; }
+.availability-month-step { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #cbded5; border-radius: 8px; background: #f7fbf8; color: var(--teal); cursor: pointer; }
+.availability-month-step:hover:not(:disabled) { background: #e5f3eb; border-color: #8abca7; }
+.availability-month-step:disabled { opacity: .45; cursor: not-allowed; }
+.date-weekdays, .date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.date-weekdays { margin-bottom: 4px; }
+.date-weekdays span { color: #81958d; font-size: 9px; font-weight: 800; text-align: center; text-transform: uppercase; }
+.date-grid { margin: 0 0 13px; }
+.date-cell, .date-cell-blank { height: 32px; }
+.date-cell { border: 1px solid transparent; border-radius: 8px; background: #eaf6ee; color: #256447; cursor: pointer; font-size: 12px; font-weight: 700; }
 .date-cell:hover:not(:disabled), .date-cell[aria-pressed=true] { border-color: var(--teal); background: var(--teal); color: #fff; }
-.date-cell:disabled { background: #fff0ef; color: #963e39; text-decoration: line-through; cursor: not-allowed; opacity: .8; }
+.date-cell.is-partial { background: #fff3d8; color: #936918; }
+.date-cell.is-held { background: #fee9e9; color: #9a3b3b; text-decoration: line-through; }
+.date-cell.is-unknown { background: #f1f4f2; color: #84938e; }
+.date-cell:disabled { cursor: not-allowed; opacity: .88; }
 .availability-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; }
 .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #d8ece0; }
+.legend-dot.partial { background: #f0c36c; margin-left: 2px; }
 .legend-dot.held { background: #f1d7d3; margin-left: 8px; }
 .small-note { display: flex; gap: 7px; align-items: flex-start; }
 .narrow-form { max-width: 920px; margin-inline: auto; }
