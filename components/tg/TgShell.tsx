@@ -10,6 +10,7 @@ import { useSession } from "@/components/SessionProvider";
 import { getTelegramInitData, initTelegram, isTelegramMiniApp, setTelegramBackButton } from "@/lib/telegram";
 import { TgBottomNav } from "@/components/tg/TgBottomNav";
 import { TgSignIn } from "@/components/tg/TgSignIn";
+import { ThemeToggle } from "@/components/shell/ThemeToggle";
 
 const rootTabs = ["/", "/venues", "/vendors", "/my-event", "/profile"];
 
@@ -27,6 +28,7 @@ export function TgShell({ children }: { children: React.ReactNode }) {
   const brand = t("brand", locale);
   const logical = pathname.replace(/^\/tg(?=\/|$)/, "") || "/";
   const atRootTab = rootTabs.includes(logical);
+  const isRecoveryPath = logical === "/forgot-password" || logical === "/reset-password";
   const setupRequested = () =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("setup") === "password";
 
@@ -110,6 +112,7 @@ export function TgShell({ children }: { children: React.ReactNode }) {
           <Link className="tg-icon-btn" href="/notifications" aria-label={t("notifications", locale)}>
             <Bell size={20} aria-hidden="true" />
           </Link>
+          <ThemeToggle />
           <select
             className="tg-locale"
             value={locale}
@@ -122,7 +125,7 @@ export function TgShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </header>
-    <main className="tg-main" tabIndex={-1}>{telegramMode === null || authState === "loading" ? <p className="muted">Connecting to Addis Gathering…</p> : telegramMode && authState === "unauthenticated" ? <TgSignIn /> : children}</main>
+    <main className="tg-main" tabIndex={-1}>{telegramMode === null || authState === "loading" ? <p className="muted">Connecting to Addis Gathering…</p> : telegramMode && authState === "unauthenticated" && !isRecoveryPath ? <TgSignIn /> : children}</main>
     <TgBottomNav />
   </div>;
 }

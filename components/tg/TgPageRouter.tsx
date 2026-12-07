@@ -14,6 +14,7 @@ import { TgVenueBrowserGate } from "@/components/venues-v2/VenueBrowserGates";
 import { TgCalendar } from "@/components/tg/TgCalendar";
 import { TgStickyAction } from "@/components/tg/TgStickyAction";
 import { TgPasswordSetup } from "@/components/tg/TgPasswordSetup";
+import { TgPasswordRecovery } from "@/components/tg/TgPasswordRecovery";
 import { TgVendorBrowser } from "@/components/tg/TgVendorBrowser";
 
 /**
@@ -35,6 +36,7 @@ export function TgPageRouter() {
 
   if (logical === "/" && search.get("setup") === "password") return <TgPasswordSetup />;
   if (logical === "/") return <LandingPage />;
+  if (logical === "/forgot-password" || logical === "/reset-password") return <TgPasswordRecovery />;
   if (logical === "/sign-in" || logical === "/login" || logical === "/verify-otp") return <TgSignIn />;
   if (logical === "/profile/setup") return <CustomerSettings />;
 

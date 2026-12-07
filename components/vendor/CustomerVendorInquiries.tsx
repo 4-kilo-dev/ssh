@@ -35,6 +35,7 @@ export function CustomerInquiries() {
   const { locale } = useDemo();
   const [loading, setLoading] = useState(true);
   const [threads, setThreads] = useState<CombinedThreadSummary[]>([]);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -93,12 +94,28 @@ export function CustomerInquiries() {
     );
   }
 
+  const visibleThreads = threads.filter((item) =>
+    `${item.title} ${item.subtitle} ${item.preview || ""} ${item.threadId}`.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
   return (
     <div className="page-stack">
       <Heading
         title="My Inquiries & Chats"
         description="Negotiate dates and prices with venues and vendors, then click Proceed to Payment once agreed."
       />
+
+      <label className="customer-inquiries-search">
+        <span className="label">Search chats or people</span>
+        <input
+          className="field"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search by venue, vendor, subject, or message"
+          aria-label="Search chats or people"
+        />
+      </label>
 
       {threads.length === 0 ? (
         <section className="card empty-state">
@@ -116,7 +133,7 @@ export function CustomerInquiries() {
         </section>
       ) : (
         <div className="stacked-list">
-          {threads.map((item) => (
+          {visibleThreads.map((item) => (
             <article className="card inquiry-row customer-inquiry-row" key={item.threadId}>
               <div>
                 <p className="eyebrow">
@@ -141,6 +158,7 @@ export function CustomerInquiries() {
               </div>
             </article>
           ))}
+          {visibleThreads.length === 0 && <section className="card empty-state"><p className="muted">No chats or people match your search.</p></section>}
         </div>
       )}
     </div>

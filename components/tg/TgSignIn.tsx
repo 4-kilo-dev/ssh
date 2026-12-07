@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
-import { useRouter } from "@/lib/nav";
+import { Link, useRouter } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
 import { getTelegramDisplayName, getTelegramInitData, getTelegramUser, isTelegramMiniApp } from "@/lib/telegram";
@@ -65,6 +65,7 @@ export function TgSignIn() {
           <button type="button" className="btn btn-primary full-width" onClick={continueWithTelegram} disabled={loading}>
             <ShieldCheck size={17} aria-hidden="true" />{loading ? "Connecting…" : "Continue with Telegram"}
           </button>
+          <Link className="tg-recovery-link" href="/forgot-password">Forgot your password?</Link>
         </section>
       : <p className="inline-notice">Open this page from the Telegram bot to continue.</p>}
   </div>;
