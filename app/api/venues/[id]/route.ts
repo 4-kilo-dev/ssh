@@ -4,7 +4,7 @@ import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
-import { bookings, partnerCreditWallets } from "@/lib/db/schema";
+import { partnerCreditWallets } from "@/lib/db/schema";
 import { getVenueById, updateVenue, deleteVenue } from "@/lib/services/venue-service";
 import { getHallsByVenueId } from "@/lib/services/hall-service";
 import { listVenuePackages } from "@/lib/services/package-service";
@@ -69,21 +69,7 @@ export async function GET(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
 
-    let canSeeContact = authorized;
-    if (!canSeeContact && callerAccountId) {
-      const [confirmed] = await db
-        .select({ id: bookings.id })
-        .from(bookings)
-        .where(
-          and(
-            eq(bookings.venueId, id),
-            eq(bookings.customerId, callerAccountId),
-            eq(bookings.status, "confirmed")
-          )
-        )
-        .limit(1);
-      canSeeContact = Boolean(confirmed);
-    }
+    const canSeeContact = authorized || Boolean(callerAccountId);
 
     const safeVenue = canSeeContact
       ? venue

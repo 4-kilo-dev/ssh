@@ -4,7 +4,7 @@ import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
-import { partnerCreditWallets, vendorInquiries } from "@/lib/db/schema";
+import { partnerCreditWallets } from "@/lib/db/schema";
 import { getEffectivePartnerSubscription } from "@/lib/services/subscription-guard";
 import { getVendorById, updateVendor } from "@/lib/services/vendor-service";
 
@@ -64,21 +64,7 @@ export async function GET(
       return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
     }
 
-    let canSeeContact = isAuthorizedStaff;
-    if (!canSeeContact && callerAccountId) {
-      const [confirmed] = await db
-        .select({ id: vendorInquiries.id })
-        .from(vendorInquiries)
-        .where(
-          and(
-            eq(vendorInquiries.vendorId, id),
-            eq(vendorInquiries.customerId, callerAccountId),
-            eq(vendorInquiries.status, "confirmed")
-          )
-        )
-        .limit(1);
-      canSeeContact = Boolean(confirmed);
-    }
+    const canSeeContact = isAuthorizedStaff || Boolean(callerAccountId);
 
     const safeVendor = canSeeContact
       ? vendor

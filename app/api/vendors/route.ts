@@ -107,7 +107,8 @@ export async function GET(req: NextRequest) {
       limit,
     });
 
-    return NextResponse.json({ vendors });
+    const publicVendors = vendors.map((vendor) => ({ ...vendor, phone: null, email: null }));
+    return NextResponse.json({ vendors: publicVendors });
   } catch (err: any) {
     console.error("[/api/vendors]", err);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });

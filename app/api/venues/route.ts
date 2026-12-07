@@ -37,7 +37,8 @@ export async function GET(req: Request) {
     );
     const venues =
       Number.isFinite(guests) && guests > 0 ? list.filter((v) => v.maxCapacity >= guests) : list;
-    return NextResponse.json({ status: "ok", venues });
+    const publicVenues = venues.map((venue) => ({ ...venue, contactPhone: null, contactEmail: null }));
+    return NextResponse.json({ status: "ok", venues: publicVenues });
   } catch (err) {
     console.error("[/api/venues]", err);
     const message = "Failed to list venues";

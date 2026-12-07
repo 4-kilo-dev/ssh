@@ -7,8 +7,6 @@ import {
   ShieldCheck,
   Search,
   AlertCircle,
-  Phone,
-  Mail,
   MapPin,
   Tag,
   ArrowUpDown,
@@ -318,21 +316,6 @@ export default function VendorsDirectoryPage() {
                         </span>
                       ))}
                     </div>
-
-                    {(vendor.phone || vendor.email) && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem", fontSize: "0.8rem", color: "var(--muted, #64748b)", marginTop: "0.5rem" }}>
-                        {vendor.phone && (
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
-                            <Phone size={13} /> {vendor.phone}
-                          </span>
-                        )}
-                        {vendor.email && (
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
-                            <Mail size={13} /> {vendor.email}
-                          </span>
-                        )}
-                      </div>
-                    )}
 
                     <Link
                       href={`/vendors/${vendor.id}`}
