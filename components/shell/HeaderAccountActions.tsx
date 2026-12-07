@@ -9,6 +9,7 @@ import { useSession } from "@/components/SessionProvider";
 import { apiSend } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { getRoleConfig } from "./shell-config";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function HeaderAccountActions() {
   const { locale, setLocale } = useDemo();
@@ -106,6 +107,8 @@ export function HeaderAccountActions() {
         <option value="en">{t("languageEnglish", locale)}</option>
         <option value="am">{t("languageAmharic", locale)}</option>
       </select>
+
+      <ThemeToggle />
 
       {renderAuthControls()}
     </div>

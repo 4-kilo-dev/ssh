@@ -1,0 +1,80 @@
+/* Dark mode uses the shared semantic tokens and keeps the teal accent as the
+   primary action color. This file is last so legacy white surfaces are safely
+   replaced without changing the light theme. */
+:root[data-theme="dark"] body { background: var(--paper); color: var(--ink); }
+:root[data-theme="dark"] .site-header { background: rgba(13, 23, 21, .94); border-bottom-color: var(--line); }
+:root[data-theme="dark"] .site-footer { background: #101d1a; border-top-color: var(--line); }
+:root[data-theme="dark"] .primary-nav a, :root[data-theme="dark"] .footer-links a { color: #c0d0ca; }
+:root[data-theme="dark"] .language-symbol, :root[data-theme="dark"] .icon-link { color: #b8cbc4; }
+:root[data-theme="dark"] .locale-select { color: var(--ink); }
+:root[data-theme="dark"] .header-profile-pill { color: #bdf0e4; background: var(--teal-soft); border-color: var(--line); }
+:root[data-theme="dark"] .header-profile-pill:hover { background: #245148; }
+:root[data-theme="dark"] .header-auth-skeleton { background: #263b35; }
+:root[data-theme="dark"] .field,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] input { color: var(--ink); background: #172923; border-color: #456159; }
+:root[data-theme="dark"] .field::placeholder { color: #8da39b; }
+:root[data-theme="dark"] .btn-secondary { color: var(--ink); background: #192b26; border-color: #49635b; }
+:root[data-theme="dark"] .btn-secondary:hover { background: #244139; }
+:root[data-theme="dark"] .tag { color: #b9d8ce; background: #1d3932; }
+:root[data-theme="dark"] .site-wide-refresh { --site-deep: #d9f3eb; --site-muted: #a5b7b1; --site-line: #2d4740; --site-paper: #0d1715; }
+:root[data-theme="dark"] .site-wide-refresh .card,
+:root[data-theme="dark"] .site-wide-refresh .surface,
+:root[data-theme="dark"] .site-wide-refresh .list-toolbar,
+:root[data-theme="dark"] .site-wide-refresh .field,
+:root[data-theme="dark"] .site-wide-refresh .btn-secondary,
+:root[data-theme="dark"] .site-wide-refresh .venue-discovery-search { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .site-wide-refresh .site-header { background: rgba(13, 23, 21, .94); }
+:root[data-theme="dark"] .site-wide-refresh .tag { color: #b9d8ce; background: #1d3932; }
+:root[data-theme="dark"] .site-wide-refresh .responsive-table th { background: #1d3932; color: #b6cbc3; }
+:root[data-theme="dark"] .site-wide-refresh .responsive-table td { border-color: var(--line); }
+:root[data-theme="dark"] .detail-hero,
+:root[data-theme="dark"] .venue-image-link { background: #203a34; }
+:root[data-theme="dark"] .map-placeholder { background: repeating-linear-gradient(135deg, #182923 0 15px, #1e332d 15px 30px); color: #b3c8bf; border-color: #49645b; }
+:root[data-theme="dark"] .date-cell.is-partial { background: #4b3819; color: #f2c774; }
+:root[data-theme="dark"] .date-cell.is-held { background: #4a2524; color: #ffaaa2; }
+:root[data-theme="dark"] .date-cell.is-unknown { background: #24332f; color: #9aafa7; }
+:root[data-theme="dark"] .demo-notice,
+:root[data-theme="dark"] .persistent-demo-notice,
+:root[data-theme="dark"] .inline-notice { background: #3b2e19; border-color: #80652f; color: #f5d899; }
+:root[data-theme="dark"] .success-message { background: var(--success-bg); color: #a9e7c2; }
+:root[data-theme="dark"] .error-message { background: var(--danger-bg); color: #ffb6af; }
+:root[data-theme="dark"] .pending-message { background: var(--warning-bg); color: #f6d594; }
+:root[data-theme="dark"] .admin-frame,
+:root[data-theme="dark"] .admin-frame-sidebar,
+:root[data-theme="dark"] .admin-frame-topbar { background: var(--surface); border-color: var(--line); color: var(--ink); }
+:root[data-theme="dark"] .admin-frame-nav-link { color: #bdd0c8; }
+:root[data-theme="dark"] .admin-frame-nav-link:hover { background: #1d3932; color: var(--ink); }
+:root[data-theme="dark"] .admin-frame-nav-link.active { background: var(--teal); color: #09211d; }
+:root[data-theme="dark"] .admin-user-tile { border-color: var(--line); background: #101d1a; }
+:root[data-theme="dark"] .admin-area,
+:root[data-theme="dark"] .vendor-area { --ops-ink: #e6f0ed; --ops-muted: #a5b7b1; --ops-line: #2d4740; --ops-paper: #0d1715; }
+:root[data-theme="dark"] .admin-area .admin-sidebar,
+:root[data-theme="dark"] .vendor-area .vendor-sidebar { background: linear-gradient(180deg, #172923 0%, #101d1a 100%); border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .admin-dashboard-columns > .card,
+:root[data-theme="dark"] .admin-area .stat-card,
+:root[data-theme="dark"] .vendor-area .stat-card,
+:root[data-theme="dark"] .vendor-area .list-filters { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .admin-sidebar,
+:root[data-theme="dark"] .admin-area .admin-dashboard-columns > .card,
+:root[data-theme="dark"] .admin-area .admin-record-list > .card,
+:root[data-theme="dark"] .admin-area .stacked-list > .card,
+:root[data-theme="dark"] .admin-area .status-count-card,
+:root[data-theme="dark"] .admin-area .field,
+:root[data-theme="dark"] .vendor-area .inquiry-row,
+:root[data-theme="dark"] .vendor-area .fee-row,
+:root[data-theme="dark"] .vendor-area .inquiry-detail-card,
+:root[data-theme="dark"] .vendor-area .fee-detail-card,
+:root[data-theme="dark"] .vendor-area .quick-link { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .admin-nav a,
+:root[data-theme="dark"] .vendor-area .admin-nav a { color: #bdd0c8; }
+:root[data-theme="dark"] .admin-area .admin-nav a:hover,
+:root[data-theme="dark"] .vendor-area .admin-nav a:hover { background: #1d3932; color: var(--ink); }
+:root[data-theme="dark"] .admin-area .responsive-table th { background: #1d3932; color: #b6cbc3; }
+:root[data-theme="dark"] .admin-area .responsive-table td { border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .field { background: #172923; color: var(--ink); }
+:root[data-theme="dark"] .top-notice { background: #1d3932; color: #c0d0ca; }
+:root[data-theme="dark"] .skip-link { background: var(--surface); color: var(--ink); }
+.theme-toggle { flex: none; border: 0; background: transparent; cursor: pointer; }
+.theme-toggle:hover { background: var(--teal-soft); }

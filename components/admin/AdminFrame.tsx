@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { getHomeForRole } from "@/components/shell/shell-config";
+import { ThemeToggle } from "@/components/shell/ThemeToggle";
 import type { Account, OpsStaffItem, OverviewData, TabKey } from "./types";
 
 interface AdminFrameProps {
@@ -341,6 +342,7 @@ export function AdminFrame({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <ThemeToggle />
           <button
             type="button"
             onClick={onRefreshAll}

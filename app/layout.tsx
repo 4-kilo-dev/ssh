@@ -4,6 +4,7 @@ import { DemoProvider } from "@/lib/store";
 import { SessionProvider } from "@/components/SessionProvider";
 import { DataHydrator } from "@/components/DataHydrator";
 import { LocaleSync } from "@/components/shell/LocaleSync";
+import { ThemeSync } from "@/components/shell/ThemeToggle";
 
 export const metadata: Metadata = {
   title: "Addis Gathering | Find your place in Addis Ababa",
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <DemoProvider>
           <SessionProvider>
             <LocaleSync />
+            <ThemeSync />
             <DataHydrator />
             {children}
           </SessionProvider>

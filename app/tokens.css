@@ -7,6 +7,26 @@
 
 :root { color-scheme: light; --ink:#172b2a; --muted:#64716f; --paper:#f7f7f3; --surface:#fff; --line:#dce3df; --teal:#0d5d56; --teal-dark:#084b46; --teal-soft:#e6f1ee; --success:#176c4a; --success-bg:#e9f5ee; --warning:#8a5200; --warning-bg:#fff4dc; --danger:#a23c38; --danger-bg:#fff0ef; --info:#345d94; --info-bg:#edf3fb; }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e6f0ed;
+  --muted: #a5b7b1;
+  --paper: #0d1715;
+  --surface: #152420;
+  --line: #2d4740;
+  --teal: #6bd0bf;
+  --teal-dark: #8be0d0;
+  --teal-soft: #1b4039;
+  --success: #7ed6a5;
+  --success-bg: #17392b;
+  --warning: #f2c774;
+  --warning-bg: #3d2d16;
+  --danger: #ffaaa2;
+  --danger-bg: #3d2221;
+  --info: #a7c4ff;
+  --info-bg: #1d304c;
+}
+
 /* Mobile and Telegram Mini App layout values. These are additive: they are
    only referenced from the /tg route, so they have no effect on the web app.
    Declared in a separate block so the block above stays byte-identical. */
