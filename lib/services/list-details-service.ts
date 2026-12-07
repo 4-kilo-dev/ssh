@@ -27,6 +27,7 @@ import {
 } from "../db/schema";
 import type { BookingWithHalls } from "./booking-service";
 import { listVenuesForAccount } from "./venue-staff-service";
+import { normalizeVenuePhotoUrl } from "../storage/s3";
 
 export interface VenueSummary {
   id: string;
@@ -43,12 +44,13 @@ export interface PersonSummary {
 }
 
 function toVenueSummary(v: Venue): VenueSummary {
+  const firstPhoto = v.photos && v.photos.length > 0 ? v.photos[0] : null;
   return {
     id: v.id,
     name: v.name,
     area: v.area,
     type: v.type,
-    photo: v.photos && v.photos.length > 0 ? v.photos[0] : null,
+    photo: typeof firstPhoto === "string" ? normalizeVenuePhotoUrl(firstPhoto) : null,
   };
 }
 

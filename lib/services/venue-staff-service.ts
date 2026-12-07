@@ -27,6 +27,7 @@ import { issueOnboardingToken } from "@/lib/auth/tokens";
 import { normalizeEthiopianPhone } from "@/lib/phone";
 import { logAuditEvent, logConciergeActionIfPlatformStaff } from "@/lib/services/audit-service";
 import { ensurePartnerCreditWallet } from "@/lib/services/credit-service";
+import { normalizeVenuePhotos } from "@/lib/storage/s3";
 import {
   assertPartnerSubscriptionUnlocked,
   ensurePartnerOnboardingSubscription,
@@ -539,7 +540,7 @@ export async function getVenueForAccount(accountId: string): Promise<Venue | nul
   // 1. Primary owner check
   const [primary] = await db.select().from(venues).where(eq(venues.managerId, accountId)).limit(1);
   if (primary) {
-    return primary;
+    return normalizeVenuePhotos(primary);
   }
 
   // 2. Active member check
@@ -550,7 +551,7 @@ export async function getVenueForAccount(accountId: string): Promise<Venue | nul
     .where(and(eq(venueMembers.accountId, accountId), eq(venueMembers.isActive, true)))
     .limit(1);
 
-  return member ?? null;
+  return member ? normalizeVenuePhotos(member) : null;
 }
 
 /**
@@ -631,7 +632,7 @@ export async function listVenuesForAccount(accountId: string): Promise<Venue[]> 
   for (const v of ownedVenues) map.set(v.id, v);
   for (const v of memberVenues) map.set(v.id, v);
 
-  return Array.from(map.values());
+  return Array.from(map.values()).map(normalizeVenuePhotos);
 }
 
 /**
@@ -639,7 +640,8 @@ export async function listVenuesForAccount(accountId: string): Promise<Venue[]> 
  */
 export async function listAllVenuesForOps(): Promise<Venue[]> {
   const db = getDb();
-  return await db.select().from(venues).orderBy(desc(venues.createdAt));
+  const rows = await db.select().from(venues).orderBy(desc(venues.createdAt));
+  return rows.map(normalizeVenuePhotos);
 }
 
 export interface OnboardPartnerVenueInput {
