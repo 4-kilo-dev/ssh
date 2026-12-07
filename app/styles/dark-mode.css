@@ -337,3 +337,36 @@
 :root[data-theme="dark"] .vendor-area .admin-nav a.active { background: #187d70 !important; color: #ffffff !important; }
 :root[data-theme="dark"] .admin-area .admin-nav a:hover,
 :root[data-theme="dark"] .vendor-area .admin-nav a:hover { background: #1d4036 !important; color: #e7f3ef; }
+
+/* The super-admin console uses admin-shell rather than admin-area. Keep its
+   executive KPI canvas on the same dark surface as the rest of the console. */
+:root[data-theme="dark"] .admin-shell .kpi-metric-card,
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card,
+:root[data-theme="dark"] .admin-shell .admin-frame-content .card {
+  background: #152923 !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .admin-shell .kpi-metric-label,
+:root[data-theme="dark"] .admin-shell .kpi-metric-sub,
+:root[data-theme="dark"] .admin-shell .kpi-band-title { color: #a9beb7 !important; }
+:root[data-theme="dark"] .admin-shell .kpi-metric-value,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card strong,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card span,
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card h3,
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card span { color: #e7f3ef; }
+:root[data-theme="dark"] .admin-shell .kpi-metric-card > div[style*="background"],
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card > div[style*="background"] {
+  background: #1a342d !important;
+  border-color: #315249 !important;
+  color: #d0e4dd !important;
+}
+:root[data-theme="dark"] .admin-shell .kpi-metric-card table,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card tr,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card td,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card th {
+  background: transparent !important;
+  color: #cfe1da !important;
+  border-color: #315249 !important;
+}
+:root[data-theme="dark"] .admin-shell .kpi-metric-card th { color: #d0e4dd !important; }
