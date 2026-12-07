@@ -370,3 +370,57 @@
   border-color: #315249 !important;
 }
 :root[data-theme="dark"] .admin-shell .kpi-metric-card th { color: #d0e4dd !important; }
+
+/* Shared KPI cards are used by admin, venue manager, and vendor dashboards. */
+:root[data-theme="dark"] .kpi-metric-card,
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .manager-staff-card,
+:root[data-theme="dark"] .manager-hall-card,
+:root[data-theme="dark"] .manager-hall-form,
+:root[data-theme="dark"] .manager-availability-month,
+:root[data-theme="dark"] .manager-dashboard-layout .card,
+:root[data-theme="dark"] .vendor-dashboard-layout .card {
+  background: #152923 !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .kpi-metric-card .kpi-metric-label,
+:root[data-theme="dark"] .kpi-metric-card .kpi-metric-sub,
+:root[data-theme="dark"] .manager-availability-kicker,
+:root[data-theme="dark"] .manager-availability-legend { color: #a9beb7 !important; }
+:root[data-theme="dark"] .kpi-metric-card .kpi-metric-value,
+:root[data-theme="dark"] .kpi-metric-card strong,
+:root[data-theme="dark"] .manager-staff-card strong,
+:root[data-theme="dark"] .manager-hall-card strong { color: #e7f3ef !important; }
+:root[data-theme="dark"] .manager-workspace-shell .manager-workspace-tabs,
+:root[data-theme="dark"] .vendor-workspace-shell .manager-workspace-tabs,
+:root[data-theme="dark"] .manager-workspace-shell .manager-workspace-tab,
+:root[data-theme="dark"] .vendor-workspace-shell .manager-workspace-tab {
+  background: #10231f !important;
+  border-color: #315249 !important;
+  color: #bfd4cc !important;
+}
+:root[data-theme="dark"] .manager-workspace-shell .manager-workspace-tab.active,
+:root[data-theme="dark"] .vendor-workspace-shell .manager-workspace-tab.active { background: #187d70 !important; color: #fff !important; }
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #fff"],
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #ffffff"],
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #fafbf9"],
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #f8faf9"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #fff"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #ffffff"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #fafbf9"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #f8faf9"] {
+  background: #1a342d !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .manager-workspace-shell .field,
+:root[data-theme="dark"] .vendor-workspace-shell .field,
+:root[data-theme="dark"] .manager-workspace-shell select,
+:root[data-theme="dark"] .vendor-workspace-shell select,
+:root[data-theme="dark"] .manager-workspace-shell textarea,
+:root[data-theme="dark"] .vendor-workspace-shell textarea {
+  background: #0f211c !important;
+  border-color: #466b60 !important;
+  color: #e7f3ef !important;
+}
