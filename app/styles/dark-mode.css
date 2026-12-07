@@ -250,3 +250,90 @@
 :root[data-theme="dark"] .site-header .primary-nav.is-open a.active { background: #1d3932; color: #d4f3ea; }
 .theme-toggle { flex: none; border: 0; background: transparent; cursor: pointer; }
 .theme-toggle:hover { background: var(--teal-soft); }
+
+/* Final contrast pass for operations consoles. A number of older admin cards
+   still carry inline light backgrounds; these shared rules make the dark
+   theme reliable across dashboard, onboarding, tickets, settlements and
+   every nested form without changing light mode. */
+:root[data-theme="dark"] .admin-area,
+:root[data-theme="dark"] .vendor-area,
+:root[data-theme="dark"] .workspace-shell {
+  --ops-ink: #e7f3ef;
+  --ops-muted: #a9beb7;
+  --ops-line: #2f4d45;
+  --ops-paper: #0d1c19;
+}
+:root[data-theme="dark"] .admin-area .card,
+:root[data-theme="dark"] .admin-area .surface,
+:root[data-theme="dark"] .admin-area .stat-card,
+:root[data-theme="dark"] .admin-area .admin-kpi-strip > *,
+:root[data-theme="dark"] .admin-area .admin-dashboard-columns > *,
+:root[data-theme="dark"] .admin-area .admin-pipeline-card,
+:root[data-theme="dark"] .admin-area .status-count-card,
+:root[data-theme="dark"] .admin-area .admin-record-list > *,
+:root[data-theme="dark"] .admin-area .stacked-list > *,
+:root[data-theme="dark"] .vendor-area .card,
+:root[data-theme="dark"] .vendor-area .surface,
+:root[data-theme="dark"] .workspace-shell .card {
+  background: #152923 !important;
+  border-color: #315249 !important;
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .admin-area .card > div[style*="background"],
+:root[data-theme="dark"] .admin-area .card > section[style*="background"],
+:root[data-theme="dark"] .admin-area .card form > div[style*="background"],
+:root[data-theme="dark"] .admin-area .card fieldset[style*="background"] {
+  background: #1a342d !important;
+  border-color: #315249 !important;
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .admin-area h1,
+:root[data-theme="dark"] .admin-area h2,
+:root[data-theme="dark"] .admin-area h3,
+:root[data-theme="dark"] .admin-area h4,
+:root[data-theme="dark"] .admin-area strong,
+:root[data-theme="dark"] .admin-area legend,
+:root[data-theme="dark"] .vendor-area h1,
+:root[data-theme="dark"] .vendor-area h2,
+:root[data-theme="dark"] .vendor-area h3,
+:root[data-theme="dark"] .vendor-area h4,
+:root[data-theme="dark"] .vendor-area strong {
+  color: var(--ink);
+}
+:root[data-theme="dark"] .admin-area p,
+:root[data-theme="dark"] .admin-area li,
+:root[data-theme="dark"] .admin-area td,
+:root[data-theme="dark"] .vendor-area p,
+:root[data-theme="dark"] .vendor-area li,
+:root[data-theme="dark"] .vendor-area td { color: var(--ops-muted); }
+:root[data-theme="dark"] .admin-area .field,
+:root[data-theme="dark"] .admin-area select,
+:root[data-theme="dark"] .admin-area textarea,
+:root[data-theme="dark"] .vendor-area .field,
+:root[data-theme="dark"] .vendor-area select,
+:root[data-theme="dark"] .vendor-area textarea {
+  background: #0f211c !important;
+  border-color: #466b60 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .admin-area .field::placeholder,
+:root[data-theme="dark"] .vendor-area .field::placeholder { color: #91aaa1; }
+:root[data-theme="dark"] .admin-area .responsive-table,
+:root[data-theme="dark"] .vendor-area .responsive-table { background: #152923 !important; border-color: #315249 !important; }
+:root[data-theme="dark"] .admin-area .responsive-table th,
+:root[data-theme="dark"] .vendor-area .responsive-table th { background: #1d4036 !important; color: #d0e4dd !important; }
+:root[data-theme="dark"] .admin-area .responsive-table td,
+:root[data-theme="dark"] .vendor-area .responsive-table td { color: #c1d4cd; border-color: #315249 !important; }
+:root[data-theme="dark"] .admin-area .btn-secondary,
+:root[data-theme="dark"] .vendor-area .btn-secondary { background: #173229 !important; border-color: #52796d !important; color: #e7f3ef !important; }
+:root[data-theme="dark"] .admin-area .btn-secondary:hover,
+:root[data-theme="dark"] .vendor-area .btn-secondary:hover { background: #21483d !important; }
+:root[data-theme="dark"] .admin-area .admin-frame-sidebar,
+:root[data-theme="dark"] .admin-area .admin-sidebar,
+:root[data-theme="dark"] .vendor-area .vendor-sidebar { background: #10231f !important; border-color: #2f4d45 !important; }
+:root[data-theme="dark"] .admin-area .admin-nav a,
+:root[data-theme="dark"] .vendor-area .admin-nav a { color: #b8cec5; }
+:root[data-theme="dark"] .admin-area .admin-nav a.active,
+:root[data-theme="dark"] .vendor-area .admin-nav a.active { background: #187d70 !important; color: #ffffff !important; }
+:root[data-theme="dark"] .admin-area .admin-nav a:hover,
+:root[data-theme="dark"] .vendor-area .admin-nav a:hover { background: #1d4036 !important; color: #e7f3ef; }
