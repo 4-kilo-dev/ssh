@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
-import { Calendar, Clock, DoorOpen, Plus, Trash2, Unlock } from "lucide-react";
+import React, { useState } from "react";
+import { Calendar, Clock, DoorOpen, Image as ImageIcon, Plus, Trash2, Unlock, X } from "lucide-react";
+import { HallPhotoManager, summarizeHallMonthAvailability } from "./HallPhotoManager";
 import { ManagerAvailabilityMonth } from "./ManagerAvailabilityMonth";
 import { ManagerScheduleDatePicker } from "./ManagerScheduleDatePicker";
 import type { ActiveSlotBlock, Hall, MonthAvailabilityDay, TimelineSlot } from "./types";
@@ -28,6 +29,10 @@ interface ManagerHallsTabProps {
   onCreateBlock: (e: React.FormEvent) => void;
   onReleaseBlock: (blockId: string) => void;
   onDeleteHall: (hallId: string, name: string) => void;
+  hallPhotoUploadingId: string | null;
+  hallPhotoDeletingUrl: string | null;
+  onUploadHallPhoto: (hallId: string, file: File) => Promise<boolean>;
+  onDeleteHallPhoto: (hallId: string, photoUrl: string) => void;
   hallName: string;
   setHallName: (val: string) => void;
   hallCapacity: string;
@@ -69,6 +74,10 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
     onCreateBlock,
     onReleaseBlock,
     onDeleteHall,
+    hallPhotoUploadingId,
+    hallPhotoDeletingUrl,
+    onUploadHallPhoto,
+    onDeleteHallPhoto,
     hallName,
     setHallName,
     hallCapacity,
@@ -86,6 +95,9 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
     hallCreating,
     onCreateHall,
   } = props;
+
+  const [photoPanelHallId, setPhotoPanelHallId] = useState<string | null>(null);
+  const photoPanelHall = halls.find((h) => h.id === photoPanelHallId) || null;
 
   return (
     <div className="card manager-halls-panel" style={{ padding: "24px" }}>
@@ -120,69 +132,186 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
         </div>
       ) : (
         <div className="manager-cards-grid manager-halls-grid" style={{ marginBottom: "24px" }}>
-          {halls.map((hall) => (
-            <div
-              key={hall.id}
-              className="manager-hall-card"
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-                gap: "12px",
-                padding: "16px 18px",
-                background: "var(--paper)",
-                borderRadius: "10px",
-                border: selectedHall?.id === hall.id ? "2px solid var(--teal)" : "1px solid var(--line)",
-              }}
-            >
-              <div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-                  <strong style={{ fontSize: "15px" }}>{hall.name}</strong>
-                  <span
+          {halls.map((hall) => {
+            const hallPhotos = Array.isArray(hall.photos) ? hall.photos : [];
+            const coverPhoto = hallPhotos[0] || null;
+            const summary = summarizeHallMonthAvailability(hall.id, monthAvailability, scheduleDate);
+            const isPhotoPanelOpen = photoPanelHall?.id === hall.id;
+
+            return (
+              <div
+                key={hall.id}
+                className="manager-hall-card"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  padding: "16px 18px",
+                  background: "var(--paper)",
+                  borderRadius: "10px",
+                  border:
+                    selectedHall?.id === hall.id || isPhotoPanelOpen
+                      ? "2px solid var(--teal)"
+                      : "1px solid var(--line)",
+                }}
+              >
+                <div style={{ display: "grid", gap: "10px" }}>
+                  <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
+                    <div
+                      style={{
+                        width: "76px",
+                        height: "58px",
+                        borderRadius: "8px",
+                        overflow: "hidden",
+                        border: "1px solid var(--line)",
+                        background: "var(--surface)",
+                        flexShrink: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        position: "relative",
+                      }}
+                    >
+                      {coverPhoto ? (
+                        <img
+                          src={coverPhoto}
+                          alt={`${hall.name} cover`}
+                          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                        />
+                      ) : (
+                        <ImageIcon size={20} style={{ color: "var(--muted)" }} aria-hidden="true" />
+                      )}
+                    </div>
+
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: "15px" }}>{hall.name}</strong>
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            padding: "2px 7px",
+                            borderRadius: "4px",
+                            background: "#e8f0ec",
+                            color: "var(--teal)",
+                            textTransform: "capitalize",
+                          }}
+                        >
+                          {hall.setting}
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: "13px", color: "var(--muted)", marginTop: "4px" }}>
+                        Capacity: <strong>{hall.capacity} guests</strong>
+                        {hall.pricePerDayEtb ? ` • Day: ETB ${hall.pricePerDayEtb.toLocaleString()}` : ""}
+                        {hall.morningPriceEtb ? ` • Morning: ETB ${hall.morningPriceEtb.toLocaleString()}` : ""}
+                        {hall.eveningPriceEtb ? ` • Evening: ETB ${hall.eveningPriceEtb.toLocaleString()}` : ""}
+                        {hall.notes && <div style={{ marginTop: "2px" }}>{hall.notes}</div>}
+                      </div>
+
+                      <div style={{ marginTop: "6px" }}>
+                        <span
+                          style={{
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            color: hallPhotos.length > 0 ? "var(--teal-dark)" : "var(--muted)",
+                            background: hallPhotos.length > 0 ? "#e8f5ee" : "var(--surface)",
+                            border: "1px solid var(--line)",
+                            padding: "2px 7px",
+                            borderRadius: "999px",
+                          }}
+                        >
+                          {hallPhotos.length === 0
+                            ? "No photos"
+                            : `${hallPhotos.length} photo${hallPhotos.length === 1 ? "" : "s"}`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Per-hall availability strip */}
+                  <div
                     style={{
-                      fontSize: "11px",
-                      fontWeight: 700,
-                      padding: "2px 7px",
-                      borderRadius: "4px",
-                      background: "#e8f0ec",
-                      color: "var(--teal)",
-                      textTransform: "capitalize",
+                      padding: "9px 11px",
+                      background: "var(--surface)",
+                      borderRadius: "8px",
+                      border: "1px solid var(--line)",
+                      display: "grid",
+                      gap: "6px",
                     }}
                   >
-                    {hall.setting}
-                  </span>
-                </div>
-                <div style={{ fontSize: "13px", color: "var(--muted)", marginTop: "6px" }}>
-                  Capacity: <strong>{hall.capacity} guests</strong>
-                  {hall.pricePerDayEtb ? ` • Day: ETB ${hall.pricePerDayEtb.toLocaleString()}` : ""}
-                  {hall.morningPriceEtb ? ` • Morning: ETB ${hall.morningPriceEtb.toLocaleString()}` : ""}
-                  {hall.eveningPriceEtb ? ` • Evening: ETB ${hall.eveningPriceEtb.toLocaleString()}` : ""}
-                  {hall.notes && <div>{hall.notes}</div>}
-                </div>
-              </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "12px" }}>
+                      <span style={{ fontWeight: 600, color: "var(--ink)" }}>Availability</span>
+                      <span style={{ color: summary.openDays > 0 ? "var(--teal-dark)" : "var(--muted)", fontWeight: 600 }}>
+                        {monthAvailabilityLoading
+                          ? "Updating availability…"
+                          : summary.totalDays > 0
+                            ? `${summary.openDays}/${summary.totalDays} days with open slots`
+                            : "Select Schedule to inspect dates"}
+                      </span>
+                    </div>
 
-              <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedHall(selectedHall?.id === hall.id ? null : hall)}
-                  className={`btn ${selectedHall?.id === hall.id ? "btn-primary" : "btn-secondary"}`}
-                  style={{ padding: "6px 12px", fontSize: "12px" }}
-                >
-                  <Calendar size={13} aria-hidden="true" />
-                  {selectedHall?.id === hall.id ? "Close Schedule" : "Schedule & Blocks"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteHall(hall.id, hall.name)}
-                  className="btn btn-secondary"
-                  style={{ color: "#a32a2a", borderColor: "#f0c2c2", padding: "6px 10px", fontSize: "12px" }}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                  Delete
-                </button>
+                    {summary.selectedDayFree && (
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                        <span style={{ fontSize: "11px", color: "var(--muted)" }}>{scheduleDate}:</span>
+                        {[
+                          { label: "Morning", open: summary.selectedDayFree.morning },
+                          { label: "Evening", open: summary.selectedDayFree.evening },
+                          { label: "Full Day", open: summary.selectedDayFree.fullDay },
+                        ].map((slot) => (
+                          <span
+                            key={slot.label}
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              padding: "2px 7px",
+                              borderRadius: "999px",
+                              background: slot.open ? "#e8f5ee" : "#fff5f5",
+                              color: slot.open ? "var(--teal-dark)" : "#c53030",
+                              border: `1px solid ${slot.open ? "#bfe3cd" : "#f0c2c2"}`,
+                            }}
+                          >
+                            {slot.label}: {slot.open ? "Free" : "Held"}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => setPhotoPanelHallId(isPhotoPanelOpen ? null : hall.id)}
+                    className={`btn ${isPhotoPanelOpen ? "btn-primary" : "btn-secondary"}`}
+                    style={{ padding: "6px 12px", fontSize: "12px" }}
+                  >
+                    <ImageIcon size={13} aria-hidden="true" />
+                    Photos ({hallPhotos.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedHall(selectedHall?.id === hall.id ? null : hall)}
+                    className={`btn ${selectedHall?.id === hall.id ? "btn-primary" : "btn-secondary"}`}
+                    style={{ padding: "6px 12px", fontSize: "12px" }}
+                  >
+                    <Calendar size={13} aria-hidden="true" />
+                    {selectedHall?.id === hall.id ? "Close Schedule" : "Schedule & Blocks"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteHall(hall.id, hall.name)}
+                    className="btn btn-secondary"
+                    style={{ color: "#a32a2a", borderColor: "#f0c2c2", padding: "6px 10px", fontSize: "12px" }}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    Delete
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -340,6 +469,36 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
               </div>
             </div>
           </form>
+        </div>
+      )}
+
+      {photoPanelHall && (
+        <div
+          style={{
+            padding: "20px",
+            background: "var(--paper)",
+            borderRadius: "10px",
+            border: "2px solid var(--teal)",
+            marginBottom: "24px",
+          }}
+        >
+          <HallPhotoManager
+            hall={photoPanelHall}
+            uploading={hallPhotoUploadingId === photoPanelHall.id}
+            deletingUrl={hallPhotoDeletingUrl}
+            onUpload={onUploadHallPhoto}
+            onDelete={onDeleteHallPhoto}
+            headerActions={
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setPhotoPanelHallId(null)}
+                style={{ padding: "5px 10px", fontSize: "12px" }}
+              >
+                <X size={13} aria-hidden="true" /> Close Photos
+              </button>
+            }
+          />
         </div>
       )}
 

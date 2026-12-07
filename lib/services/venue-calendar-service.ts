@@ -90,7 +90,13 @@ export interface VenueCalendar {
   from: string;
   to: string;
   dayParts: { key: DayPartKey; start: string; end: string }[];
-  halls: { id: string; name: string; capacity: number; setting: HallSetting }[];
+  halls: {
+    id: string;
+    name: string;
+    capacity: number;
+    setting: HallSetting;
+    photos: string[];
+  }[];
   days: CalendarDay[];
 }
 
@@ -191,6 +197,7 @@ export async function getVenueCalendar(
       name: h.name,
       capacity: h.capacity,
       setting: h.setting,
+      photos: Array.isArray(h.photos) ? h.photos : [],
     })),
     days,
   };

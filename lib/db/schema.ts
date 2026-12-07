@@ -423,6 +423,7 @@ export const halls = pgTable(
     pricePerDayEtb: integer("price_per_day_etb").notNull().default(0),
     morningPriceEtb: integer("morning_price_etb"),
     eveningPriceEtb: integer("evening_price_etb"),
+    photos: jsonb("photos").$type<string[]>().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

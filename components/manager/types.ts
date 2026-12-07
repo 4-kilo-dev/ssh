@@ -58,6 +58,7 @@ export interface Hall {
   pricePerDayEtb?: number;
   morningPriceEtb?: number | null;
   eveningPriceEtb?: number | null;
+  photos?: string[] | null;
 }
 
 export interface MonthAvailabilityDay {

@@ -76,6 +76,13 @@ export const venueApi = {
     (await api<{ hall: Hall }>(`/api/venues/${venueId}/halls/${hallId}`, { method: "PUT", body: input })).hall,
   deleteHall: (venueId: string, hallId: string) =>
     api<{ success: boolean }>(`/api/venues/${venueId}/halls/${hallId}`, { method: "DELETE" }),
+  listHallPhotos: async (venueId: string, hallId: string) =>
+    (await api<{ photos: string[] }>(`/api/venues/${venueId}/halls/${hallId}/photos`)).photos,
+  deleteHallPhoto: (venueId: string, hallId: string, photoUrl: string) =>
+    api<{ photos: string[]; hall: Hall }>(
+      `/api/venues/${venueId}/halls/${hallId}/photos${q({ photoUrl })}`,
+      { method: "DELETE" }
+    ),
   createBlock: (venueId: string, hallId: string, input: { startTime: string; endTime: string; reason?: string }) =>
     api<{ block: { id: string } }>(`/api/venues/${venueId}/halls/${hallId}/blocks`, { method: "POST", body: input }),
   deleteBlock: (venueId: string, hallId: string, blockId: string) =>

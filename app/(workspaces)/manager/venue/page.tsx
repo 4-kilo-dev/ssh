@@ -139,12 +139,14 @@ function ManagerVenueContent() {
   const [replyContent, setReplyContent] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
 
-  // Venue Photos state
+  // Venue & Hall Photos state
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoDeleting, setPhotoDeleting] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [hallPhotoUploadingId, setHallPhotoUploadingId] = useState<string | null>(null);
+  const [hallPhotoDeletingUrl, setHallPhotoDeletingUrl] = useState<string | null>(null);
 
   // Staff & Team Management state
   const [managedVenues, setManagedVenues] = useState<Venue[]>([]);
@@ -456,7 +458,7 @@ function ManagerVenueContent() {
       setHallMorningPrice("");
       setHallEveningPrice("");
       setStatusMessage({ type: "success", text: `Hall '${data.hall.name}' added to ${venue.name}!` });
-      await refreshData(venue.id);
+      await Promise.all([refreshData(venue.id), loadMonthAvailability(monthCursor)]);
     } catch (err) {
       setStatusMessage({ type: "error", text: err instanceof Error ? err.message : "Error creating hall" });
     } finally {
@@ -574,7 +576,7 @@ function ManagerVenueContent() {
         throw new Error(data.error || "Failed to delete hall");
       }
       setStatusMessage({ type: "success", text: `Hall '${name}' deleted successfully.` });
-      await refreshData(venue.id);
+      await Promise.all([refreshData(venue.id), loadMonthAvailability(monthCursor)]);
     } catch (err) {
       setStatusMessage({ type: "error", text: err instanceof Error ? err.message : "Error deleting hall" });
     }
@@ -656,6 +658,77 @@ function ManagerVenueContent() {
     } finally {
       setPhotoDeleting(null);
     }
+  };
+
+  const handleUploadHallPhoto = async (hallId: string, file: File): Promise<boolean> => {
+    if (!venue) return false;
+    setHallPhotoUploadingId(hallId);
+    setStatusMessage(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`/api/venues/${venue.id}/halls/${hallId}/photos`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to upload hall photo");
+      if (data.photos) {
+        setHalls((prev) =>
+          prev.map((h) => (h.id === hallId ? { ...h, photos: data.photos } : h))
+        );
+        setSelectedHall((prev) =>
+          prev && prev.id === hallId ? { ...prev, photos: data.photos } : prev
+        );
+      }
+      setStatusMessage({ type: "success", text: "Photo uploaded and attached to hall successfully!" });
+      await loadKpis(venue.id);
+      return true;
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error uploading hall photo",
+      });
+      return false;
+    } finally {
+      setHallPhotoUploadingId(null);
+    }
+  };
+
+  const handleDeleteHallPhoto = async (hallId: string, photoUrl: string) => {
+    if (!venue || !confirm("Are you sure you want to remove this hall photo?")) return;
+    setHallPhotoDeletingUrl(photoUrl);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(
+        `/api/venues/${venue.id}/halls/${hallId}/photos?photoUrl=${encodeURIComponent(photoUrl)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete hall photo");
+      if (data.photos) {
+        setHalls((prev) =>
+          prev.map((h) => (h.id === hallId ? { ...h, photos: data.photos } : h))
+        );
+        setSelectedHall((prev) =>
+          prev && prev.id === hallId ? { ...prev, photos: data.photos } : prev
+        );
+      }
+      setStatusMessage({ type: "success", text: "Hall photo removed successfully." });
+      await loadKpis(venue.id);
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error deleting hall photo",
+      });
+    } finally {
+      setHallPhotoDeletingUrl(null);
+    }
+  };
+
+  const handleOpenHallSchedule = (hall: Hall) => {
+    setSelectedHall(hall);
+    switchTab("halls");
   };
 
   const handleAddStaff = async (e: React.FormEvent) => {
@@ -810,7 +883,11 @@ function ManagerVenueContent() {
         type: "success",
         text: `Slot blocked: ${blockStartHour} - ${blockEndHour} on ${scheduleDate} (${blockReason})`,
       });
-      await Promise.all([loadHallSchedule(targetHall.id, scheduleDate), loadKpis(venue.id)]);
+      await Promise.all([
+        loadHallSchedule(targetHall.id, scheduleDate),
+        loadMonthAvailability(monthCursor),
+        loadKpis(venue.id),
+      ]);
     } catch (err) {
       setStatusMessage({ type: "error", text: err instanceof Error ? err.message : "Error creating block" });
     } finally {
@@ -831,7 +908,11 @@ function ManagerVenueContent() {
         throw new Error(data.error || "Failed to release block");
       }
       setStatusMessage({ type: "success", text: "Slot block released successfully. Time slot is now free." });
-      await Promise.all([loadHallSchedule(targetHall.id, scheduleDate), loadKpis(venue.id)]);
+      await Promise.all([
+        loadHallSchedule(targetHall.id, scheduleDate),
+        loadMonthAvailability(monthCursor),
+        loadKpis(venue.id),
+      ]);
     } catch (err) {
       setStatusMessage({ type: "error", text: err instanceof Error ? err.message : "Error releasing block" });
     }
@@ -865,7 +946,7 @@ function ManagerVenueContent() {
         type: "success",
         text: `Booking ${bookingId.slice(0, 8)} confirmed! Manager re-verification complete.`,
       });
-      await loadBookings();
+      await Promise.all([loadBookings(), loadMonthAvailability(monthCursor)]);
       const targetHall = selectedHall || halls[0] || null;
       if (targetHall) await loadHallSchedule(targetHall.id, scheduleDate);
     } catch (err: any) {
@@ -888,7 +969,7 @@ function ManagerVenueContent() {
         type: "success",
         text: `Booking ${bookingId.slice(0, 8)} cancelled. All slot claims released immediately.`,
       });
-      await loadBookings();
+      await Promise.all([loadBookings(), loadMonthAvailability(monthCursor)]);
       const targetHall = selectedHall || halls[0] || null;
       if (targetHall) await loadHallSchedule(targetHall.id, scheduleDate);
     } catch (err: any) {
@@ -1012,7 +1093,14 @@ function ManagerVenueContent() {
     { id: "overview", label: "Overview & Profile", icon: <Building2 size={14} /> },
     { id: "halls", label: "Halls & Spaces", icon: <DoorOpen size={14} />, badge: halls.length },
     { id: "packages", label: "Packages", icon: <Layers size={14} />, badge: packages.length },
-    { id: "photos", label: "Photos", icon: <ImageIcon size={14} />, badge: venue?.photos?.length || 0 },
+    {
+      id: "photos",
+      label: "Photos",
+      icon: <ImageIcon size={14} />,
+      badge:
+        (venue?.photos?.length || 0) +
+        halls.reduce((sum, h) => sum + (h.photos?.length || 0), 0),
+    },
     { id: "calendar", label: "Calendar & Bookings", icon: <Calendar size={14} />, badge: bookings.length },
     { id: "inquiries", label: "Inquiries", icon: <MessageSquare size={14} />, badge: inquiries.length },
     { id: "settlements", label: "Settlements", icon: <Wallet size={14} />, hidden: !canViewFinancials },
@@ -1341,6 +1429,10 @@ function ManagerVenueContent() {
               onCreateBlock={handleCreateBlock}
               onReleaseBlock={handleReleaseBlock}
               onDeleteHall={handleDeleteHall}
+              hallPhotoUploadingId={hallPhotoUploadingId}
+              hallPhotoDeletingUrl={hallPhotoDeletingUrl}
+              onUploadHallPhoto={handleUploadHallPhoto}
+              onDeleteHallPhoto={handleDeleteHallPhoto}
               hallName={hallName}
               setHallName={setHallName}
               hallCapacity={hallCapacity}
@@ -1387,6 +1479,8 @@ function ManagerVenueContent() {
           {showSection("photos") && (
             <ManagerPhotosTab
               venue={venue}
+              halls={halls}
+              monthAvailability={monthAvailability}
               photoFile={photoFile}
               setPhotoFile={setPhotoFile}
               photoPreview={photoPreview}
@@ -1397,6 +1491,11 @@ function ManagerVenueContent() {
               onFileChange={handleFileChange}
               onUploadPhoto={handleUploadPhoto}
               onDeletePhoto={handleDeletePhoto}
+              hallPhotoUploadingId={hallPhotoUploadingId}
+              hallPhotoDeletingUrl={hallPhotoDeletingUrl}
+              onUploadHallPhoto={handleUploadHallPhoto}
+              onDeleteHallPhoto={handleDeleteHallPhoto}
+              onOpenHallSchedule={handleOpenHallSchedule}
             />
           )}
 

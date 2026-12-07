@@ -2,7 +2,19 @@
 
 import React, { useEffect, useState } from "react";
 import { Link, useRouter } from "@/lib/nav";
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Mail, MapPin, MessageSquare, Phone, ShieldCheck, Users } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Mail,
+  MapPin,
+  MessageSquare,
+  Phone,
+  ShieldCheck,
+  Users,
+  X,
+} from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatMonthYear, formatNumber } from "@/lib/format";
@@ -21,7 +33,12 @@ interface ServerHall {
   id: string;
   name: string;
   capacity: number;
+  setting?: "indoor" | "covered-outdoor" | "uncovered-outdoor";
+  notes?: string | null;
   pricePerDayEtb: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
+  photos?: string[] | null;
 }
 
 interface ServerPackage {
@@ -33,9 +50,32 @@ interface ServerPackage {
   pricingModel?: "flat" | "per_guest";
 }
 
-interface PublicAvailabilityDay {
+export interface PublicAvailabilityHall {
+  hallId: string;
+  free?: { fullDay: boolean; morning: boolean; evening: boolean };
+  fullDay?: boolean;
+  morning?: boolean;
+  evening?: boolean;
+}
+
+export interface PublicAvailabilityDay {
   date: string;
-  halls: Array<{ fullDay: boolean; morning: boolean; evening: boolean }>;
+  halls: PublicAvailabilityHall[];
+}
+
+export function readHallFree(entry: PublicAvailabilityHall | undefined) {
+  const source = entry?.free ?? entry;
+  return {
+    fullDay: Boolean(source?.fullDay),
+    morning: Boolean(source?.morning),
+    evening: Boolean(source?.evening),
+  };
+}
+
+function hallSettingLabel(setting?: ServerHall["setting"]) {
+  if (setting === "covered-outdoor") return "Covered outdoor";
+  if (setting === "uncovered-outdoor") return "Uncovered outdoor";
+  return "Indoor";
 }
 
 function dateKey(date: Date) {
@@ -61,10 +101,12 @@ export function VenueDetails({
   const [serverVenue, setServerVenue] = useState<any>(null);
   const [halls, setHalls] = useState<ServerHall[]>([]);
   const [serverPackages, setServerPackages] = useState<ServerPackage[]>([]);
-  const [heldDates, setHeldDates] = useState<string[]>([]);
   const [availabilityMonth, setAvailabilityMonth] = useState(monthKey(new Date()));
   const [availabilityDays, setAvailabilityDays] = useState<PublicAvailabilityDay[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityHallId, setAvailabilityHallId] = useState("");
+  const [hallPhotoIndex, setHallPhotoIndex] = useState<Record<string, number>>({});
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; caption: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -75,22 +117,25 @@ export function VenueDetails({
   const [inquiryFeedback, setInquiryFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const today = new Date();
+  const todayKey = dateKey(today);
+
+  useEffect(() => {
+    if (!lightboxPhoto) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxPhoto(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxPhoto]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setNotFound(false);
+    setAvailabilityHallId("");
 
-    const fromDate = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
-    const toDateObj = new Date(today.getFullYear(), today.getMonth(), 1);
-    toDateObj.setDate(toDateObj.getDate() + 59);
-    const toDate = toDateObj.toISOString().slice(0, 10);
-
-    Promise.all([
-      fetch(`/api/venues/${encodeURIComponent(venueId)}`),
-      fetch(`/api/venues/${encodeURIComponent(venueId)}/availability?from=${fromDate}&to=${toDate}`),
-    ])
-      .then(async ([venueRes, availRes]) => {
+    fetch(`/api/venues/${encodeURIComponent(venueId)}`)
+      .then(async (venueRes) => {
         if (cancelled) return;
         if (!venueRes.ok) {
           setNotFound(true);
@@ -100,21 +145,6 @@ export function VenueDetails({
         setServerVenue(vData.venue || null);
         setHalls(Array.isArray(vData.halls) ? vData.halls : []);
         setServerPackages(Array.isArray(vData.packages) ? vData.packages : []);
-
-        if (availRes.ok) {
-          const aData = await availRes.json();
-          const days = Array.isArray(aData.days) ? aData.days : [];
-          setAvailabilityDays(days);
-          const fullDates = days
-            .filter(
-              (d: any) =>
-                Array.isArray(d.halls) &&
-                d.halls.length > 0 &&
-                d.halls.every((h: any) => !h.fullDay && !h.morning && !h.evening)
-            )
-            .map((d: any) => d.date as string);
-          setHeldDates(fullDates);
-        }
       })
       .catch(() => {
         if (!cancelled && !catalogVenue) setNotFound(true);
@@ -133,7 +163,8 @@ export function VenueDetails({
     let cancelled = false;
     const cursor = new Date(`${availabilityMonth}T12:00:00`);
     const fromDate = monthKey(cursor);
-    const toDate = dateKey(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0, 12));
+    const toCursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 59, 12);
+    const toDate = dateKey(toCursor);
     setAvailabilityLoading(true);
 
     fetch(`/api/venues/${encodeURIComponent(venueId)}/availability?from=${fromDate}&to=${toDate}`)
@@ -158,16 +189,44 @@ export function VenueDetails({
   const availabilityLead = availabilityMonthStart.getDay();
   const availabilityByDate = new Map(availabilityDays.map((day) => [day.date, day]));
   const currentMonthKey = monthKey(today);
+  const availabilityMonthPrefix = availabilityMonth.slice(0, 7);
+  const shortMonthLabel = availabilityMonthStart.toLocaleDateString(
+    locale === "am" ? "am-ET" : "en-US",
+    { month: "short" }
+  );
 
   const shiftAvailabilityMonth = (offset: number) => {
     const next = new Date(availabilityMonthStart.getFullYear(), availabilityMonthStart.getMonth() + offset, 1, 12);
     setAvailabilityMonth(monthKey(next));
   };
 
+  const filterDayHalls = (day: PublicAvailabilityDay | undefined) => {
+    if (!day?.halls?.length) return [];
+    if (!availabilityHallId) return day.halls;
+    return day.halls.filter((h) => h.hallId === availabilityHallId);
+  };
+
+  const filteredHeldDates = availabilityDays
+    .filter((d) => {
+      const relevant = filterDayHalls(d);
+      return (
+        relevant.length > 0 &&
+        relevant.every((h) => {
+          const f = readHallFree(h);
+          return !f.fullDay && !f.morning && !f.evening;
+        })
+      );
+    })
+    .map((d) => d.date);
+
   const getAvailabilityStatus = (day: PublicAvailabilityDay | undefined) => {
-    if (!day?.halls?.length) return { kind: "unknown", free: 0, total: 0 } as const;
-    const total = day.halls.length * 3;
-    const free = day.halls.reduce((count, hall) => count + Number(hall.fullDay) + Number(hall.morning) + Number(hall.evening), 0);
+    const relevant = filterDayHalls(day);
+    if (!relevant.length) return { kind: "unknown", free: 0, total: 0 } as const;
+    const total = relevant.length * 3;
+    const free = relevant.reduce((count, hall) => {
+      const f = readHallFree(hall);
+      return count + Number(f.fullDay) + Number(f.morning) + Number(f.evening);
+    }, 0);
     return { kind: free === 0 ? "held" : free === total ? "open" : "partial", free, total } as const;
   };
 
@@ -329,16 +388,210 @@ export function VenueDetails({
           {halls.length > 0 && (
             <section className="card">
               <h2>Halls &amp; Spaces ({halls.length})</h2>
-              <div className="package-grid">
-                {halls.map((h) => (
-                  <article className="package-card" key={h.id}>
-                    <h3>{h.name}</h3>
-                    <p>{formatNumber(h.capacity, locale)} guests max</p>
-                    <strong>
-                      {h.pricePerDayEtb > 0 ? formatETB(h.pricePerDayEtb, locale) : "Price on request"}
-                    </strong>
-                  </article>
-                ))}
+              <div className="hall-cards-grid">
+                {halls.map((h) => {
+                  const photos = Array.isArray(h.photos) ? h.photos.filter(Boolean) : [];
+                  const activeIdx = Math.min(
+                    hallPhotoIndex[h.id] ?? 0,
+                    Math.max(0, photos.length - 1)
+                  );
+                  const activePhoto = photos[activeIdx] || null;
+                  const monthHallDays = availabilityDays
+                    .filter((d) => d.date.startsWith(availabilityMonthPrefix))
+                    .map((d) => ({
+                      date: d.date,
+                      entry: d.halls.find((item) => item.hallId === h.id),
+                    }))
+                    .filter((item) => Boolean(item.entry));
+                  const openDaysCount = monthHallDays.filter(({ entry }) => {
+                    const f = readHallFree(entry);
+                    return f.morning || f.evening || f.fullDay;
+                  }).length;
+                  const upcomingOpenDates = monthHallDays
+                    .filter(({ date, entry }) => {
+                      if (date < todayKey) return false;
+                      const f = readHallFree(entry);
+                      return f.morning || f.evening || f.fullDay;
+                    })
+                    .slice(0, 5);
+                  const selectedDayEntry = selectedDate
+                    ? availabilityByDate
+                        .get(selectedDate)
+                        ?.halls.find((item) => item.hallId === h.id)
+                    : undefined;
+                  const selectedFree = selectedDayEntry ? readHallFree(selectedDayEntry) : null;
+                  const isFilteredOnCalendar = availabilityHallId === h.id;
+
+                  return (
+                    <article
+                      className={`hall-card${isFilteredOnCalendar ? " is-highlighted" : ""}`}
+                      key={h.id}
+                    >
+                      <div className="hall-card-media">
+                        {activePhoto ? (
+                          <button
+                            type="button"
+                            className="hall-card-cover-btn"
+                            onClick={() =>
+                              setLightboxPhoto({
+                                url: activePhoto,
+                                caption: `${h.name} — Photo ${activeIdx + 1} of ${photos.length}`,
+                              })
+                            }
+                            aria-label={`View larger photo of ${h.name}`}
+                          >
+                            <img
+                              src={activePhoto}
+                              alt={`${h.name} photo ${activeIdx + 1}`}
+                              loading="lazy"
+                            />
+                            {photos.length > 1 && (
+                              <span className="hall-card-photo-count">
+                                {activeIdx + 1} / {photos.length}
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <div className="hall-card-media-empty">No hall photos yet</div>
+                        )}
+                        {photos.length > 1 && (
+                          <div className="hall-card-thumbs">
+                            {photos.map((photoUrl, idx) => (
+                              <button
+                                key={`${photoUrl}-${idx}`}
+                                type="button"
+                                className={`hall-card-thumb${idx === activeIdx ? " is-active" : ""}`}
+                                aria-label={`Show ${h.name} photo ${idx + 1}`}
+                                aria-pressed={idx === activeIdx}
+                                onClick={() =>
+                                  setHallPhotoIndex((prev) => ({ ...prev, [h.id]: idx }))
+                                }
+                              >
+                                <img
+                                  src={photoUrl}
+                                  alt={`${h.name} thumbnail ${idx + 1}`}
+                                  loading="lazy"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="hall-card-body">
+                        <div className="hall-card-header">
+                          <h3>{h.name}</h3>
+                          <span className="hall-setting-badge">
+                            {hallSettingLabel(h.setting)}
+                          </span>
+                        </div>
+
+                        <div className="hall-card-specs">
+                          <span>{formatNumber(h.capacity, locale)} guests max</span>
+                          <strong>
+                            {h.pricePerDayEtb > 0
+                              ? `${formatETB(h.pricePerDayEtb, locale)} / day`
+                              : "Price on request"}
+                          </strong>
+                        </div>
+
+                        {(Boolean(h.morningPriceEtb) || Boolean(h.eveningPriceEtb)) && (
+                          <div className="hall-card-slot-prices">
+                            {h.morningPriceEtb ? (
+                              <span>Morning: {formatETB(h.morningPriceEtb, locale)}</span>
+                            ) : null}
+                            {h.eveningPriceEtb ? (
+                              <span>Evening: {formatETB(h.eveningPriceEtb, locale)}</span>
+                            ) : null}
+                          </div>
+                        )}
+
+                        {h.notes && <p className="hall-card-notes">{h.notes}</p>}
+
+                        <div className="hall-availability-box">
+                          <div className="hall-availability-summary">
+                            <span>Availability</span>
+                            <strong>
+                              {availabilityLoading && monthHallDays.length === 0
+                                ? "Checking availability..."
+                                : monthHallDays.length > 0
+                                  ? openDaysCount > 0
+                                    ? `${openDaysCount} open days in ${shortMonthLabel}`
+                                    : `Fully booked in ${shortMonthLabel}`
+                                  : "Schedule ready"}
+                            </strong>
+                          </div>
+
+                          {selectedDate && selectedFree && (
+                            <div>
+                              <div className="hall-selected-date-label">
+                                On {formatDate(selectedDate, locale)}:
+                              </div>
+                              <div className="hall-slot-pills">
+                                {[
+                                  { label: "Full Day", open: selectedFree.fullDay },
+                                  { label: "Morning (8–14)", open: selectedFree.morning },
+                                  { label: "Evening (15–22)", open: selectedFree.evening },
+                                ].map((slot) => (
+                                  <span
+                                    key={slot.label}
+                                    className={`hall-slot-pill ${slot.open ? "is-open" : "is-booked"}`}
+                                  >
+                                    {slot.label}: {slot.open ? "Open" : "Booked"}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {upcomingOpenDates.length > 0 && (
+                            <div className="hall-upcoming-dates">
+                              {upcomingOpenDates.map(({ date }) => (
+                                <button
+                                  key={date}
+                                  type="button"
+                                  className={`hall-date-chip${selectedDate === date ? " is-active" : ""}`}
+                                  onClick={() => {
+                                    setSelectedDate(date);
+                                    setAvailabilityHallId(h.id);
+                                  }}
+                                >
+                                  {new Date(`${date}T12:00:00`).toLocaleDateString(
+                                    locale === "am" ? "am-ET" : "en-US",
+                                    { month: "short", day: "numeric" }
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="hall-card-actions">
+                          <button
+                            type="button"
+                            className={`btn ${isFilteredOnCalendar ? "btn-primary" : "btn-secondary"}`}
+                            onClick={() =>
+                              setAvailabilityHallId(isFilteredOnCalendar ? "" : h.id)
+                            }
+                          >
+                            {isFilteredOnCalendar ? "Filtered on calendar" : "View calendar"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() =>
+                              router.push(
+                                `/bookings/new?venue=${venue.id}&hallId=${h.id}${selectedDate ? `&date=${selectedDate}` : ""}`
+                              )
+                            }
+                          >
+                            Book this hall
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -520,8 +773,25 @@ export function VenueDetails({
             <CalendarDays size={18} aria-hidden="true" />
             {t("availability", locale)}
           </h2>
+          {halls.length > 1 && (
+            <div className="availability-hall-filter">
+              <select
+                className="field"
+                aria-label="Filter availability by hall"
+                value={availabilityHallId}
+                onChange={(e) => setAvailabilityHallId(e.target.value)}
+              >
+                <option value="">All halls ({halls.length})</option>
+                {halls.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {calendar ? (
-            calendar({ selectedDate, onSelectDate: setSelectedDate, heldDates, venueId: venue.id })
+            calendar({ selectedDate, onSelectDate: setSelectedDate, heldDates: filteredHeldDates, venueId: venue.id })
           ) : (
             <>
               <div className="availability-month-toolbar">
@@ -545,7 +815,7 @@ export function VenueDetails({
                   const day = i + 1;
                   const date = dateKey(new Date(availabilityMonthStart.getFullYear(), availabilityMonthStart.getMonth(), day, 12));
                   const status = getAvailabilityStatus(availabilityByDate.get(date));
-                  const past = date < today.toISOString().slice(0, 10);
+                  const past = date < todayKey;
                   const unavailable = status.kind === "held" || status.kind === "unknown";
                   return (
                     <button
@@ -575,7 +845,11 @@ export function VenueDetails({
               <button
                 type="button"
                 className="btn btn-primary full-width"
-                onClick={() => router.push(`/bookings/new?venue=${venue.id}&date=${selectedDate}`)}
+                onClick={() =>
+                  router.push(
+                    `/bookings/new?venue=${venue.id}&date=${selectedDate}${availabilityHallId ? `&hallId=${availabilityHallId}` : ""}`
+                  )
+                }
               >
                 {t("requestBooking", locale)} · {formatDate(selectedDate, locale)}
               </button>
@@ -586,6 +860,29 @@ export function VenueDetails({
           )}
         </aside>
       </div>
+
+      {lightboxPhoto && (
+        <div
+          className="hall-lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxPhoto.caption}
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <div className="hall-lightbox-dialog" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="hall-lightbox-close"
+              aria-label="Close photo preview"
+              onClick={() => setLightboxPhoto(null)}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+            <img src={lightboxPhoto.url} alt={lightboxPhoto.caption} />
+            <p className="hall-lightbox-caption">{lightboxPhoto.caption}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

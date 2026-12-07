@@ -30,6 +30,7 @@ import { checkVenueAccess, getVenueForAccount, isPlatformOpsRole } from "./venue
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
 import { ensurePartnerCreditWallet } from "./credit-service";
 import { hasActiveReceivingAccount } from "./receiving-account-service";
+import { normalizeVenuePhotos, normalizeVenuePhotoUrl } from "../storage/s3";
 import {
   assertPartnerSubscriptionUnlocked,
   assertPartnerSubscriptionUnlockedForAccount,
@@ -204,7 +205,7 @@ export async function createVenue(input: CreateVenueInput): Promise<Venue> {
     return venue;
   });
 
-  return created;
+  return normalizeVenuePhotos(created);
 }
 
 /**
@@ -213,7 +214,7 @@ export async function createVenue(input: CreateVenueInput): Promise<Venue> {
 export async function getVenueById(id: string): Promise<Venue | null> {
   const db = getDb();
   const [venue] = await db.select().from(venues).where(eq(venues.id, id)).limit(1);
-  return venue ?? null;
+  return venue ? normalizeVenuePhotos(venue) : null;
 }
 
 /**
@@ -222,7 +223,7 @@ export async function getVenueById(id: string): Promise<Venue | null> {
 export async function getVenueByManagerId(managerId: string): Promise<Venue | null> {
   const db = getDb();
   const [venue] = await db.select().from(venues).where(eq(venues.managerId, managerId)).limit(1);
-  return venue ?? null;
+  return venue ? normalizeVenuePhotos(venue) : null;
 }
 
 /**
@@ -286,7 +287,9 @@ export async function updateVenue(
     updatePayload.amenities = updates.amenities.filter((item): item is string => typeof item === "string");
   }
   if (Array.isArray(updates.photos)) {
-    updatePayload.photos = updates.photos.filter((item): item is string => typeof item === "string");
+    updatePayload.photos = updates.photos
+      .filter((item): item is string => typeof item === "string")
+      .map(normalizeVenuePhotoUrl);
   }
 
   if (updates.managementMode !== undefined || updates.listingStatus !== undefined) {
@@ -437,7 +440,7 @@ export async function updateVenue(
     metadata: { fields: Object.keys(updates) },
   });
 
-  return updated;
+  return normalizeVenuePhotos(updated);
 }
 
 /**
@@ -543,7 +546,8 @@ export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue
       desc(venues.createdAt)
     );
 
-  return conditions.length > 0 ? await baseQuery.where(and(...conditions)) : await baseQuery;
+  const rows = conditions.length > 0 ? await baseQuery.where(and(...conditions)) : await baseQuery;
+  return rows.map(normalizeVenuePhotos);
 }
 
 /**
@@ -567,12 +571,15 @@ export async function addVenuePhoto(
   }
   await assertPartnerSubscriptionUnlockedForAccount("venue", venueId, managerId);
 
+  const normalizedPhotoUrl = normalizeVenuePhotoUrl(photoUrl);
   const existingPhotos = Array.isArray(venue.photos) ? venue.photos : [];
-  if (existingPhotos.includes(photoUrl)) {
-    return venue;
+  if (
+    existingPhotos.some((p) => p === normalizedPhotoUrl || normalizeVenuePhotoUrl(p) === normalizedPhotoUrl)
+  ) {
+    return normalizeVenuePhotos(venue);
   }
 
-  const updatedPhotos = [...existingPhotos, photoUrl];
+  const updatedPhotos = [...existingPhotos, normalizedPhotoUrl];
   const db = getDb();
   const [updated] = await db
     .update(venues)
@@ -589,10 +596,10 @@ export async function addVenuePhoto(
     action: "venue.photo_concierge_added",
     targetType: "venue",
     targetId: venueId,
-    metadata: { photoUrl },
+    metadata: { photoUrl: normalizedPhotoUrl },
   });
 
-  return updated;
+  return normalizeVenuePhotos(updated);
 }
 
 /**
@@ -615,8 +622,11 @@ export async function removeVenuePhoto(
   }
   await assertPartnerSubscriptionUnlockedForAccount("venue", venueId, managerId);
 
+  const normalizedTarget = normalizeVenuePhotoUrl(photoUrl);
   const existingPhotos = Array.isArray(venue.photos) ? venue.photos : [];
-  const updatedPhotos = existingPhotos.filter((p) => p !== photoUrl);
+  const updatedPhotos = existingPhotos.filter(
+    (p) => p !== photoUrl && normalizeVenuePhotoUrl(p) !== normalizedTarget
+  );
 
   const db = getDb();
   const [updated] = await db
@@ -634,9 +644,9 @@ export async function removeVenuePhoto(
     action: "venue.photo_concierge_removed",
     targetType: "venue",
     targetId: venueId,
-    metadata: { photoUrl },
+    metadata: { photoUrl: normalizedTarget },
   });
 
-  return updated;
+  return normalizeVenuePhotos(updated);
 }
 

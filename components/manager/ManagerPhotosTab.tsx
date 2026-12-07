@@ -1,11 +1,14 @@
 "use client";
 
 import React from "react";
-import { Image as ImageIcon, Trash2, Upload, X } from "lucide-react";
-import type { Venue } from "./types";
+import { Calendar, DoorOpen, Image as ImageIcon, Trash2, Upload, X } from "lucide-react";
+import { HallPhotoManager, summarizeHallMonthAvailability } from "./HallPhotoManager";
+import type { Hall, MonthAvailabilityDay, Venue } from "./types";
 
 interface ManagerPhotosTabProps {
   venue: Venue;
+  halls: Hall[];
+  monthAvailability: MonthAvailabilityDay[];
   photoFile: File | null;
   setPhotoFile: (file: File | null) => void;
   photoPreview: string | null;
@@ -16,10 +19,17 @@ interface ManagerPhotosTabProps {
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onUploadPhoto: (e: React.FormEvent) => void;
   onDeletePhoto: (photoUrl: string) => void;
+  hallPhotoUploadingId: string | null;
+  hallPhotoDeletingUrl: string | null;
+  onUploadHallPhoto: (hallId: string, file: File) => Promise<boolean>;
+  onDeleteHallPhoto: (hallId: string, photoUrl: string) => void;
+  onOpenHallSchedule: (hall: Hall) => void;
 }
 
 export function ManagerPhotosTab({
   venue,
+  halls,
+  monthAvailability,
   photoFile,
   setPhotoFile,
   photoPreview,
@@ -30,9 +40,15 @@ export function ManagerPhotosTab({
   onFileChange,
   onUploadPhoto,
   onDeletePhoto,
+  hallPhotoUploadingId,
+  hallPhotoDeletingUrl,
+  onUploadHallPhoto,
+  onDeleteHallPhoto,
+  onOpenHallSchedule,
 }: ManagerPhotosTabProps) {
   return (
-    <div className="card" style={{ padding: "24px" }}>
+    <div style={{ display: "grid", gap: "22px" }}>
+      <div className="card" style={{ padding: "24px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
         <div>
           <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -216,6 +232,97 @@ export function ManagerPhotosTab({
           </button>
         </div>
       </form>
+      </div>
+
+      {/* Per-Hall Photos & Monthly Availability */}
+      <div className="card" style={{ padding: "24px" }}>
+        <div style={{ marginBottom: "18px" }}>
+          <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
+            <DoorOpen size={20} style={{ color: "var(--teal)" }} />
+            Hall Photos &amp; Availability ({halls.length})
+          </h3>
+          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
+            Each hall is its own bookable space with dedicated showcase photos and live availability.
+          </p>
+        </div>
+
+        {halls.length === 0 ? (
+          <div
+            style={{
+              textAlign: "center",
+              padding: "28px 16px",
+              background: "var(--paper)",
+              borderRadius: "10px",
+              border: "1px dashed var(--line)",
+            }}
+          >
+            <DoorOpen size={26} style={{ color: "var(--muted)", margin: "0 auto 8px" }} />
+            <p style={{ margin: 0, fontWeight: 600 }}>No halls added yet</p>
+            <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
+              Add your halls in the Halls &amp; Spaces tab first to upload per-hall photos.
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: "18px" }}>
+            {halls.map((hall) => {
+              const summary = summarizeHallMonthAvailability(hall.id, monthAvailability);
+              return (
+                <div
+                  key={hall.id}
+                  style={{
+                    padding: "18px",
+                    background: "var(--paper)",
+                    borderRadius: "10px",
+                    border: "1px solid var(--line)",
+                  }}
+                >
+                  <HallPhotoManager
+                    hall={hall}
+                    uploading={hallPhotoUploadingId === hall.id}
+                    deletingUrl={hallPhotoDeletingUrl}
+                    onUpload={onUploadHallPhoto}
+                    onDelete={onDeleteHallPhoto}
+                    availabilityBadge={
+                      summary.totalDays > 0 ? (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            color: summary.openDays > 0 ? "var(--teal-dark)" : "#c53030",
+                            background: summary.openDays > 0 ? "#e8f5ee" : "#fff5f5",
+                            border: `1px solid ${summary.openDays > 0 ? "#bfe3cd" : "#f0c2c2"}`,
+                            borderRadius: "6px",
+                            padding: "2px 8px",
+                          }}
+                        >
+                          <Calendar size={12} aria-hidden="true" />
+                          {summary.openDays > 0
+                            ? `${summary.openDays} / ${summary.totalDays} days open this month`
+                            : "No days left open this month"}
+                        </span>
+                      ) : null
+                    }
+                    headerActions={
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: "6px 10px", fontSize: "12px" }}
+                        onClick={() => onOpenHallSchedule(hall)}
+                      >
+                        <Calendar size={13} aria-hidden="true" />
+                        Manage Schedule
+                      </button>
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -44,6 +44,10 @@ export interface Hall {
   capacity: number;
   setting: HallSetting;
   notes: string | null;
+  pricePerDayEtb?: number;
+  morningPriceEtb?: number | null;
+  eveningPriceEtb?: number | null;
+  photos?: string[] | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -72,7 +76,13 @@ export interface VenueCalendar {
   from: string;
   to: string;
   dayParts: { key: DayPartKey; start: string; end: string }[];
-  halls: { id: string; name: string; capacity: number; setting: HallSetting }[];
+  halls: {
+    id: string;
+    name: string;
+    capacity: number;
+    setting: HallSetting;
+    photos?: string[] | null;
+  }[];
   days: CalendarDay[];
 }
 
