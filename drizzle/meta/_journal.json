@@ -127,6 +127,13 @@
       "when": 1796316176957,
       "tag": "0017_amusing_giant_man",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796643600930,
+      "tag": "0018_sturdy_ironclad",
+      "breakpoints": true
     }
   ]
 }

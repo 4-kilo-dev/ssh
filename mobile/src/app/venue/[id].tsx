@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useChats, useVenue, useVenueCalendar } from "@/api/queries";
+import { absoluteUrl } from "@/config";
 import { firstFreeDate, stripDays } from "@/features/availability";
 import { SETTING_ICON } from "@/features/hallSetting";
 import { useLocale } from "@/i18n";
@@ -123,19 +124,44 @@ export default function VenueScreen() {
         {/* Halls */}
         {halls.length > 0 ? (
           <Section title={t("halls")}>
-            {halls.map((h) => (
-              <Card key={h.id} style={styles.hallRow}>
-                <Icon name={SETTING_ICON[h.setting]} size={22} color={colors.teal} />
-                <View style={layout.flex}>
-                  <Text variant="label">{h.name}</Text>
-                  <Text variant="caption">
-                    {t(`setting_${h.setting}`)}
-                    {h.notes ? ` · ${h.notes}` : ""}
-                  </Text>
-                </View>
-                <Text variant="label">{t("guestsCount", { n: h.capacity })}</Text>
-              </Card>
-            ))}
+            {halls.map((h) => {
+              const hallCover =
+                Array.isArray(h.photos) && h.photos[0] ? absoluteUrl(h.photos[0]) : null;
+              const hallDays = (calendarQ.data?.days ?? []).flatMap((d) => {
+                const entry = d.halls.find((item) => item.hallId === h.id);
+                return entry ? [{ date: d.date, entry }] : [];
+              });
+              const hallOpenDays = hallDays.filter(
+                ({ entry }) =>
+                  entry.free.morning || entry.free.evening || entry.free.fullDay
+              );
+              const nextOpen = hallOpenDays[0]?.date ?? null;
+
+              return (
+                <Card key={h.id} style={styles.hallRow}>
+                  {hallCover ? (
+                    <RemoteImage uri={hallCover} style={styles.hallThumb} />
+                  ) : (
+                    <Icon name={SETTING_ICON[h.setting]} size={22} color={colors.teal} />
+                  )}
+                  <View style={layout.flex}>
+                    <Text variant="label">{h.name}</Text>
+                    <Text variant="caption">
+                      {t(`setting_${h.setting}`)}
+                      {h.notes ? ` · ${h.notes}` : ""}
+                    </Text>
+                    {hallDays.length > 0 ? (
+                      <Text variant="caption" color={hallOpenDays.length > 0 ? colors.teal : colors.muted}>
+                        {hallOpenDays.length > 0
+                          ? `${hallOpenDays.length} open days · Next: ${nextOpen}`
+                          : t("noFreeDates")}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text variant="label">{t("guestsCount", { n: h.capacity })}</Text>
+                </Card>
+              );
+            })}
           </Section>
         ) : null}
 
@@ -199,6 +225,7 @@ const styles = StyleSheet.create({
   hint: { marginTop: 2 },
   loader: { marginVertical: space.lg },
   hallRow: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
+  hallThumb: { width: 56, height: 44, borderRadius: radius.sm },
   amenity: {
     flexDirection: "row",
     alignItems: "center",

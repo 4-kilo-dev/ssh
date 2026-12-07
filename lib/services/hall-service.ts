@@ -15,6 +15,12 @@ import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
 import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
+import {
+  deleteFromS3,
+  extractHallMediaKey,
+  normalizeHallPhotos,
+  normalizeHallPhotoUrl,
+} from "../storage/s3";
 
 export interface CreateHallInput {
   venueId: string;
@@ -25,6 +31,7 @@ export interface CreateHallInput {
   pricePerDayEtb?: number;
   morningPriceEtb?: number | null;
   eveningPriceEtb?: number | null;
+  photos?: string[];
 }
 
 const ALLOWED_HALL_SETTINGS = new Set<HallSetting>([
@@ -41,6 +48,7 @@ export interface UpdateHallInput {
   pricePerDayEtb?: number;
   morningPriceEtb?: number | null;
   eveningPriceEtb?: number | null;
+  photos?: string[];
 }
 
 function validateEtbPrice(value: unknown, field: string): number {
@@ -103,6 +111,12 @@ export async function createHall(
     throw new Error(`Hall with name '${trimmedName}' already exists in this venue`);
   }
 
+  const normalizedPhotos = Array.isArray(input.photos)
+    ? input.photos
+        .filter((item): item is string => typeof item === "string")
+        .map(normalizeHallPhotoUrl)
+    : undefined;
+
   const [created] = await db
     .insert(halls)
     .values({
@@ -114,6 +128,7 @@ export async function createHall(
       pricePerDayEtb,
       morningPriceEtb,
       eveningPriceEtb,
+      ...(normalizedPhotos !== undefined ? { photos: normalizedPhotos } : {}),
     })
     .returning();
 
@@ -126,7 +141,7 @@ export async function createHall(
     metadata: { name: created.name, capacity: created.capacity, pricePerDayEtb },
   });
 
-  return created;
+  return normalizeHallPhotos(created);
 }
 
 /**
@@ -135,7 +150,7 @@ export async function createHall(
 export async function getHallById(id: string): Promise<Hall | null> {
   const db = getDb();
   const [hall] = await db.select().from(halls).where(eq(halls.id, id)).limit(1);
-  return hall ?? null;
+  return hall ? normalizeHallPhotos(hall) : null;
 }
 
 /**
@@ -143,11 +158,12 @@ export async function getHallById(id: string): Promise<Hall | null> {
  */
 export async function getHallsByVenueId(venueId: string): Promise<Hall[]> {
   const db = getDb();
-  return await db
+  const rows = await db
     .select()
     .from(halls)
     .where(eq(halls.venueId, venueId))
     .orderBy(halls.name);
+  return rows.map(normalizeHallPhotos);
 }
 
 /**
@@ -228,6 +244,13 @@ export async function updateHall(
       ...(updates.eveningPriceEtb !== undefined
         ? { eveningPriceEtb: updates.eveningPriceEtb }
         : {}),
+      ...(Array.isArray(updates.photos)
+        ? {
+            photos: updates.photos
+              .filter((item): item is string => typeof item === "string")
+              .map(normalizeHallPhotoUrl),
+          }
+        : {}),
       updatedAt: new Date(),
     })
     .where(eq(halls.id, hallId))
@@ -242,7 +265,114 @@ export async function updateHall(
     metadata: { fields: Object.keys(updates) },
   });
 
-  return updated;
+  return normalizeHallPhotos(updated);
+}
+
+async function requireHallPhotoAccess(
+  venueId: string,
+  hallId: string,
+  managerId: string,
+  callerRole?: string
+): Promise<Hall> {
+  const hall = await getHallById(hallId);
+  if (!hall || hall.venueId !== venueId) {
+    throw new Error("Hall not found");
+  }
+
+  const venue = await getVenueById(venueId);
+  const access = venue
+    ? await checkVenueAccess(venueId, managerId, "manager")
+    : { authorized: false };
+  if (!venue || (!access.authorized && callerRole !== "super_admin")) {
+    throw new Error("Unauthorized: caller is not the owner of this venue");
+  }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venueId, managerId);
+
+  return hall;
+}
+
+/**
+ * Appends a photo URL to a hall's photos array.
+ */
+export async function addHallPhoto(
+  venueId: string,
+  hallId: string,
+  managerId: string,
+  photoUrl: string,
+  callerRole?: string
+): Promise<Hall> {
+  const hall = await requireHallPhotoAccess(venueId, hallId, managerId, callerRole);
+
+  const normalizedPhotoUrl = normalizeHallPhotoUrl(photoUrl);
+  const existingPhotos = Array.isArray(hall.photos) ? hall.photos : [];
+  if (
+    existingPhotos.some(
+      (p) => p === normalizedPhotoUrl || normalizeHallPhotoUrl(p) === normalizedPhotoUrl
+    )
+  ) {
+    return normalizeHallPhotos(hall);
+  }
+
+  const db = getDb();
+  const [updated] = await db
+    .update(halls)
+    .set({
+      photos: [...existingPhotos, normalizedPhotoUrl],
+      updatedAt: new Date(),
+    })
+    .where(eq(halls.id, hallId))
+    .returning();
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId,
+    action: "hall.photo_concierge_added",
+    targetType: "hall",
+    targetId: hallId,
+    metadata: { photoUrl: normalizedPhotoUrl },
+  });
+
+  return normalizeHallPhotos(updated);
+}
+
+/**
+ * Removes a photo URL from a hall's photos array.
+ */
+export async function removeHallPhoto(
+  venueId: string,
+  hallId: string,
+  managerId: string,
+  photoUrl: string,
+  callerRole?: string
+): Promise<Hall> {
+  const hall = await requireHallPhotoAccess(venueId, hallId, managerId, callerRole);
+
+  const normalizedTarget = normalizeHallPhotoUrl(photoUrl);
+  const existingPhotos = Array.isArray(hall.photos) ? hall.photos : [];
+  const updatedPhotos = existingPhotos.filter(
+    (p) => p !== photoUrl && normalizeHallPhotoUrl(p) !== normalizedTarget
+  );
+
+  const db = getDb();
+  const [updated] = await db
+    .update(halls)
+    .set({
+      photos: updatedPhotos,
+      updatedAt: new Date(),
+    })
+    .where(eq(halls.id, hallId))
+    .returning();
+
+  await logConciergeActionIfPlatformStaff({
+    actorId: managerId,
+    venueId,
+    action: "hall.photo_concierge_removed",
+    targetType: "hall",
+    targetId: hallId,
+    metadata: { photoUrl: normalizedTarget },
+  });
+
+  return normalizeHallPhotos(updated);
 }
 
 /**
@@ -264,6 +394,18 @@ export async function deleteHall(hallId: string, managerId: string): Promise<voi
 
   const db = getDb();
   await db.delete(halls).where(eq(halls.id, hallId));
+
+  const hallPrefix = `venues/${venue.id}/halls/${hall.id}/`;
+  for (const photoUrl of Array.isArray(hall.photos) ? hall.photos : []) {
+    try {
+      const key = typeof photoUrl === "string" ? extractHallMediaKey(photoUrl) : null;
+      if (key && key.startsWith(hallPrefix)) {
+        await deleteFromS3(key);
+      }
+    } catch {
+      // Best-effort S3 cleanup after hall deletion
+    }
+  }
 
   await logConciergeActionIfPlatformStaff({
     actorId: managerId,

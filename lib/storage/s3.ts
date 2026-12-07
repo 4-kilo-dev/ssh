@@ -271,12 +271,10 @@ export async function deleteFromS3(key: string): Promise<boolean> {
 }
 
 const VENUE_MEDIA_KEY_RE = /^venues\/[0-9a-fA-F-]{36}\/[a-zA-Z0-9._-]+$/;
+const HALL_MEDIA_KEY_RE =
+  /^venues\/[0-9a-fA-F-]{36}\/halls\/[0-9a-fA-F-]{36}\/[a-zA-Z0-9._-]+$/;
 
-/**
- * Extracts a validated venue S3 object key (`venues/<uuid>/<filename>`) from either
- * a direct S3/MinIO URL or a normalized `/api/media/venues/...` proxy URL.
- */
-export function extractVenueMediaKey(rawUrl: string): string | null {
+function extractMediaPathname(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.includes("..")) return null;
 
@@ -291,12 +289,38 @@ export function extractVenueMediaKey(rawUrl: string): string | null {
     pathname = trimmed.slice("/api/media/".length);
   }
 
-  const clean = pathname.replace(/^\/+/, "");
+  return pathname.replace(/^\/+/, "");
+}
+
+/**
+ * Extracts a validated venue S3 object key (`venues/<uuid>/<filename>`) from either
+ * a direct S3/MinIO URL or a normalized `/api/media/venues/...` proxy URL.
+ */
+export function extractVenueMediaKey(rawUrl: string): string | null {
+  const clean = extractMediaPathname(rawUrl);
+  if (!clean) return null;
+
   const match = /(venues\/[0-9a-fA-F-]{36}\/[a-zA-Z0-9._-]+)$/.exec(clean);
   if (!match) return null;
 
   const key = match[1];
   return VENUE_MEDIA_KEY_RE.test(key) ? key : null;
+}
+
+/**
+ * Extracts a validated hall S3 object key (`venues/<venueId>/halls/<hallId>/<filename>`)
+ * from either a direct S3/MinIO URL or a normalized `/api/media/venues/.../halls/...` proxy URL.
+ */
+export function extractHallMediaKey(rawUrl: string): string | null {
+  const clean = extractMediaPathname(rawUrl);
+  if (!clean) return null;
+
+  const match =
+    /(venues\/[0-9a-fA-F-]{36}\/halls\/[0-9a-fA-F-]{36}\/[a-zA-Z0-9._-]+)$/.exec(clean);
+  if (!match) return null;
+
+  const key = match[1];
+  return HALL_MEDIA_KEY_RE.test(key) ? key : null;
 }
 
 /**
@@ -313,6 +337,18 @@ export function normalizeVenuePhotoUrl(rawUrl: string): string {
 }
 
 /**
+ * Upgrades plain HTTP S3/MinIO hall photo URLs to same-origin `/api/media/...` URLs,
+ * preserving `/images/...`, `/api/media/...`, and `https://...` URLs.
+ */
+export function normalizeHallPhotoUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith("http://")) return trimmed;
+
+  const key = extractHallMediaKey(trimmed) ?? extractVenueMediaKey(trimmed);
+  return key ? `/api/media/${key}` : trimmed;
+}
+
+/**
  * Normalizes a venue's `photos` array cleanly without mutating the source object.
  */
 export function normalizeVenuePhotos<T extends { photos?: string[] | null }>(venue: T): T {
@@ -321,6 +357,19 @@ export function normalizeVenuePhotos<T extends { photos?: string[] | null }>(ven
     ...venue,
     photos: venue.photos.map((photo) =>
       typeof photo === "string" ? normalizeVenuePhotoUrl(photo) : photo
+    ),
+  };
+}
+
+/**
+ * Normalizes a hall's `photos` array cleanly without mutating the source object.
+ */
+export function normalizeHallPhotos<T extends { photos?: string[] | null }>(hall: T): T {
+  if (!Array.isArray(hall.photos)) return hall;
+  return {
+    ...hall,
+    photos: hall.photos.map((photo) =>
+      typeof photo === "string" ? normalizeHallPhotoUrl(photo) : photo
     ),
   };
 }

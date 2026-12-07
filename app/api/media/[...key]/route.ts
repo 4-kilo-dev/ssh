@@ -3,6 +3,8 @@ import { getFromS3 } from "@/lib/storage/s3";
 
 const SAFE_SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;
 const VENUE_MEDIA_KEY_RE = /^venues\/[0-9a-fA-F-]{36}\/[a-zA-Z0-9._-]+$/;
+const HALL_MEDIA_KEY_RE =
+  /^venues\/[0-9a-fA-F-]{36}\/halls\/[0-9a-fA-F-]{36}\/[a-zA-Z0-9._-]+$/;
 
 type RouteParams = {
   params: Promise<{ key: string[] }>;
@@ -13,14 +15,14 @@ export async function GET(_req: Request, { params }: RouteParams) {
     const { key: segments } = await params;
     if (
       !Array.isArray(segments) ||
-      segments.length !== 3 ||
+      (segments.length !== 3 && segments.length !== 5) ||
       segments.some((seg) => !SAFE_SEGMENT_RE.test(seg) || seg.includes(".."))
     ) {
       return NextResponse.json({ error: "Invalid media key" }, { status: 400 });
     }
 
     const key = segments.join("/");
-    if (!VENUE_MEDIA_KEY_RE.test(key) || key.includes("..")) {
+    if ((!VENUE_MEDIA_KEY_RE.test(key) && !HALL_MEDIA_KEY_RE.test(key)) || key.includes("..")) {
       return NextResponse.json({ error: "Invalid media key" }, { status: 400 });
     }
 

@@ -12,6 +12,7 @@ import { FormState, type FormStatus } from "@/components/StatePatterns";
 import { StatusBadge } from "@/components/StatusBadge";
 import { venueImage } from "@/lib/images";
 import { PageHeading } from "./shared";
+import { type PublicAvailabilityDay, readHallFree } from "./VenueDetails";
 
 interface ServerHall {
   id: string;
@@ -94,34 +95,35 @@ export function BookingRequestForm() {
           const nextPkgs: ServerPackage[] = Array.isArray(data.packages) ? data.packages : [];
           setPackages(nextPkgs);
 
+          const requestedHallId = params.get("hallId") || params.get("hall");
           const matchedPkg =
             nextPkgs.find((p) => p.id === params.get("packageId")) ||
             nextPkgs.find((p) => p.name === params.get("package")) ||
             nextPkgs[0];
-          if (matchedPkg) {
-            setPackageName(matchedPkg.name);
-            if (matchedPkg.hallId && nextHalls.some((h) => h.id === matchedPkg.hallId)) {
-              setSelectedHallId(matchedPkg.hallId);
-            } else if (nextHalls[0]) {
-              setSelectedHallId(nextHalls[0].id);
-            }
-          } else {
-            setPackageName("Standard Hall Reservation");
-            if (nextHalls[0]) setSelectedHallId(nextHalls[0].id);
+          setPackageName(matchedPkg ? matchedPkg.name : "Standard Hall Reservation");
+          if (requestedHallId && nextHalls.some((h) => h.id === requestedHallId)) {
+            setSelectedHallId(requestedHallId);
+          } else if (matchedPkg?.hallId && nextHalls.some((h) => h.id === matchedPkg.hallId)) {
+            setSelectedHallId(matchedPkg.hallId);
+          } else if (nextHalls[0]) {
+            setSelectedHallId(nextHalls[0].id);
           }
         }
         if (aRes.ok) {
           const aData = await aRes.json();
-          const days = Array.isArray(aData.days) ? aData.days : [];
+          const days: PublicAvailabilityDay[] = Array.isArray(aData.days) ? aData.days : [];
           setHeldDates(
             days
               .filter(
-                (d: any) =>
+                (d) =>
                   Array.isArray(d.halls) &&
                   d.halls.length > 0 &&
-                  d.halls.every((h: any) => !h.fullDay && !h.morning && !h.evening)
+                  d.halls.every((h) => {
+                    const f = readHallFree(h);
+                    return !f.fullDay && !f.morning && !f.evening;
+                  })
               )
-              .map((d: any) => d.date as string)
+              .map((d) => d.date)
           );
         }
       })
