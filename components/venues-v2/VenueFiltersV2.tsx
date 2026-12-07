@@ -63,8 +63,16 @@ export function VenueFiltersV2({ locale, controller, idPrefix, showSearch = fals
 
     <fieldset className="v2-group">
       <legend className="v2-legend">{tv2("fDate", locale)}</legend>
-      <label className="sr-only" htmlFor={id("date")}>{tv2("fDate", locale)}</label>
-      <input id={id("date")} className="field" type="date" value={filters.date} onChange={(event) => update("date", event.target.value)} />
+      <div className="v2-date-range">
+        <div>
+          <label htmlFor={id("date-from")}>{tv2("fDateFrom", locale)}</label>
+          <input id={id("date-from")} className="field" type="date" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(event) => update("dateFrom", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor={id("date-to")}>{tv2("fDateTo", locale)}</label>
+          <input id={id("date-to")} className="field" type="date" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(event) => update("dateTo", event.target.value)} />
+        </div>
+      </div>
     </fieldset>
 
     <fieldset className="v2-group">

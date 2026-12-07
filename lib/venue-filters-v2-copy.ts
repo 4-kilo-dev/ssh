@@ -6,7 +6,7 @@ import type { Locale } from "./i18n";
  * now; add translations to `am` when they are ready.
  */
 const en = {
-  fVenueType: "Venue type", fLocation: "Location", fIncludeNearby: "Include nearby areas", fDate: "Date availability",
+  fVenueType: "Venue type", fLocation: "Location", fIncludeNearby: "Include nearby areas", fDate: "Date availability", fDateFrom: "From", fDateTo: "To",
   fGuests: "Guest capacity", fPrice: "Price range", fSetting: "Setting", fAmenities: "Amenities", fQuick: "Quick filters",
   fSort: "Sort by", fView: "Results view", fSheetTitle: "Filter venues", fNoNearby: "Pick a location to include nearby areas.",
   viewList: "List", viewImages: "Images", viewMap: "Map",

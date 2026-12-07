@@ -28,6 +28,8 @@
 .v2-chip[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
 .v2-price-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .v2-price-pair label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.v2-date-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.v2-date-range label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
 .v2-filters .field { min-height: 40px; font-size: 14px; }
 .v2-clear { margin-top: 14px; }
 .v2-search { position: relative; }

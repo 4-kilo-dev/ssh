@@ -36,6 +36,22 @@ export type VenueFilters = {
 
 export const emptyVenueFilters: VenueFilters = { query: "", area: "", date: "", capacity: "", minimum: "", maximum: "", type: "", amenity: "" };
 
+/** A venue is available only when no reserved or confirmed booking falls in the requested range. */
+export function isVenueAvailableForDateRange(venue: Venue, bookings: Booking[], startDate: string, endDate: string): boolean {
+  const first = startDate || endDate;
+  const last = endDate || startDate;
+  if (!first && !last) return true;
+
+  const rangeStart = first <= last ? first : last;
+  const rangeEnd = first <= last ? last : first;
+  return !bookings.some((booking) =>
+    booking.venueId === venue.id &&
+    booking.eventDate >= rangeStart &&
+    booking.eventDate <= rangeEnd &&
+    (booking.status === "Reserved" || booking.status === "Confirmed"),
+  );
+}
+
 /** The web app's venue filter predicate, verbatim. */
 export function matchesVenueFilters(venue: Venue, bookings: Booking[], filters: VenueFilters): boolean {
   const searchMatch = `${venue.name} ${venue.area} ${venue.type} ${venue.description}`.toLowerCase().includes(filters.query.toLowerCase());

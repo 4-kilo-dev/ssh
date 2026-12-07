@@ -38,7 +38,11 @@ export function TgVenueBrowserV2() {
     ...filters.types.map((value) => ({ key: `type-${value}`, label: venueTypeLabel(value, locale), remove: () => toggle("types", value) })),
     ...(filters.area ? [{ key: "area", label: filters.area, remove: () => { update("area", ""); update("nearby", false); } }] : []),
     ...(filters.area && filters.nearby ? [{ key: "nearby", label: tv2("fIncludeNearby", locale), remove: () => update("nearby", false) }] : []),
-    ...(filters.date ? [{ key: "date", label: filters.date, remove: () => update("date", "") }] : []),
+    ...((filters.dateFrom || filters.dateTo) ? [{
+      key: "date-range",
+      label: `${tv2("fDate", locale)}: ${filters.dateFrom || filters.dateTo}${filters.dateFrom && filters.dateTo ? ` – ${filters.dateTo}` : ""}`,
+      remove: () => { update("dateFrom", ""); update("dateTo", ""); },
+    }] : []),
     ...filters.buckets.map((value) => ({ key: `bucket-${value}`, label: `${value} ${t("guests", locale)}`, remove: () => toggle("buckets", value) })),
     ...(filters.minimum ? [{ key: "min", label: `≥ ${formatNumber(Number(filters.minimum), locale)} ETB`, remove: () => update("minimum", "") }] : []),
     ...(filters.maximum ? [{ key: "max", label: `≤ ${formatNumber(Number(filters.maximum), locale)} ETB`, remove: () => update("maximum", "") }] : []),

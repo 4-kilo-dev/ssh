@@ -10,7 +10,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Booking, Venue } from "./mock-data";
-import { emptyVenueFilters, matchesVenueFilters } from "./venues";
+import { isVenueAvailableForDateRange } from "./venues";
 
 /** True when the URL carries ?filters=v2. */
 export function useFiltersV2Flag(): boolean {
@@ -87,20 +87,19 @@ export function guestBucketsOf(venue: Venue): string[] {
 export const photoCountOf = (venue: Venue): number => venue.photoCount ?? venue.photos?.length ?? 0;
 
 export type VenueFiltersV2State = {
-  query: string; types: string[]; area: string; nearby: boolean; date: string;
+  query: string; types: string[]; area: string; nearby: boolean; dateFrom: string; dateTo: string;
   buckets: string[]; minimum: string; maximum: string;
   settings: string[]; amenities: string[];
   responds: boolean; popular: boolean; recommended: boolean;
 };
 export const emptyFiltersV2: VenueFiltersV2State = {
-  query: "", types: [], area: "", nearby: false, date: "", buckets: [], minimum: "", maximum: "",
+  query: "", types: [], area: "", nearby: false, dateFrom: "", dateTo: "", buckets: [], minimum: "", maximum: "",
   settings: [], amenities: [], responds: false, popular: false, recommended: false,
 };
 type ListKey = "types" | "buckets" | "settings" | "amenities";
 
 export function matchesFiltersV2(venue: Venue, bookings: Booking[], f: VenueFiltersV2State): boolean {
-  // Date availability reuses the existing rule: pass a filters object with only the date set.
-  if (!matchesVenueFilters(venue, bookings, { ...emptyVenueFilters, date: f.date })) return false;
+  if (!isVenueAvailableForDateRange(venue, bookings, f.dateFrom, f.dateTo)) return false;
   const query = f.query.trim().toLowerCase();
   if (query && !`${venue.name ?? ""} ${venue.area ?? ""} ${venue.type ?? ""} ${venue.description ?? ""}`.toLowerCase().includes(query)) return false;
   if (f.types.length && !f.types.includes(venue.type)) return false;
@@ -148,7 +147,7 @@ export function useVenueFiltersV2(venues: Venue[], bookings: Booking[], initial?
     () => sortVenuesV2(venues.filter((venue) => matchesFiltersV2(venue, bookings, filters)), sort),
     [venues, bookings, filters, sort],
   );
-  const activeCount = [filters.query, filters.area, filters.date, filters.minimum, filters.maximum, filters.responds, filters.popular, filters.recommended]
+  const activeCount = [filters.query, filters.area, filters.dateFrom || filters.dateTo, filters.minimum, filters.maximum, filters.responds, filters.popular, filters.recommended]
     .filter(Boolean).length + filters.types.length + filters.buckets.length + filters.settings.length + filters.amenities.length;
   return { filters, update, toggle, clear, areas, types, results, activeCount, sort, setSort, view, setView };
 }
