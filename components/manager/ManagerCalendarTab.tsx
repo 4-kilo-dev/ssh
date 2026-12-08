@@ -64,6 +64,11 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
   } = props;
 
   const activeHall = selectedHall || halls[0] || null;
+  const selectScheduleDate = (value: string) => {
+    setScheduleDate(value);
+    const nextMonth = `${value.slice(0, 7)}-01`;
+    if (nextMonth !== monthCursor) setMonthCursor(nextMonth);
+  };
 
   return (
     <div style={{ display: "grid", gap: "22px" }}>
@@ -98,7 +103,7 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
                 ))}
               </select>
             )}
-            <ManagerScheduleDatePicker value={scheduleDate} onChange={setScheduleDate} />
+            <ManagerScheduleDatePicker value={scheduleDate} onChange={selectScheduleDate} />
           </div>
         </div>
 
@@ -112,7 +117,7 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
             halls={halls}
             selectedHall={activeHall}
             selectedDate={scheduleDate}
-            setSelectedDate={setScheduleDate}
+            setSelectedDate={selectScheduleDate}
             monthCursor={monthCursor}
             setMonthCursor={setMonthCursor}
             days={monthAvailability}

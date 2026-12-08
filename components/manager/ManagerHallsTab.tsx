@@ -96,6 +96,12 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
     onCreateHall,
   } = props;
 
+  const selectScheduleDate = (value: string) => {
+    setScheduleDate(value);
+    const nextMonth = `${value.slice(0, 7)}-01`;
+    if (nextMonth !== monthCursor) setMonthCursor(nextMonth);
+  };
+
   const [photoPanelHallId, setPhotoPanelHallId] = useState<string | null>(null);
   const photoPanelHall = halls.find((h) => h.id === photoPanelHallId) || null;
 
@@ -336,14 +342,14 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
               </p>
             </div>
 
-            <ManagerScheduleDatePicker value={scheduleDate} onChange={setScheduleDate} />
+            <ManagerScheduleDatePicker value={scheduleDate} onChange={selectScheduleDate} />
           </div>
 
           <ManagerAvailabilityMonth
             halls={halls}
             selectedHall={selectedHall}
             selectedDate={scheduleDate}
-            setSelectedDate={setScheduleDate}
+            setSelectedDate={selectScheduleDate}
             monthCursor={monthCursor}
             setMonthCursor={setMonthCursor}
             days={monthAvailability}
