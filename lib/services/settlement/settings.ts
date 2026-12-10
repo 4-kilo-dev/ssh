@@ -9,6 +9,7 @@ import {
   type SettlementMode,
 } from "../../db/schema";
 import { logAuditEvent } from "../audit-service";
+import { publishDataChanged } from "../../realtime/notify";
 import {
   ALLOWED_COMMISSION_BASIS,
   ALLOWED_COMMISSION_TYPES,
@@ -308,6 +309,12 @@ export async function updatePlatformSettings(
     targetId: "default",
     metadata: { fields: Object.keys(updates) },
   });
+
+  publishDataChanged({
+    domains: ["admin", "venues", "vendors"],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return updated;
 }

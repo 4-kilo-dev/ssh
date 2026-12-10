@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 
 export function DataHydrator() {
   const pathname = usePathname();
@@ -30,8 +31,7 @@ export function DataHydrator() {
     setRole(r === "vendor" ? "vendor" : r === "super_admin" || r === "ops_admin" ? "admin" : "customer");
   }, [sessionStatus, account, setRole]);
 
-  // Catalog hydration: once on mount (actions are stable, so this never re-fires).
-  useEffect(() => {
+  const refreshCatalog = useCallback(() => {
     Promise.all([fetch("/api/venues"), fetch("/api/vendors?limit=100")])
       .then(async ([venueResponse, vendorResponse]) => {
         const venueData = venueResponse.ok ? await venueResponse.json() : { venues: [] };
@@ -44,8 +44,7 @@ export function DataHydrator() {
       .catch(() => hydrateCatalogFromServer({ venues: [], vendors: [] }));
   }, [hydrateCatalogFromServer]);
 
-  // Saved items hydration: synced with authenticated account.
-  useEffect(() => {
+  const refreshSaved = useCallback(() => {
     if (sessionStatus === "authenticated" && account) {
       fetch("/api/saved")
         .then((res) => (res.ok ? res.json() : null))
@@ -63,8 +62,7 @@ export function DataHydrator() {
     }
   }, [sessionStatus, account, setSavedState]);
 
-  // Session/booking hydration: only when route scope or auth changes.
-  useEffect(() => {
+  const refreshCustomerBookings = useCallback(() => {
     if (customerOnly && sessionStatus === "authenticated" && account) {
       Promise.all([fetch("/api/venues"), fetch("/api/bookings")])
         .then(async ([venueResponse, bookingResponse]) => {
@@ -79,6 +77,31 @@ export function DataHydrator() {
         .catch(() => {});
     }
   }, [customerOnly, sessionStatus, account, hydrateFromServer]);
+
+  // Catalog hydration: once on mount + realtime updates
+  useEffect(() => {
+    refreshCatalog();
+  }, [refreshCatalog]);
+
+  // Saved items hydration: synced with authenticated account.
+  useEffect(() => {
+    refreshSaved();
+  }, [refreshSaved]);
+
+  // Session/booking hydration: when route scope or auth changes.
+  useEffect(() => {
+    refreshCustomerBookings();
+  }, [refreshCustomerBookings]);
+
+  const isTg = pathname === "/tg" || pathname.startsWith("/tg/");
+
+  useRealtimeSubscription(["venues", "vendors"], refreshCatalog, { enabled: !isTg });
+  useRealtimeSubscription(["saved"], refreshSaved, {
+    enabled: !isTg && sessionStatus === "authenticated",
+  });
+  useRealtimeSubscription(["bookings", "availability", "payments"], refreshCustomerBookings, {
+    enabled: !isTg && customerOnly && sessionStatus === "authenticated",
+  });
 
   return null;
 }

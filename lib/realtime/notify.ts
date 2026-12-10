@@ -4,6 +4,19 @@ import { venueMembers } from "@/lib/db/schema";
 
 export const YABOTA_CHAT_CHANNEL = "yabota_chat";
 
+export type RealtimeDomain =
+  | "bookings"
+  | "availability"
+  | "payments"
+  | "credits"
+  | "venues"
+  | "vendors"
+  | "inquiries"
+  | "notifications"
+  | "saved"
+  | "tickets"
+  | "admin";
+
 export type ChatRealtimeEventType =
   | "message.created"
   | "thread.read"
@@ -17,6 +30,17 @@ export interface ChatRealtimeEvent {
   senderId?: string;
   recipientAccountIds?: string[];
   isAutoReply?: boolean;
+  ts: number;
+}
+
+export interface DataChangedEvent {
+  type: "data.changed";
+  domains: RealtimeDomain[];
+  venueId?: string;
+  vendorId?: string;
+  recipientAccountIds?: string[];
+  includeAdmins?: boolean;
+  includePublic?: boolean;
   ts: number;
 }
 
@@ -42,18 +66,9 @@ export async function resolveVenueStaffRecipientIds(
   }
 }
 
-/**
- * Emits a compact realtime event over PostgreSQL LISTEN/NOTIFY.
- * Never throws so callers' primary DB writes cannot fail due to realtime transport.
- */
-export async function publishChatRealtimeEvent(
-  event: Omit<ChatRealtimeEvent, "ts">
-): Promise<void> {
+async function emitPgNotify(payloadObj: ChatRealtimeEvent | DataChangedEvent): Promise<void> {
   try {
-    const payload = JSON.stringify({
-      ...event,
-      ts: Date.now(),
-    });
+    const payload = JSON.stringify(payloadObj);
     if (Buffer.byteLength(payload, "utf8") > 7500) {
       return;
     }
@@ -62,4 +77,31 @@ export async function publishChatRealtimeEvent(
   } catch {
     // Non-blocking best-effort notification
   }
+}
+
+/**
+ * Emits a compact chat realtime event over PostgreSQL LISTEN/NOTIFY.
+ */
+export async function publishChatRealtimeEvent(
+  event: Omit<ChatRealtimeEvent, "ts">
+): Promise<void> {
+  await emitPgNotify({
+    ...event,
+    ts: Date.now(),
+  });
+}
+
+/**
+ * Emits a domain invalidation event over PostgreSQL LISTEN/NOTIFY so connected
+ * browser clients automatically revalidate affected mutable slices.
+ */
+export async function publishDataChanged(
+  event: Omit<DataChangedEvent, "type" | "ts">
+): Promise<void> {
+  if (!event.domains || event.domains.length === 0) return;
+  await emitPgNotify({
+    type: "data.changed",
+    ...event,
+    ts: Date.now(),
+  });
 }

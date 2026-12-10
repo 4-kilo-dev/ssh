@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import {
   ArrowRight,
   Award,
@@ -73,15 +74,13 @@ export function VendorHome() {
   const [myVendors, setMyVendors] = useState<OwnedVendor[]>([]);
   const [backendKpis, setBackendKpis] = useState<VendorBackendKpis | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
+  const loadVendorHome = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     Promise.all([
       fetch("/api/vendors?mine=true"),
       fetch("/api/vendors/me/kpis"),
     ])
       .then(async ([vRes, kpiRes]) => {
-        if (cancelled) return;
         const vData = vRes.ok ? await vRes.json() : { vendors: [] };
         const kpiData = kpiRes.ok ? await kpiRes.json() : null;
         setMyVendors(Array.isArray(vData.vendors) ? vData.vendors : []);
@@ -91,12 +90,18 @@ export function VendorHome() {
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!silent) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    loadVendorHome(false);
+  }, [loadVendorHome]);
+
+  useRealtimeSubscription(
+    ["vendors", "inquiries", "payments", "credits", "notifications"],
+    () => loadVendorHome(true)
+  );
 
   if (loading) {
     return (

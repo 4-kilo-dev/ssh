@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import {
   CheckCircle2,
   MapPin,
@@ -54,8 +55,8 @@ export function AdminVendorsTab({
   >({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadVendors = async () => {
-    setLoading(true);
+  const loadVendors = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch("/api/vendors?includeAll=true&limit=200");
       if (res.ok) {
@@ -63,16 +64,19 @@ export function AdminVendorsTab({
         setVendors(Array.isArray(data.vendors) ? data.vendors : []);
       }
     } catch {
-      onStatusMessage({ type: "error", text: "Unable to load vendor applications." });
+      if (!silent) onStatusMessage({ type: "error", text: "Unable to load vendor applications." });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [onStatusMessage]);
 
   useEffect(() => {
-    loadVendors();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    loadVendors(false);
+  }, [loadVendors]);
+
+  useRealtimeSubscription(["vendors", "admin", "credits"], () => {
+    loadVendors(true);
+  });
 
   const updateVendorStatus = async (
     vendorId: string,
@@ -192,7 +196,7 @@ export function AdminVendorsTab({
         </div>
         <button
           type="button"
-          onClick={loadVendors}
+          onClick={() => loadVendors(false)}
           disabled={loading}
           className="btn btn-secondary"
           style={{ fontSize: "12px", padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}

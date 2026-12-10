@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Wallet } from "lucide-react";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { PlatformSettingsCard } from "./admin/settlements/PlatformSettingsCard";
 import { CreditCallQueueCard } from "./admin/settlements/CreditCallQueueCard";
 import { PaymentsQueueCard } from "./admin/settlements/PaymentsQueueCard";
@@ -58,8 +59,8 @@ export function AdminSettlementsTab({
 
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadAll = async (flaggedChatsOnly = false) => {
-    setLoading(true);
+  const loadAll = useCallback(async (flaggedChatsOnly = false, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [
         setRes,
@@ -122,14 +123,21 @@ export function AdminSettlementsTab({
         text: err instanceof Error ? err.message : "Failed to load credit & moderation data",
       });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [onStatusMessage]);
 
   useEffect(() => {
-    loadAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    loadAll(false, false);
+  }, [loadAll]);
+
+  useRealtimeSubscription(
+    ["payments", "credits", "admin", "venues", "vendors", "inquiries"],
+    () => {
+      loadAll(false, true);
+    },
+    { debounceMs: 250 }
+  );
 
   useEffect(() => {
     if (!selectedVenueId && venues.length > 0) {

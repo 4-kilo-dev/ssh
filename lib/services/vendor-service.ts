@@ -18,6 +18,7 @@
 
 import { eq, and, or, lt, desc, notExists, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
+import { publishDataChanged } from "../realtime/notify";
 import {
   vendors,
   accounts,
@@ -418,6 +419,14 @@ export async function updateVendor(input: UpdateVendorInput): Promise<Vendor> {
     });
   }
 
+  publishDataChanged({
+    domains: ["vendors", "admin", "notifications"],
+    vendorId: updated.id,
+    recipientAccountIds: [updated.ownerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
+
   return updated;
 }
 
@@ -490,6 +499,14 @@ export async function setVendorBoost(input: SetVendorBoostInput): Promise<Vendor
     },
   });
 
+  publishDataChanged({
+    domains: ["vendors", "admin"],
+    vendorId: updated.id,
+    recipientAccountIds: [updated.ownerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
+
   return updated;
 }
 
@@ -538,6 +555,14 @@ export async function setVendorVerified(input: SetVendorVerifiedInput): Promise<
       verified: input.verified,
     },
   });
+
+  publishDataChanged({
+    domains: ["vendors", "admin"],
+    vendorId: updated.id,
+    recipientAccountIds: [updated.ownerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return updated;
 }
@@ -589,6 +614,14 @@ export async function deleteVendor(vendorId: string, callerId: string): Promise<
       name: vendor.name,
     },
   });
+
+  publishDataChanged({
+    domains: ["vendors", "admin"],
+    vendorId,
+    recipientAccountIds: [vendor.ownerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return true;
 }

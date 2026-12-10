@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Languages, LogOut } from "lucide-react";
@@ -8,6 +8,7 @@ import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { apiSend } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { getRoleConfig } from "./shell-config";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -16,6 +17,32 @@ export function HeaderAccountActions() {
   const { account, status, clear: clearSession } = useSession();
   const router = useRouter();
   const pathname = usePathname();
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const loadUnreadCount = useCallback(() => {
+    if (!account) {
+      setUnreadNotifications(0);
+      return;
+    }
+    fetch("/api/notifications?limit=1")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.unread === "number") {
+          setUnreadNotifications(data.unread);
+        }
+      })
+      .catch(() => {});
+  }, [account]);
+
+  useEffect(() => {
+    loadUnreadCount();
+  }, [loadUnreadCount]);
+
+  useRealtimeSubscription(
+    ["notifications", "inquiries", "bookings", "payments", "tickets"],
+    loadUnreadCount,
+    { enabled: Boolean(account) }
+  );
 
   const handleLogout = async () => {
     try {
@@ -61,10 +88,36 @@ export function HeaderAccountActions() {
         <Link
           className="icon-link header-icon-btn"
           href={roleConfig.notificationsHref}
-          aria-label={t("notifications", locale)}
+          aria-label={
+            unreadNotifications > 0
+              ? `${t("notifications", locale)} (${unreadNotifications} unread)`
+              : t("notifications", locale)
+          }
           title={t("notifications", locale)}
+          style={{ position: "relative" }}
         >
           <Bell size={18} aria-hidden="true" />
+          {unreadNotifications > 0 && (
+            <span
+              style={{
+                position: "absolute",
+                top: "2px",
+                right: "2px",
+                minWidth: "16px",
+                height: "16px",
+                padding: "0 4px",
+                borderRadius: "999px",
+                background: "var(--teal)",
+                color: "#fff",
+                fontSize: "10px",
+                fontWeight: 700,
+                lineHeight: "16px",
+                textAlign: "center",
+              }}
+            >
+              {unreadNotifications > 9 ? "9+" : unreadNotifications}
+            </span>
+          )}
         </Link>
 
         <Link

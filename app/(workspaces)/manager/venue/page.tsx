@@ -30,6 +30,7 @@ import { ManagerPhotosTab } from "@/components/manager/ManagerPhotosTab";
 import { ManagerCalendarTab } from "@/components/manager/ManagerCalendarTab";
 import { ManagerInquiriesTab } from "@/components/manager/ManagerInquiriesTab";
 import { ManagerStaffTab } from "@/components/manager/ManagerStaffTab";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { useChatSocket } from "@/lib/useChatSocket";
 import type {
   Account,
@@ -1111,6 +1112,24 @@ function ManagerVenueContent() {
   ];
 
   const showSection = (tab: ManagerTabKey) => activeTab === "all" || activeTab === tab;
+
+  useRealtimeSubscription(
+    ["venues", "availability", "bookings", "payments", "credits", "inquiries"],
+    () => {
+      if (!venue?.id) return;
+      loadBookings(venue.id);
+      loadInquiries(venue.id);
+      loadMonthAvailability(monthCursor);
+      if (selectedInquiry?.id) {
+        loadInquiryMessages(selectedInquiry.id);
+      }
+      const targetHall = selectedHall || halls[0] || null;
+      if (targetHall) {
+        loadHallSchedule(targetHall.id, scheduleDate);
+      }
+    },
+    { enabled: Boolean(venue?.id) }
+  );
 
   const { otherPartyTyping, sendTyping } = useChatSocket({
     enabled: Boolean(venue?.id) && (activeTab === "inquiries" || activeTab === "all"),

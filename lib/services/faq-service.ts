@@ -10,6 +10,7 @@ import {
   type PartnerType,
 } from "@/lib/db/schema";
 import { getAccountById } from "./account-service";
+import { publishDataChanged } from "../realtime/notify";
 import { evaluateChatMessage } from "./chat-moderation-service";
 import { assertPartnerSubscriptionUnlocked } from "./subscription-guard";
 import { getVendorById } from "./vendor-service";
@@ -281,6 +282,13 @@ export async function createPartnerFaq(input: {
     })
     .returning();
 
+  publishDataChanged({
+    domains: ["venues", "vendors"],
+    venueId: input.partnerType === "venue" ? input.partnerId : undefined,
+    vendorId: input.partnerType === "vendor" ? input.partnerId : undefined,
+    includePublic: true,
+  }).catch(() => {});
+
   return created;
 }
 
@@ -363,6 +371,13 @@ export async function updatePartnerFaq(input: {
     )
     .returning();
 
+  publishDataChanged({
+    domains: ["venues", "vendors"],
+    venueId: input.partnerType === "venue" ? input.partnerId : undefined,
+    vendorId: input.partnerType === "vendor" ? input.partnerId : undefined,
+    includePublic: true,
+  }).catch(() => {});
+
   return updated;
 }
 
@@ -393,4 +408,11 @@ export async function deletePartnerFaq(input: {
   if (deleted.length === 0) {
     throw new HttpError(404, "FAQ not found");
   }
+
+  publishDataChanged({
+    domains: ["venues", "vendors"],
+    venueId: input.partnerType === "venue" ? input.partnerId : undefined,
+    vendorId: input.partnerType === "vendor" ? input.partnerId : undefined,
+    includePublic: true,
+  }).catch(() => {});
 }

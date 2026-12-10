@@ -122,16 +122,40 @@ async function connectPostgresListener() {
     try {
       const event = JSON.parse(msg.payload);
       const targets = [];
-      if (event.threadKind && event.threadId) {
-        targets.push(`thread:${event.threadKind}:${event.threadId}`);
-      }
-      if (Array.isArray(event.recipientAccountIds)) {
-        for (const id of event.recipientAccountIds) {
-          if (typeof id === "string" && id) {
-            targets.push(`user:${id}`);
+
+      if (event.type === "data.changed") {
+        if (event.venueId) {
+          targets.push(`venue:${event.venueId}`);
+        }
+        if (event.vendorId) {
+          targets.push(`vendor:${event.vendorId}`);
+        }
+        if (event.includeAdmins) {
+          targets.push("admin:ops");
+        }
+        if (event.includePublic) {
+          targets.push("public:catalog");
+        }
+        if (Array.isArray(event.recipientAccountIds)) {
+          for (const id of event.recipientAccountIds) {
+            if (typeof id === "string" && id) {
+              targets.push(`user:${id}`);
+            }
+          }
+        }
+      } else {
+        if (event.threadKind && event.threadId) {
+          targets.push(`thread:${event.threadKind}:${event.threadId}`);
+        }
+        if (Array.isArray(event.recipientAccountIds)) {
+          for (const id of event.recipientAccountIds) {
+            if (typeof id === "string" && id) {
+              targets.push(`user:${id}`);
+            }
           }
         }
       }
+
       if (targets.length > 0) {
         broadcastToChannels(targets, event);
       }
@@ -240,6 +264,7 @@ wss.on("connection", (ws) => {
       if (
         data &&
         data.type === "typing" &&
+        ws.accountId !== "anon" &&
         (data.threadKind === "venue" || data.threadKind === "vendor") &&
         typeof data.threadId === "string"
       ) {

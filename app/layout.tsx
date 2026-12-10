@@ -3,6 +3,7 @@ import "./globals.css";
 import { DemoProvider } from "@/lib/store";
 import { SessionProvider } from "@/components/SessionProvider";
 import { DataHydrator } from "@/components/DataHydrator";
+import { RealtimeSyncProvider } from "@/components/RealtimeSyncProvider";
 import { LocaleSync } from "@/components/shell/LocaleSync";
 import { ThemeSync } from "@/components/shell/ThemeToggle";
 
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <LocaleSync />
             <ThemeSync />
             <DataHydrator />
+            <RealtimeSyncProvider />
             {children}
           </SessionProvider>
         </DemoProvider>

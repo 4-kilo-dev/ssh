@@ -26,6 +26,7 @@ import {
   type SupportTicketStatus,
 } from "../db/schema";
 import { logAuditEvent } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
 
 export interface CreateTicketInput {
   authorId: string;
@@ -85,6 +86,12 @@ export async function createTicket(input: CreateTicketInput): Promise<SupportTic
       subject: ticket.subject,
     },
   });
+
+  publishDataChanged({
+    domains: ["tickets", "admin"],
+    recipientAccountIds: [input.authorId],
+    includeAdmins: true,
+  }).catch(() => {});
 
   return ticket;
 }
@@ -231,6 +238,12 @@ export async function updateTicketStatus(
       adminNotes: input.adminNotes,
     },
   });
+
+  publishDataChanged({
+    domains: ["tickets", "notifications", "admin"],
+    recipientAccountIds: [updated.authorId],
+    includeAdmins: true,
+  }).catch(() => {});
 
   return updated;
 }

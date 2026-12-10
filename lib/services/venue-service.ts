@@ -28,6 +28,7 @@ import {
 import { getAccountById } from "./account-service";
 import { checkVenueAccess, getVenueForAccount, isPlatformOpsRole } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
 import { ensurePartnerCreditWallet } from "./credit-service";
 import { hasActiveReceivingAccount } from "./receiving-account-service";
 import { normalizeVenuePhotos, normalizeVenuePhotoUrl } from "../storage/s3";
@@ -204,6 +205,14 @@ export async function createVenue(input: CreateVenueInput): Promise<Venue> {
 
     return venue;
   });
+
+  publishDataChanged({
+    domains: ["venues", "admin"],
+    venueId: created.id,
+    recipientAccountIds: input.managerId ? [input.managerId] : undefined,
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return normalizeVenuePhotos(created);
 }
@@ -440,6 +449,13 @@ export async function updateVenue(
     metadata: { fields: Object.keys(updates) },
   });
 
+  publishDataChanged({
+    domains: ["venues", "admin"],
+    venueId,
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
+
   return normalizeVenuePhotos(updated);
 }
 
@@ -466,6 +482,13 @@ export async function deleteVenue(venueId: string, managerId: string): Promise<v
 
   const db = getDb();
   await db.delete(venues).where(eq(venues.id, venueId));
+
+  publishDataChanged({
+    domains: ["venues", "bookings", "availability", "admin"],
+    venueId,
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 }
 
 /**
@@ -599,6 +622,12 @@ export async function addVenuePhoto(
     metadata: { photoUrl: normalizedPhotoUrl },
   });
 
+  publishDataChanged({
+    domains: ["venues"],
+    venueId,
+    includePublic: true,
+  }).catch(() => {});
+
   return normalizeVenuePhotos(updated);
 }
 
@@ -646,6 +675,12 @@ export async function removeVenuePhoto(
     targetId: venueId,
     metadata: { photoUrl: normalizedTarget },
   });
+
+  publishDataChanged({
+    domains: ["venues"],
+    venueId,
+    includePublic: true,
+  }).catch(() => {});
 
   return normalizeVenuePhotos(updated);
 }

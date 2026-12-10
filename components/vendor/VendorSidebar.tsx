@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Bell, Building2, CheckCircle2, CircleDollarSign, Eye, MessageCircle, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { Link } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 
 export function VendorSidebar() {
   const pathname = usePathname();
@@ -11,11 +12,9 @@ export function VendorSidebar() {
   const [appStatus, setAppStatus] = useState("pending");
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadSidebar = useCallback(() => {
     Promise.all([fetch("/api/vendors?mine=true"), fetch("/api/notifications?limit=10")])
       .then(async ([vendorsResponse, notificationsResponse]) => {
-        if (cancelled) return;
         const vendorData = vendorsResponse.ok ? await vendorsResponse.json() : { vendors: [] };
         const notificationData = notificationsResponse.ok ? await notificationsResponse.json() : null;
         const vendor = Array.isArray(vendorData.vendors) ? vendorData.vendors[0] : null;
@@ -23,8 +22,13 @@ export function VendorSidebar() {
         if (typeof notificationData?.unread === "number") setUnreadNotifications(notificationData.unread);
       })
       .catch(() => {});
-    return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    loadSidebar();
+  }, [loadSidebar]);
+
+  useRealtimeSubscription(["vendors", "notifications", "inquiries", "payments"], loadSidebar);
 
   const items = [
     ["/vendor/inquiries", MessageCircle, "Inquiries", "Review and respond to customer requests."],

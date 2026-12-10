@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link } from "@/lib/nav";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useNavBase } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { ArrowRight, CalendarDays, CheckCircle2, Clock3, Heart, Wallet } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
@@ -62,18 +63,18 @@ const emptyKpis: CustomerEventKpis = {
 
 export function MyEventDashboard() {
   const { locale, venues } = useDemo();
+  const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [kpis, setKpis] = useState<CustomerEventKpis>(emptyKpis);
   const [bookings, setBookings] = useState<any[]>([]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadDashboard = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     Promise.all([
       fetch("/api/my-event/kpis"),
       fetch("/api/bookings"),
     ])
       .then(async ([kpiRes, bRes]) => {
-        if (cancelled) return;
         const kpiData = kpiRes.ok ? await kpiRes.json() : null;
         const bData = bRes.ok ? await bRes.json() : [];
         if (kpiData?.kpis) setKpis(kpiData.kpis);
@@ -81,12 +82,19 @@ export function MyEventDashboard() {
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!silent) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    loadDashboard(false);
+  }, [loadDashboard]);
+
+  useRealtimeSubscription(
+    ["bookings", "payments", "inquiries", "notifications"],
+    () => loadDashboard(true),
+    { enabled: isWeb }
+  );
 
   const latest = bookings[0] ?? null;
   const latestVenue = latest

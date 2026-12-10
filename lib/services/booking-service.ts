@@ -17,6 +17,7 @@ import {
   type BookingHall,
 } from "../db/schema";
 import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
 import {
   deductCreditForConfirmedDeal,
   dispatchCreditAlertNotifications,
@@ -498,6 +499,14 @@ export async function createBooking(
     }).catch(() => {});
   }
 
+  publishDataChanged({
+    domains: ["bookings", "availability", "notifications"],
+    venueId: input.venueId,
+    recipientAccountIds: [input.customerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
+
   return created;
 }
 
@@ -607,6 +616,14 @@ export async function initiateVenueCheckoutHold(input: {
     referencePriceEtb > 0
       ? Math.ceil((referencePriceEtb * monetization.minPriceFloorPct) / 100)
       : 1;
+
+  publishDataChanged({
+    domains: ["bookings", "availability"],
+    venueId: venue.id,
+    recipientAccountIds: [booking.customerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return {
     partnerType: "venue" as const,
@@ -800,6 +817,14 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
     actionUrl: `${getBaseAppUrl()}/my-bookings/${booking.id}`,
   }).catch(() => {});
 
+  publishDataChanged({
+    domains: ["bookings", "availability", "credits", "notifications", "admin"],
+    venueId: booking.venueId,
+    recipientAccountIds: [booking.customerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
+
   return {
     ...row,
     halls: booking.halls,
@@ -912,6 +937,14 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
       actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${booking.venueId}`,
     }).catch(() => {});
   }
+
+  publishDataChanged({
+    domains: ["bookings", "availability", "notifications", "admin"],
+    venueId: booking.venueId,
+    recipientAccountIds: [booking.customerId],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return cancelled;
 }

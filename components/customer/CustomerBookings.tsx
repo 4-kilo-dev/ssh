@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link, useRouter } from "@/lib/nav";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useNavBase, useRouter } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
@@ -25,28 +26,34 @@ function toDisplayStatus(serverStatus: string): "Requested" | "Confirmed" | "Can
 
 export function CustomerBookings() {
   const { locale } = useDemo();
+  const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [bookings, setBookings] = useState<any[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadBookings = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     fetch("/api/bookings")
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
-        if (!cancelled) {
-          setBookings(Array.isArray(data) ? data : []);
-        }
+        setBookings(Array.isArray(data) ? data : []);
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!silent) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    loadBookings(false);
+  }, [loadBookings]);
+
+  useRealtimeSubscription(
+    ["bookings", "payments", "availability"],
+    () => loadBookings(true),
+    { enabled: isWeb }
+  );
 
   const filtered = bookings.filter((booking) => {
     const displayStatus = toDisplayStatus(booking.status);
@@ -119,6 +126,7 @@ export function CustomerBookings() {
 
 export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const { locale } = useDemo();
+  const isWeb = useNavBase() === "";
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState<any>(null);
@@ -128,8 +136,8 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const [holdingCheckout, setHoldingCheckout] = useState(false);
   const [disputing, setDisputing] = useState(false);
 
-  const loadBooking = async () => {
-    setLoading(true);
+  const loadBooking = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [bRes, cRes] = await Promise.all([
         fetch(`/api/bookings/${encodeURIComponent(bookingId)}`),
@@ -137,23 +145,30 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
       ]);
       if (bRes.ok) {
         setBooking(await bRes.json());
-      } else {
+      } else if (!silent) {
         setBooking(null);
       }
       if (cRes.ok) {
         setCheckoutInfo(await cRes.json());
       }
     } catch {
-      setBooking(null);
+      if (!silent) setBooking(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [bookingId]);
 
   useEffect(() => {
-    loadBooking();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookingId]);
+    loadBooking(false);
+  }, [loadBooking]);
+
+  useRealtimeSubscription(
+    ["bookings", "payments", "availability"],
+    () => {
+      loadBooking(true);
+    },
+    { enabled: isWeb }
+  );
 
   if (loading) {
     return (

@@ -10,6 +10,7 @@ import { AdminOpsStaffTab } from "@/components/admin/AdminOpsStaffTab";
 import { AdminTicketsTab } from "@/components/admin/AdminTicketsTab";
 import { AdminAuditTab } from "@/components/admin/AdminAuditTab";
 import { AdminVendorsTab } from "@/components/admin/AdminVendorsTab";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import type {
   Account,
   AuditLogItem,
@@ -231,6 +232,15 @@ function SuperAdminContent() {
       loadOpsStaff();
     }
   };
+
+  useRealtimeSubscription(
+    ["admin", "venues", "vendors", "payments", "credits", "tickets", "bookings"],
+    () => {
+      if (!isPlatformOps) return;
+      refreshAll();
+    },
+    { enabled: isPlatformOps, debounceMs: 250 }
+  );
 
   const handleProvisionOpsStaff = async (e: React.FormEvent) => {
     e.preventDefault();
