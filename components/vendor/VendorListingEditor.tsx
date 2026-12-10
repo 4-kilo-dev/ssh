@@ -307,6 +307,27 @@ export function VendorListingEditor() {
           </div>
         </form>
       </FormState>
+
+      <section
+        className="card"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
+          flexWrap: "wrap",
+        }}
+      >
+        <div>
+          <strong style={{ fontSize: "15px", display: "block" }}>Chat FAQ Auto-Replies</strong>
+          <span className="muted" style={{ fontSize: "13px" }}>
+            Pre-write answers to common customer questions so your chat replies automatically.
+          </span>
+        </div>
+        <Link className="btn btn-secondary" href="/vendor/inquiries#faq-auto-replies">
+          Manage FAQ Auto-Replies
+        </Link>
+      </section>
     </div>
   );
 }

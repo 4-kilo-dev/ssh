@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Link, useRouter } from "@/lib/nav";
+import { Link, useNavBase, useRouter } from "@/lib/nav";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,7 +11,9 @@ import {
   Paperclip,
   Send,
 } from "lucide-react";
+import { AutoReplyBadge, ChatFaqChips } from "@/components/ChatFaqChips";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
+import { useChatSocket } from "@/lib/useChatSocket";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -33,58 +35,68 @@ interface CombinedThreadSummary {
 
 export function CustomerInquiries() {
   const { locale } = useDemo();
+  const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [threads, setThreads] = useState<CombinedThreadSummary[]>([]);
   const [query, setQuery] = useState("");
 
+  const loadThreads = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [venueRes, vendorRes] = await Promise.all([
+        fetch("/api/inquiries"),
+        fetch("/api/vendor-inquiries?scope=customer"),
+      ]);
+      const venueData = venueRes.ok ? await venueRes.json() : [];
+      const vendorData = vendorRes.ok ? await vendorRes.json() : { inquiries: [] };
+
+      const vList: CombinedThreadSummary[] = (Array.isArray(venueData) ? venueData : []).map((c: any) => ({
+        threadId: `venue-${c.id}`,
+        kind: "venue",
+        title: c.venue?.name || c.subject || "Venue Inquiry",
+        subtitle: c.subject || "Venue Chat",
+        status: c.status || "open",
+        updatedAt: c.updatedAt || c.createdAt,
+        preview: c.lastMessage?.content || null,
+      }));
+
+      const vendList: CombinedThreadSummary[] = (
+        Array.isArray(vendorData.inquiries) ? vendorData.inquiries : []
+      ).map((vi: any) => ({
+        threadId: vi.id,
+        kind: "vendor",
+        title: vi.vendorName || "Vendor",
+        subtitle: `${localCategory(vi.vendorCategory || "", locale)}${vi.eventDate ? ` · ${vi.eventDate}` : ""}`,
+        status: vi.status,
+        agreedTotalEtb: vi.agreedTotalEtb,
+        amountPaidEtb: vi.amountPaidEtb,
+        quotedTotalEtb: vi.quotedTotalEtb,
+        updatedAt: vi.updatedAt || vi.createdAt,
+        preview: vi.lastMessage?.content || vi.detail,
+      }));
+
+      const merged = [...vList, ...vendList].sort(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      );
+      setThreads(merged);
+    } catch {
+      // Keep existing threads on transient refresh failure
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    Promise.all([fetch("/api/inquiries"), fetch("/api/vendor-inquiries?scope=customer")])
-      .then(async ([venueRes, vendorRes]) => {
-        if (cancelled) return;
-        const venueData = venueRes.ok ? await venueRes.json() : [];
-        const vendorData = vendorRes.ok ? await vendorRes.json() : { inquiries: [] };
-
-        const vList: CombinedThreadSummary[] = (Array.isArray(venueData) ? venueData : []).map((c: any) => ({
-          threadId: `venue-${c.id}`,
-          kind: "venue",
-          title: c.venue?.name || c.subject || "Venue Inquiry",
-          subtitle: c.subject || "Venue Chat",
-          status: c.status || "open",
-          updatedAt: c.updatedAt || c.createdAt,
-          preview: c.lastMessage?.content || null,
-        }));
-
-        const vendList: CombinedThreadSummary[] = (
-          Array.isArray(vendorData.inquiries) ? vendorData.inquiries : []
-        ).map((vi: any) => ({
-          threadId: vi.id,
-          kind: "vendor",
-          title: vi.vendorName || "Vendor",
-          subtitle: `${localCategory(vi.vendorCategory || "", locale)}${vi.eventDate ? ` · ${vi.eventDate}` : ""}`,
-          status: vi.status,
-          agreedTotalEtb: vi.agreedTotalEtb,
-          amountPaidEtb: vi.amountPaidEtb,
-          quotedTotalEtb: vi.quotedTotalEtb,
-          updatedAt: vi.updatedAt || vi.createdAt,
-          preview: vi.lastMessage?.content || vi.detail,
-        }));
-
-        const merged = [...vList, ...vendList].sort(
-          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-        );
-        setThreads(merged);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    loadThreads(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale]);
+
+  useChatSocket({
+    enabled: isWeb,
+    onRefresh: () => {
+      loadThreads(true);
+    },
+  });
 
   if (loading) {
     return (
@@ -167,6 +179,7 @@ export function CustomerInquiries() {
 
 export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const { locale } = useDemo();
+  const isWeb = useNavBase() === "";
   const router = useRouter();
   const isVenue = inquiryId.startsWith("venue-");
   const rawId = isVenue ? inquiryId.slice(6) : inquiryId;
@@ -196,21 +209,21 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const [moderationBanner, setModerationBanner] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
-  const loadDetail = async () => {
-    setLoading(true);
+  const loadDetail = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const endpoint = isVenue
         ? `/api/inquiries/${encodeURIComponent(rawId)}`
         : `/api/vendor-inquiries/${encodeURIComponent(rawId)}`;
       const res = await fetch(endpoint);
       if (!res.ok) {
-        setThreadData(null);
+        if (!silent) setThreadData(null);
         return;
       }
       const data = await res.json();
       setThreadData(data);
 
-      if (isVenue && data?.conversation?.venueId) {
+      if (!silent && isVenue && data?.conversation?.venueId) {
         const vRes = await fetch(`/api/venues/${encodeURIComponent(data.conversation.venueId)}`);
         if (vRes.ok) {
           const vData = await vRes.json();
@@ -225,16 +238,25 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
         }
       }
     } catch {
-      setThreadData(null);
+      if (!silent) setThreadData(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadDetail();
+    loadDetail(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inquiryId]);
+
+  const { otherPartyTyping, sendTyping } = useChatSocket({
+    enabled: isWeb,
+    threadKind: isVenue ? "venue" : "vendor",
+    threadId: rawId,
+    onRefresh: () => {
+      loadDetail(true);
+    },
+  });
 
   const handleUploadAttachment = async (file: File) => {
     setUploadingAttachment(true);
@@ -275,6 +297,37 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
       if (!res.ok) throw new Error(data.error || "Failed to send message");
       setReplyContent("");
       setAttachmentUrl(null);
+      sendTyping(false);
+      if (data.moderationWarning) {
+        setModerationBanner(data.moderationWarning);
+      }
+      await loadDetail(true);
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleTapFaq = async (faq: { id: string; question: string }) => {
+    if (sending) return;
+    setSending(true);
+    setFeedback(null);
+    setModerationBanner(null);
+    try {
+      const postUrl = isVenue
+        ? `/api/inquiries/${encodeURIComponent(rawId)}/messages`
+        : `/api/vendor-inquiries/${encodeURIComponent(rawId)}/messages`;
+      const res = await fetch(postUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: faq.question,
+          faqId: faq.id,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send question");
       if (data.moderationWarning) {
         setModerationBanner(data.moderationWarning);
       }
@@ -386,6 +439,10 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   }
 
   const messages: any[] = Array.isArray(threadData.messages) ? threadData.messages : [];
+  const activeFaqs: Array<{ id: string; question: string; answer: string; isActive?: boolean }> =
+    isWeb && Array.isArray(threadData.faqs)
+      ? threadData.faqs.filter((f: any) => f.isActive !== false)
+      : [];
   const payments: any[] = isVenue
     ? Array.isArray(threadData.linkedPayments)
       ? threadData.linkedPayments
@@ -609,7 +666,10 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "11px", color: "var(--muted)" }}>
-                  <strong>{isMine ? "You" : isVenue ? "Venue" : threadData.inquiry.vendorName}</strong>
+                  <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    {isMine ? "You" : isVenue ? "Venue" : threadData.inquiry.vendorName}
+                    {isWeb && !isMine && m.isAutoReply && <AutoReplyBadge />}
+                  </strong>
                   <span>{new Date(m.createdAt).toLocaleString()}</span>
                 </div>
                 <p style={{ margin: 0, fontSize: "14px", whiteSpace: "pre-wrap" }}>{m.content}</p>
@@ -638,12 +698,35 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
           })}
         </div>
 
+        {activeFaqs.length > 0 && (
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: "12px" }}>
+            <ChatFaqChips
+              faqs={activeFaqs}
+              label="Quick Questions (Instant Answer)"
+              disabled={sending}
+              onSelect={handleTapFaq}
+            />
+          </div>
+        )}
+
+        {isWeb && otherPartyTyping && (
+          <p style={{ margin: 0, fontSize: "12px", color: "var(--teal)", fontStyle: "italic" }}>
+            {isVenue ? "Venue" : threadData.inquiry.vendorName} is typing…
+          </p>
+        )}
+
         <form onSubmit={handleSendMessage} style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--line)", paddingTop: "12px" }}>
           <input
             className="field"
             style={{ flex: 1, minWidth: "220px" }}
             value={replyContent}
-            onChange={(e) => setReplyContent(e.target.value)}
+            onChange={(e) => {
+              setReplyContent(e.target.value);
+              if (isWeb) sendTyping(Boolean(e.target.value.trim()));
+            }}
+            onBlur={() => {
+              if (isWeb) sendTyping(false);
+            }}
             placeholder="Write a message about dates, packages, or pricing..."
             required
           />

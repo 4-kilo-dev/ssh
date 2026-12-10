@@ -22,6 +22,8 @@ import {
   resolvePartnerMonetizationConfig,
 } from "./credit-service";
 import { createNotification } from "./notification-service";
+import { publishChatRealtimeEvent } from "../realtime/notify";
+import { getActivePartnerFaqForAutoReply, listPartnerFaqs } from "./faq-service";
 import { listPartnerReceivingAccounts } from "./receiving-account-service";
 import { getBaseAppUrl } from "./settlement/helpers";
 import { getPlatformSettings } from "./settlement/settings";
@@ -194,6 +196,7 @@ export async function createVendorInquiry(input: {
   eventDate?: string | null;
   detail: string;
   attachmentUrl?: string | null;
+  faqId?: string | null;
 }): Promise<HydratedVendorInquiry> {
   if (!UUID_RE.test(input.vendorId)) {
     throw new Error("Vendor not found");
@@ -225,6 +228,13 @@ export async function createVendorInquiry(input: {
     throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
   }
 
+  const matchedFaq = await getActivePartnerFaqForAutoReply("vendor", vendor.id, {
+    faqId: input.faqId,
+    messageText: detail,
+  });
+  const autoReplied = Boolean(matchedFaq && vendor.ownerId !== input.customerId);
+  const now = new Date();
+
   const { created, initialMsg } = await db.transaction(async (tx) => {
     const [inq] = await tx
       .insert(vendorInquiries)
@@ -233,7 +243,10 @@ export async function createVendorInquiry(input: {
         customerId: input.customerId,
         eventDate: input.eventDate?.trim() || null,
         detail: mod.finalContent,
-        status: "new",
+        status: autoReplied ? "responded" : "new",
+        response: autoReplied && matchedFaq ? matchedFaq.answer : null,
+        createdAt: now,
+        updatedAt: autoReplied ? new Date(now.getTime() + 1) : now,
       })
       .returning();
 
@@ -246,8 +259,21 @@ export async function createVendorInquiry(input: {
         attachmentUrl: input.attachmentUrl?.trim() || null,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
+        isAutoReply: false,
+        readAt: autoReplied ? now : null,
+        createdAt: now,
       })
       .returning();
+
+    if (autoReplied && matchedFaq) {
+      await tx.insert(vendorInquiryMessages).values({
+        inquiryId: inq.id,
+        senderId: vendor.ownerId,
+        content: matchedFaq.answer,
+        isAutoReply: true,
+        createdAt: new Date(now.getTime() + 1),
+      });
+    }
 
     return { created: inq, initialMsg: msg };
   });
@@ -267,19 +293,31 @@ export async function createVendorInquiry(input: {
     });
   }
 
-  await createNotification({
-    accountId: vendor.ownerId,
-    kind: "inquiry",
-    title: "New customer inquiry",
-    body: `${mod.finalContent.slice(0, 120)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
-    href: `/vendor/inquiries/${created.id}`,
-  });
+  if (!autoReplied) {
+    await createNotification({
+      accountId: vendor.ownerId,
+      kind: "inquiry",
+      title: "New customer inquiry",
+      body: `${mod.finalContent.slice(0, 120)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
+      href: `/vendor/inquiries/${created.id}`,
+    });
 
-  notifyAccountViaTelegram(vendor.ownerId, {
-    title: "New Customer Inquiry!",
-    body: `${mod.finalContent.slice(0, 140)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
-    actionText: "Reply on Yabota",
-    actionUrl: `${getBaseAppUrl()}/vendor/inquiries/${created.id}`,
+    notifyAccountViaTelegram(vendor.ownerId, {
+      title: "New Customer Inquiry!",
+      body: `${mod.finalContent.slice(0, 140)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
+      actionText: "Reply on Yabota",
+      actionUrl: `${getBaseAppUrl()}/vendor/inquiries/${created.id}`,
+    }).catch(() => {});
+  }
+
+  publishChatRealtimeEvent({
+    type: "message.created",
+    threadKind: "vendor",
+    threadId: created.id,
+    messageId: initialMsg.id,
+    senderId: input.customerId,
+    recipientAccountIds: [vendor.ownerId],
+    isAutoReply: autoReplied,
   }).catch(() => {});
 
   const [hydrated] = await hydrateVendorInquiries([created], {
@@ -387,7 +425,7 @@ export async function getVendorInquiryDetail(input: {
     .where(eq(vendors.id, inquiry.vendorId))
     .limit(1);
 
-  const [messagesRaw, payments, receivingAccounts, config] = await Promise.all([
+  const [messagesRaw, payments, receivingAccounts, config, faqs] = await Promise.all([
     db
       .select()
       .from(vendorInquiryMessages)
@@ -400,13 +438,14 @@ export async function getVendorInquiryDetail(input: {
       .orderBy(desc(paymentTransactions.createdAt)),
     listPartnerReceivingAccounts("vendor", inquiry.vendorId, false),
     resolvePartnerMonetizationConfig("vendor", inquiry.vendorId),
+    listPartnerFaqs("vendor", inquiry.vendorId),
   ]);
 
   // Mark incoming messages read if viewer is customer or vendor owner
   const isCustomer = inquiry.customerId === input.caller.id;
   const isOwner = vendor?.ownerId === input.caller.id;
   if (isCustomer || isOwner) {
-    await db
+    const readUpdated = await db
       .update(vendorInquiryMessages)
       .set({ readAt: new Date() })
       .where(
@@ -415,7 +454,18 @@ export async function getVendorInquiryDetail(input: {
           ne(vendorInquiryMessages.senderId, input.caller.id),
           isNull(vendorInquiryMessages.readAt)
         )
-      );
+      )
+      .returning({ id: vendorInquiryMessages.id });
+
+    if (readUpdated.length > 0 && vendor) {
+      publishChatRealtimeEvent({
+        type: "thread.read",
+        threadKind: "vendor",
+        threadId: inquiry.id,
+        senderId: input.caller.id,
+        recipientAccountIds: [isCustomer ? vendor.ownerId : inquiry.customerId],
+      }).catch(() => {});
+    }
   }
 
   const messages =
@@ -432,6 +482,7 @@ export async function getVendorInquiryDetail(input: {
             quotedDepositEtb: null,
             moderationFlagged: false,
             moderationWarningCode: null,
+            isAutoReply: false,
             readAt: null,
             createdAt: new Date(inquiry.createdAt),
           },
@@ -447,6 +498,7 @@ export async function getVendorInquiryDetail(input: {
                   quotedDepositEtb: inquiry.quotedDepositEtb,
                   moderationFlagged: false,
                   moderationWarningCode: null,
+                  isAutoReply: false,
                   readAt: null,
                   createdAt: new Date(inquiry.updatedAt),
                 },
@@ -468,6 +520,7 @@ export async function getVendorInquiryDetail(input: {
     messages,
     payments,
     receivingAccounts,
+    faqs,
     priceFloor: {
       referencePriceEtb,
       minPriceFloorPct: config.minPriceFloorPct,
@@ -485,6 +538,7 @@ export async function sendVendorInquiryMessage(input: {
   attachmentUrl?: string | null;
   quotedTotalEtb?: number | null;
   quotedDepositEtb?: number | null;
+  faqId?: string | null;
 }) {
   if (!UUID_RE.test(input.inquiryId)) {
     throw new Error("Inquiry not found");
@@ -551,6 +605,16 @@ export async function sendVendorInquiryMessage(input: {
     throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
   }
 
+  const matchedFaq = isCustomer
+    ? await getActivePartnerFaqForAutoReply("vendor", vendor.id, {
+        faqId: input.faqId,
+        messageText: trimmed,
+      })
+    : null;
+  const autoReplied = Boolean(
+    isCustomer && matchedFaq && vendor.ownerId !== input.sender.id
+  );
+
   const now = new Date();
   const saved = await db.transaction(async (tx) => {
     const [msg] = await tx
@@ -564,17 +628,33 @@ export async function sendVendorInquiryMessage(input: {
         quotedDepositEtb,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
+        isAutoReply: false,
+        readAt: autoReplied ? now : null,
+        createdAt: now,
       })
       .returning();
 
+    if (autoReplied && matchedFaq) {
+      await tx.insert(vendorInquiryMessages).values({
+        inquiryId: row.id,
+        senderId: vendor.ownerId,
+        content: matchedFaq.answer,
+        isAutoReply: true,
+        createdAt: new Date(now.getTime() + 1),
+      });
+    }
+
     const inquiryPatch: Partial<typeof vendorInquiries.$inferInsert> = {
-      updatedAt: now,
+      updatedAt: autoReplied ? new Date(now.getTime() + 1) : now,
     };
     if (!isCustomer) {
       inquiryPatch.response = mod.finalContent;
       if (row.status === "new") inquiryPatch.status = "responded";
       if (quotedTotalEtb !== null) inquiryPatch.quotedTotalEtb = quotedTotalEtb;
       if (quotedDepositEtb !== null) inquiryPatch.quotedDepositEtb = quotedDepositEtb;
+    } else if (autoReplied && matchedFaq) {
+      inquiryPatch.response = matchedFaq.answer;
+      if (row.status === "new") inquiryPatch.status = "responded";
     }
 
     await tx
@@ -601,13 +681,15 @@ export async function sendVendorInquiryMessage(input: {
   }
 
   if (isCustomer) {
-    await createNotification({
-      accountId: vendor.ownerId,
-      kind: "inquiry",
-      title: `New message on ${vendor.name} inquiry`,
-      body: mod.finalContent.slice(0, 120),
-      href: `/vendor/inquiries/${row.id}`,
-    });
+    if (!autoReplied) {
+      await createNotification({
+        accountId: vendor.ownerId,
+        kind: "inquiry",
+        title: `New message on ${vendor.name} inquiry`,
+        body: mod.finalContent.slice(0, 120),
+        href: `/vendor/inquiries/${row.id}`,
+      });
+    }
   } else {
     await createNotification({
       accountId: row.customerId,
@@ -623,6 +705,16 @@ export async function sendVendorInquiryMessage(input: {
       actionUrl: `${getBaseAppUrl()}/my-inquiries/${row.id}`,
     }).catch(() => {});
   }
+
+  publishChatRealtimeEvent({
+    type: "message.created",
+    threadKind: "vendor",
+    threadId: row.id,
+    messageId: saved.id,
+    senderId: input.sender.id,
+    recipientAccountIds: isCustomer ? [vendor.ownerId] : [row.customerId],
+    isAutoReply: autoReplied,
+  }).catch(() => {});
 
   return {
     message: saved,

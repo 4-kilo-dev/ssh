@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Link, useRouter } from "@/lib/nav";
+import { Link, useNavBase, useRouter } from "@/lib/nav";
 import {
   ArrowRight,
   CalendarDays,
@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { ChatFaqChips, openPartnerFaqChat } from "@/components/ChatFaqChips";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatMonthYear, formatNumber } from "@/lib/format";
@@ -95,12 +96,15 @@ export function VenueDetails({
 }) {
   const { locale, venues, vendors } = useDemo();
   const { status: sessionStatus } = useSession();
+  const isWeb = useNavBase() === "";
   const router = useRouter();
 
   const catalogVenue = venues.find((item) => item.id === venueId);
   const [serverVenue, setServerVenue] = useState<any>(null);
   const [halls, setHalls] = useState<ServerHall[]>([]);
   const [serverPackages, setServerPackages] = useState<ServerPackage[]>([]);
+  const [serverFaqs, setServerFaqs] = useState<Array<{ id: string; question: string; answer: string }>>([]);
+  const [faqSendingId, setFaqSendingId] = useState<string | null>(null);
   const [availabilityMonth, setAvailabilityMonth] = useState(monthKey(new Date()));
   const [availabilityDays, setAvailabilityDays] = useState<PublicAvailabilityDay[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
@@ -133,6 +137,7 @@ export function VenueDetails({
     setLoading(true);
     setNotFound(false);
     setAvailabilityHallId("");
+    setServerFaqs([]);
 
     fetch(`/api/venues/${encodeURIComponent(venueId)}`)
       .then(async (venueRes) => {
@@ -145,6 +150,7 @@ export function VenueDetails({
         setServerVenue(vData.venue || null);
         setHalls(Array.isArray(vData.halls) ? vData.halls : []);
         setServerPackages(Array.isArray(vData.packages) ? vData.packages : []);
+        setServerFaqs(Array.isArray(vData.faqs) ? vData.faqs : []);
       })
       .catch(() => {
         if (!cancelled && !catalogVenue) setNotFound(true);
@@ -305,6 +311,32 @@ export function VenueDetails({
         ];
 
   const heroSrc = venue.photos?.[0] || venueImage(venue);
+
+  async function handleVenueFaqTap(faq: { id: string; question: string }) {
+    if (!venue || faqSendingId) return;
+    if (sessionStatus !== "authenticated") {
+      router.push(`/login?redirect=/venues/${venue.id}`);
+      return;
+    }
+
+    setFaqSendingId(faq.id);
+    setInquiryFeedback(null);
+    try {
+      const targetHref = await openPartnerFaqChat({
+        partnerType: "venue",
+        partnerId: venue.id,
+        faq,
+      });
+      router.push(targetHref);
+    } catch (err) {
+      setInquiryFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to send question",
+      });
+    } finally {
+      setFaqSendingId(null);
+    }
+  }
 
   async function submitVenueInquiry(e: React.FormEvent) {
     e.preventDefault();
@@ -703,6 +735,17 @@ export function VenueDetails({
               <h3 style={{ fontSize: "15px", display: "flex", alignItems: "center", gap: "6px", margin: "0 0 8px" }}>
                 <MessageSquare size={15} aria-hidden="true" /> Ask Venue a Question
               </h3>
+              {isWeb && serverFaqs.length > 0 && (
+                <div style={{ marginBottom: "12px" }}>
+                  <ChatFaqChips
+                    faqs={serverFaqs}
+                    label="Frequently Asked Questions — tap for an instant reply in chat"
+                    disabled={Boolean(faqSendingId)}
+                    loadingId={faqSendingId}
+                    onSelect={handleVenueFaqTap}
+                  />
+                </div>
+              )}
               {sessionStatus !== "authenticated" ? (
                 <Link className="btn btn-secondary" href={`/login?redirect=/venues/${venue.id}`}>
                   Sign in to message venue

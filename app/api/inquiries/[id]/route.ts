@@ -10,6 +10,7 @@ import {
   markConversationRead,
 } from "@/lib/services/inquiry-service";
 import { attachConversationDetails } from "@/lib/services/list-details-service";
+import { listPartnerFaqs } from "@/lib/services/faq-service";
 import { listPartnerReceivingAccounts } from "@/lib/services/receiving-account-service";
 import { getVenueById } from "@/lib/services/venue-service";
 
@@ -66,9 +67,10 @@ export async function GET(
           .orderBy(desc(paymentTransactions.createdAt))
       : [];
 
-    const [receivingAccounts, monetization] = await Promise.all([
+    const [receivingAccounts, monetization, faqs] = await Promise.all([
       listPartnerReceivingAccounts("venue", conversation.venueId, false),
       resolvePartnerMonetizationConfig("venue", conversation.venueId),
+      listPartnerFaqs("venue", conversation.venueId),
     ]);
 
     const hasConfirmedBooking = linkedBookings.some((b) => b.status === "confirmed");
@@ -83,6 +85,7 @@ export async function GET(
       linkedBookings,
       linkedPayments,
       receivingAccounts,
+      faqs,
       priceFloor: {
         minPriceFloorPct: monetization.minPriceFloorPct,
         commissionType: monetization.commissionType,

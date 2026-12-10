@@ -16,7 +16,7 @@ export async function POST(
 
   try {
     const body = await req.json();
-    const { content, attachmentUrl, quotedTotalEtb, quotedDepositEtb } = body;
+    const { content, attachmentUrl, quotedTotalEtb, quotedDepositEtb, faqId } = body;
 
     if (!content) {
       return NextResponse.json({ error: "Message content cannot be empty" }, { status: 400 });
@@ -35,6 +35,7 @@ export async function POST(
         quotedDepositEtb !== undefined && quotedDepositEtb !== null && quotedDepositEtb !== ""
           ? Number(quotedDepositEtb)
           : null,
+      faqId: typeof faqId === "string" ? faqId : null,
     });
 
     return NextResponse.json(message, { status: 201 });

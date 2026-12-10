@@ -630,6 +630,7 @@ export const inquiryMessages = pgTable(
     quotedDepositEtb: integer("quoted_deposit_etb"),
     moderationFlagged: boolean("moderation_flagged").notNull().default(false),
     moderationWarningCode: text("moderation_warning_code"),
+    isAutoReply: boolean("is_auto_reply").notNull().default(false),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -906,6 +907,7 @@ export const vendorInquiryMessages = pgTable(
     quotedDepositEtb: integer("quoted_deposit_etb"),
     moderationFlagged: boolean("moderation_flagged").notNull().default(false),
     moderationWarningCode: text("moderation_warning_code"),
+    isAutoReply: boolean("is_auto_reply").notNull().default(false),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1296,3 +1298,31 @@ export const notifications = pgTable(
 
 export type NotificationRow = typeof notifications.$inferSelect;
 export type NewNotificationRow = typeof notifications.$inferInsert;
+
+// Polymorphic Partner Chat FAQs (Venues & Vendors; NO FK referencing vendors)
+export const partnerFaqs = pgTable(
+  "partner_faqs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    partnerType: partnerTypeEnum("partner_type").notNull(),
+    partnerId: uuid("partner_id").notNull(),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdById: uuid("created_by_id").references(() => accounts.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("partner_faqs_partner_active_order_idx").on(
+      table.partnerType,
+      table.partnerId,
+      table.isActive,
+      table.sortOrder
+    ),
+  ]
+);
+
+export type PartnerFaq = typeof partnerFaqs.$inferSelect;
+export type NewPartnerFaq = typeof partnerFaqs.$inferInsert;

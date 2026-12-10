@@ -30,6 +30,7 @@ import { ManagerPhotosTab } from "@/components/manager/ManagerPhotosTab";
 import { ManagerCalendarTab } from "@/components/manager/ManagerCalendarTab";
 import { ManagerInquiriesTab } from "@/components/manager/ManagerInquiriesTab";
 import { ManagerStaffTab } from "@/components/manager/ManagerStaffTab";
+import { useChatSocket } from "@/lib/useChatSocket";
 import type {
   Account,
   ActiveSlotBlock,
@@ -1068,6 +1069,7 @@ function ManagerVenueContent() {
       setInquiryAttachmentUrl(null);
       setInquiryQuotedTotal("");
       setInquiryQuotedDeposit("");
+      sendTyping(false);
       if (data.moderationWarning) {
         setInquiryModerationBanner(data.moderationWarning);
       }
@@ -1109,6 +1111,16 @@ function ManagerVenueContent() {
   ];
 
   const showSection = (tab: ManagerTabKey) => activeTab === "all" || activeTab === tab;
+
+  const { otherPartyTyping, sendTyping } = useChatSocket({
+    enabled: Boolean(venue?.id) && (activeTab === "inquiries" || activeTab === "all"),
+    threadKind: selectedInquiry ? "venue" : undefined,
+    threadId: selectedInquiry?.id ?? null,
+    onRefresh: () => {
+      if (venue?.id) loadInquiries(venue.id);
+      if (selectedInquiry?.id) loadInquiryMessages(selectedInquiry.id);
+    },
+  });
 
   return (
     <div className="page-stack manager-workspace-page">
@@ -1531,6 +1543,8 @@ function ManagerVenueContent() {
 
           {showSection("inquiries") && (
             <ManagerInquiriesTab
+              venueId={venue.id}
+              venueName={venue.name}
               inquiries={inquiries}
               selectedInquiry={selectedInquiry}
               inquiryMessages={inquiryMessages}
@@ -1552,6 +1566,8 @@ function ManagerVenueContent() {
               onVerifyPayment={handleVerifyInquiryPayment}
               busyPaymentId={inquiryBusyPaymentId}
               moderationBanner={inquiryModerationBanner}
+              otherPartyTyping={otherPartyTyping}
+              onTypingChange={sendTyping}
             />
           )}
 

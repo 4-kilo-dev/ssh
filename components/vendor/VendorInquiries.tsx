@@ -15,6 +15,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
+import { AutoReplyBadge } from "@/components/ChatFaqChips";
+import { PartnerFaqManager } from "@/components/PartnerFaqManager";
+import { useChatSocket } from "@/lib/useChatSocket";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -25,21 +28,37 @@ export function VendorInquiries() {
   const { locale } = useDemo();
   const [loading, setLoading] = useState(true);
   const [inquiries, setInquiries] = useState<any[]>([]);
+  const [vendor, setVendor] = useState<{ id: string; name: string } | null>(null);
 
-  const load = () => {
-    setLoading(true);
-    fetch("/api/vendor-inquiries?role=vendor")
-      .then((res) => (res.ok ? res.json() : { inquiries: [] }))
-      .then((data) => {
-        setInquiries(Array.isArray(data.inquiries) ? data.inquiries : []);
+  const load = (silent = false) => {
+    if (!silent) setLoading(true);
+    Promise.all([
+      fetch("/api/vendor-inquiries?role=vendor").then((res) =>
+        res.ok ? res.json() : { inquiries: [] }
+      ),
+      fetch("/api/vendors?mine=true").then((res) =>
+        res.ok ? res.json() : { vendors: [] }
+      ),
+    ])
+      .then(([inqData, vendorData]) => {
+        setInquiries(Array.isArray(inqData.inquiries) ? inqData.inquiries : []);
+        const owned = Array.isArray(vendorData.vendors) ? vendorData.vendors[0] : null;
+        setVendor(owned ? { id: owned.id, name: owned.name } : null);
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!silent) setLoading(false);
+      });
   };
 
   useEffect(() => {
-    load();
+    load(false);
   }, []);
+
+  useChatSocket({
+    enabled: true,
+    onRefresh: () => load(true),
+  });
 
   if (loading) {
     return (
@@ -55,6 +74,16 @@ export function VendorInquiries() {
         title={t("inquiries", locale)}
         description="Chat with event hosts, send formal price quotes, and Confirm Paid on customer transfers."
       />
+
+      {vendor?.id && (
+        <div id="faq-auto-replies">
+          <PartnerFaqManager
+            partnerType="vendor"
+            partnerId={vendor.id}
+            partnerName={vendor.name}
+          />
+        </div>
+      )}
 
       {inquiries.length === 0 ? (
         <section className="card" style={{ padding: "32px", textAlign: "center" }}>
@@ -125,27 +154,34 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const [moderationBanner, setModerationBanner] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const loadDetail = async () => {
-    setLoading(true);
+  const loadDetail = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(inquiryId)}`);
       if (!res.ok) {
-        setDetail(null);
+        if (!silent) setDetail(null);
       } else {
         const data = await res.json();
         setDetail(data);
       }
     } catch {
-      setDetail(null);
+      if (!silent) setDetail(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadDetail();
+    loadDetail(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inquiryId]);
+
+  const { otherPartyTyping, sendTyping } = useChatSocket({
+    enabled: true,
+    threadKind: "vendor",
+    threadId: inquiryId,
+    onRefresh: () => loadDetail(true),
+  });
 
   const handleUploadAttachment = async (file: File) => {
     setUploadingAttachment(true);
@@ -188,10 +224,11 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
       setQuotedTotal("");
       setQuotedDeposit("");
       setShowQuote(false);
+      sendTyping(false);
       if (data.moderationWarning) {
         setModerationBanner(data.moderationWarning);
       }
-      await loadDetail();
+      await loadDetail(true);
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -388,7 +425,10 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "11px", color: "var(--muted)" }}>
-                  <strong>{isCustomerMsg ? inq.customerName : "You (Vendor)"}</strong>
+                  <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    {isCustomerMsg ? inq.customerName : "You (Vendor)"}
+                    {m.isAutoReply && <AutoReplyBadge />}
+                  </strong>
                   <span>{new Date(m.createdAt).toLocaleString()}</span>
                 </div>
                 <p style={{ margin: 0, fontSize: "14px", whiteSpace: "pre-wrap" }}>{m.content}</p>
@@ -415,6 +455,12 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
             );
           })}
         </div>
+
+        {otherPartyTyping && (
+          <p style={{ margin: 0, fontSize: "12px", color: "var(--teal)", fontStyle: "italic" }}>
+            {inq.customerName || "Customer"} is typing…
+          </p>
+        )}
 
         <form onSubmit={handleSendMessage} style={{ display: "grid", gap: "10px", borderTop: "1px solid var(--line)", paddingTop: "12px" }}>
           {showQuote && (
@@ -447,7 +493,11 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
               className="field"
               style={{ flex: 1, minWidth: "220px" }}
               value={replyContent}
-              onChange={(e) => setReplyContent(e.target.value)}
+              onChange={(e) => {
+                setReplyContent(e.target.value);
+                sendTyping(Boolean(e.target.value.trim()));
+              }}
+              onBlur={() => sendTyping(false)}
               placeholder="Write a message or package proposal..."
               required
             />

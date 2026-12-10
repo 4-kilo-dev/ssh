@@ -21,7 +21,15 @@ import {
   recordModerationFlag,
 } from "./chat-moderation-service";
 import { createNotification } from "./notification-service";
+import {
+  publishChatRealtimeEvent,
+  resolveVenueStaffRecipientIds,
+} from "../realtime/notify";
 import { assertPartnerSubscriptionUnlocked } from "./subscription-guard";
+import {
+  getActivePartnerFaqForAutoReply,
+  resolveVenueAutoReplySenderId,
+} from "./faq-service";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess, isPlatformOpsRole, listVenuesForAccount } from "./venue-staff-service";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
@@ -63,6 +71,7 @@ export interface CreateConversationInput {
   subject?: string;
   initialMessage: string;
   attachmentUrl?: string | null;
+  faqId?: string | null;
 }
 
 export interface SendMessageInput {
@@ -72,6 +81,7 @@ export interface SendMessageInput {
   attachmentUrl?: string | null;
   quotedTotalEtb?: number | null;
   quotedDepositEtb?: number | null;
+  faqId?: string | null;
 }
 
 export interface GetConversationInput {
@@ -121,6 +131,21 @@ export async function createConversation(
     throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
   }
 
+  const matchedFaq = await getActivePartnerFaqForAutoReply("venue", venue.id, {
+    faqId: input.faqId,
+    messageText: trimmedMessage,
+  });
+  const autoSenderId = matchedFaq
+    ? await resolveVenueAutoReplySenderId(
+        venue.id,
+        matchedFaq,
+        venue.managerId,
+        input.customerId
+      )
+    : null;
+  const now = new Date();
+  const autoReplied = Boolean(matchedFaq && autoSenderId);
+
   const { conv, initialMsg } = await db.transaction(async (tx) => {
     const [createdConv] = await tx
       .insert(inquiryConversations)
@@ -129,6 +154,8 @@ export async function createConversation(
         customerId: input.customerId,
         managerId: venue.managerId ?? null,
         subject: input.subject?.trim() ?? null,
+        createdAt: now,
+        updatedAt: autoReplied ? new Date(now.getTime() + 1) : now,
       })
       .returning();
 
@@ -141,8 +168,21 @@ export async function createConversation(
         attachmentUrl: input.attachmentUrl?.trim() || null,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
+        isAutoReply: false,
+        readAt: autoReplied ? now : null,
+        createdAt: now,
       })
       .returning();
+
+    if (autoReplied && matchedFaq && autoSenderId) {
+      await tx.insert(inquiryMessages).values({
+        conversationId: createdConv.id,
+        senderId: autoSenderId,
+        content: matchedFaq.answer,
+        isAutoReply: true,
+        createdAt: new Date(now.getTime() + 1),
+      });
+    }
 
     return { conv: createdConv, initialMsg: createdMsg };
   });
@@ -162,22 +202,38 @@ export async function createConversation(
     });
   }
 
-  notifyVenueStaff(input.venueId, {
-    title: "New Customer Inquiry!",
-    body: `Subject: ${input.subject || "General inquiry"}\nMessage: "${mod.finalContent.slice(0, 140)}"`,
-    actionText: "Reply to Customer",
-    actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
-  }).catch(() => {});
-
-  if (venue.managerId) {
-    createNotification({
-      accountId: venue.managerId,
-      kind: "inquiry",
-      title: `New inquiry — ${venue.name}`,
-      body: `${input.subject || "General inquiry"}: ${mod.finalContent.slice(0, 120)}`,
-      href: `/manager/venue?venueId=${input.venueId}`,
+  if (!autoReplied) {
+    notifyVenueStaff(input.venueId, {
+      title: "New Customer Inquiry!",
+      body: `Subject: ${input.subject || "General inquiry"}\nMessage: "${mod.finalContent.slice(0, 140)}"`,
+      actionText: "Reply to Customer",
+      actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
     }).catch(() => {});
+
+    if (venue.managerId) {
+      createNotification({
+        accountId: venue.managerId,
+        kind: "inquiry",
+        title: `New inquiry — ${venue.name}`,
+        body: `${input.subject || "General inquiry"}: ${mod.finalContent.slice(0, 120)}`,
+        href: `/manager/venue?venueId=${input.venueId}`,
+      }).catch(() => {});
+    }
   }
+
+  resolveVenueStaffRecipientIds(input.venueId, venue.managerId)
+    .then((recipientAccountIds) =>
+      publishChatRealtimeEvent({
+        type: "message.created",
+        threadKind: "venue",
+        threadId: conv.id,
+        messageId: initialMsg.id,
+        senderId: input.customerId,
+        recipientAccountIds,
+        isAutoReply: autoReplied,
+      })
+    )
+    .catch(() => {});
 
   return {
     ...conv,
@@ -241,6 +297,24 @@ export async function sendMessage(
     throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
   }
 
+  const matchedFaq = isCustomer
+    ? await getActivePartnerFaqForAutoReply("venue", conv.venueId, {
+        faqId: input.faqId,
+        messageText: trimmed,
+      })
+    : null;
+  const autoSenderId =
+    isCustomer && matchedFaq
+      ? await resolveVenueAutoReplySenderId(
+          conv.venueId,
+          matchedFaq,
+          conv.managerId,
+          input.senderId
+        )
+      : null;
+  const now = new Date();
+  const autoReplied = Boolean(isCustomer && matchedFaq && autoSenderId);
+
   const saved = await db.transaction(async (tx) => {
     const [msg] = await tx
       .insert(inquiryMessages)
@@ -253,12 +327,25 @@ export async function sendMessage(
         quotedDepositEtb,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
+        isAutoReply: false,
+        readAt: autoReplied ? now : null,
+        createdAt: now,
       })
       .returning();
 
+    if (autoReplied && matchedFaq && autoSenderId) {
+      await tx.insert(inquiryMessages).values({
+        conversationId: input.conversationId,
+        senderId: autoSenderId,
+        content: matchedFaq.answer,
+        isAutoReply: true,
+        createdAt: new Date(now.getTime() + 1),
+      });
+    }
+
     await tx
       .update(inquiryConversations)
-      .set({ updatedAt: new Date() })
+      .set({ updatedAt: autoReplied ? new Date(now.getTime() + 1) : now })
       .where(eq(inquiryConversations.id, input.conversationId));
 
     return msg;
@@ -290,20 +377,22 @@ export async function sendMessage(
   }
 
   if (isCustomer) {
-    notifyVenueStaff(conv.venueId, {
-      title: "New Inquiry Reply",
-      body: mod.finalContent.slice(0, 140),
-      actionText: "Reply to Customer",
-      actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${conv.venueId}`,
-    }).catch(() => {});
-    if (conv.managerId) {
-      createNotification({
-        accountId: conv.managerId,
-        kind: "inquiry",
-        title: "New inquiry reply",
+    if (!autoReplied) {
+      notifyVenueStaff(conv.venueId, {
+        title: "New Inquiry Reply",
         body: mod.finalContent.slice(0, 140),
-        href: `/manager/venue?venueId=${conv.venueId}`,
+        actionText: "Reply to Customer",
+        actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${conv.venueId}`,
       }).catch(() => {});
+      if (conv.managerId) {
+        createNotification({
+          accountId: conv.managerId,
+          kind: "inquiry",
+          title: "New inquiry reply",
+          body: mod.finalContent.slice(0, 140),
+          href: `/manager/venue?venueId=${conv.venueId}`,
+        }).catch(() => {});
+      }
     }
   } else {
     notifyAccountViaTelegram(conv.customerId, {
@@ -320,6 +409,20 @@ export async function sendMessage(
       href: `/my-inquiries/venue-${conv.id}`,
     }).catch(() => {});
   }
+
+  const realtimeRecipients = isCustomer
+    ? await resolveVenueStaffRecipientIds(conv.venueId, conv.managerId)
+    : [conv.customerId];
+
+  publishChatRealtimeEvent({
+    type: "message.created",
+    threadKind: "venue",
+    threadId: conv.id,
+    messageId: saved.id,
+    senderId: input.senderId,
+    recipientAccountIds: realtimeRecipients,
+    isAutoReply: autoReplied,
+  }).catch(() => {});
 
   return {
     ...saved,
@@ -505,6 +608,19 @@ export async function markConversationRead(input: {
       )
     )
     .returning({ id: inquiryMessages.id });
+
+  if (updated.length > 0) {
+    const readRecipients = isCustomer
+      ? await resolveVenueStaffRecipientIds(conv.venueId, conv.managerId)
+      : [conv.customerId];
+    publishChatRealtimeEvent({
+      type: "thread.read",
+      threadKind: "venue",
+      threadId: input.conversationId,
+      senderId: input.readerId,
+      recipientAccountIds: readRecipients,
+    }).catch(() => {});
+  }
 
   return updated.length;
 }

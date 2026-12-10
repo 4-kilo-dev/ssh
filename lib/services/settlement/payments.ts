@@ -29,6 +29,7 @@ import {
   resolvePartnerMonetizationConfig,
 } from "../credit-service";
 import { createNotification } from "../notification-service";
+import { publishChatRealtimeEvent } from "../../realtime/notify";
 import { listPartnerReceivingAccounts } from "../receiving-account-service";
 import { assertPartnerSubscriptionUnlocked } from "../subscription-guard";
 import { checkVenueAccess, isPlatformOpsRole, listVenuesForAccount } from "../venue-staff-service";
@@ -1176,6 +1177,16 @@ export async function verifyPaymentTransaction(
         : `${outcome.confirmedName} confirmed receipt of ETB ${payment.amountEtb.toLocaleString()}.`,
       href: `/my-inquiries/${outcome.vendorInquiryIdConfirmed}`,
     });
+  }
+
+  if (payment.vendorInquiryId) {
+    publishChatRealtimeEvent({
+      type: "payment.updated",
+      threadKind: "vendor",
+      threadId: payment.vendorInquiryId,
+      senderId: input.callerId,
+      recipientAccountIds: outcome.customerId ? [outcome.customerId] : undefined,
+    }).catch(() => {});
   }
 
   if (isOpsOverride && partnerOwnerAccountId) {
