@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { venueMembers } from "@/lib/db/schema";
+import { CATALOG_CACHE_TAGS, revalidateCatalogTag } from "@/lib/cache-tags";
 
 export const YABOTA_CHAT_CHANNEL = "yabota_chat";
 
@@ -99,6 +100,12 @@ export async function publishDataChanged(
   event: Omit<DataChangedEvent, "type" | "ts">
 ): Promise<void> {
   if (!event.domains || event.domains.length === 0) return;
+  if (event.domains.includes("venues")) {
+    revalidateCatalogTag(CATALOG_CACHE_TAGS.venues);
+  }
+  if (event.domains.includes("vendors")) {
+    revalidateCatalogTag(CATALOG_CACHE_TAGS.vendors);
+  }
   await emitPgNotify({
     type: "data.changed",
     ...event,

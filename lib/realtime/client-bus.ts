@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { invalidateClientCache } from "@/lib/client-cache";
 
 export type RealtimeDomain =
   | "bookings"
@@ -19,8 +20,21 @@ type Listener = (domains: RealtimeDomain[] | "__reconnect__") => void;
 
 const listeners = new Set<Listener>();
 
+function invalidateCachedDomains(domains: RealtimeDomain[]) {
+  if (domains.includes("venues")) invalidateClientCache("/api/venues");
+  if (domains.includes("vendors")) invalidateClientCache("/api/vendors");
+  if (domains.includes("bookings") || domains.includes("availability")) {
+    invalidateClientCache("/api/bookings");
+  }
+  if (domains.includes("inquiries")) invalidateClientCache("/api/inquiries");
+  if (domains.includes("saved")) invalidateClientCache("/api/saved");
+  if (domains.includes("admin")) invalidateClientCache("/api/admin");
+  if (domains.includes("tickets")) invalidateClientCache("/api/support/tickets");
+}
+
 export function emitLocalDataChange(domains: RealtimeDomain[]): void {
   if (!domains.length) return;
+  invalidateCachedDomains(domains);
   for (const fn of listeners) {
     try {
       fn(domains);
@@ -32,6 +46,7 @@ export function emitLocalDataChange(domains: RealtimeDomain[]): void {
 
 export function emitServerDataEvent(domains: RealtimeDomain[]): void {
   if (!domains.length) return;
+  invalidateCachedDomains(domains);
   for (const fn of listeners) {
     try {
       fn(domains);
