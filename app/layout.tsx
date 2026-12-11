@@ -6,6 +6,7 @@ import { DataHydrator } from "@/components/DataHydrator";
 import { RealtimeSyncProvider } from "@/components/RealtimeSyncProvider";
 import { LocaleSync } from "@/components/shell/LocaleSync";
 import { ThemeSync } from "@/components/shell/ThemeToggle";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   title: "Addis Gathering | Find your place in Addis Ababa",
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             {children}
           </SessionProvider>
         </DemoProvider>
+        <Analytics />
       </body>
     </html>
   );

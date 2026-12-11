@@ -44,6 +44,7 @@ interface ManagerInquiriesTabProps {
   moderationBanner?: string | null;
   otherPartyTyping?: boolean;
   onTypingChange?: (isTyping: boolean) => void;
+  loadingMessages?: boolean;
 }
 
 export function ManagerInquiriesTab({
@@ -72,6 +73,7 @@ export function ManagerInquiriesTab({
   moderationBanner = null,
   otherPartyTyping = false,
   onTypingChange,
+  loadingMessages = false,
 }: ManagerInquiriesTabProps) {
   const [showQuoteFields, setShowQuoteFields] = useState(false);
   const [chatQuery, setChatQuery] = useState("");
@@ -285,6 +287,11 @@ export function ManagerInquiriesTab({
                     paddingRight: "6px",
                   }}
                 >
+                  {loadingMessages && inquiryMessages.length === 0 && (
+                    <p style={{ margin: "12px 0", fontSize: "13px", color: "var(--muted)", textAlign: "center" }}>
+                      Loading messages…
+                    </p>
+                  )}
                   {inquiryMessages.map((msg) => {
                     const isManagerSender = msg.senderId !== selectedInquiry.customerId;
                     return (

@@ -153,6 +153,19 @@ function ManagerVenueContent() {
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [selectedInquiry, setSelectedInquiry] = useState<InquiryItem | null>(null);
   const [inquiryMessages, setInquiryMessages] = useState<InquiryMessageItem[]>([]);
+  const [loadingInquiryMessages, setLoadingInquiryMessages] = useState(false);
+  const activeInquiryIdRef = useRef<string | null>(null);
+  const inquiryFetchAbortRef = useRef<AbortController | null>(null);
+  const inquiryThreadCacheRef = useRef<
+    Map<
+      string,
+      {
+        messages: InquiryMessageItem[];
+        linkedPayments: any[];
+        hasConfirmed: boolean;
+      }
+    >
+  >(new Map());
   const [inquiryLinkedPayments, setInquiryLinkedPayments] = useState<any[]>([]);
   const [inquiryHasConfirmed, setInquiryHasConfirmed] = useState(false);
   const [inquiryAttachmentUrl, setInquiryAttachmentUrl] = useState<string | null>(null);
@@ -281,20 +294,40 @@ function ManagerVenueContent() {
     if (venue) loadMonthAvailability(monthCursor);
   }, [monthCursor, venue?.id]);
 
-  const loadInquiryMessages = async (convId: string) => {
+  const loadInquiryMessages = async (convId: string, silent = false) => {
+    activeInquiryIdRef.current = convId;
+    inquiryFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    inquiryFetchAbortRef.current = controller;
+    if (!silent && !inquiryThreadCacheRef.current.has(convId)) {
+      setLoadingInquiryMessages(true);
+    }
     try {
-      const res = await fetch(`/api/inquiries/${convId}`);
+      const res = await fetch(`/api/inquiries/${convId}`, { signal: controller.signal });
       if (res.ok) {
         const data = await res.json();
-        setInquiryMessages(data.messages || []);
-        setInquiryLinkedPayments(Array.isArray(data.linkedPayments) ? data.linkedPayments : []);
+        if (controller.signal.aborted || activeInquiryIdRef.current !== convId) return;
+        const messages = data.messages || [];
+        const linkedPayments = Array.isArray(data.linkedPayments) ? data.linkedPayments : [];
         const confirmed = Array.isArray(data.linkedBookings)
           ? data.linkedBookings.some((b: any) => b.status === "confirmed")
           : false;
+        inquiryThreadCacheRef.current.set(convId, {
+          messages,
+          linkedPayments,
+          hasConfirmed: confirmed,
+        });
+        setInquiryMessages(messages);
+        setInquiryLinkedPayments(linkedPayments);
         setInquiryHasConfirmed(confirmed);
       }
     } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
       console.error(err);
+    } finally {
+      if (!controller.signal.aborted && activeInquiryIdRef.current === convId) {
+        setLoadingInquiryMessages(false);
+      }
     }
   };
 
@@ -1049,8 +1082,22 @@ function ManagerVenueContent() {
   };
 
   const handleSelectInquiry = (inq: InquiryItem) => {
+    activeInquiryIdRef.current = inq.id;
     setSelectedInquiry(inq);
-    loadInquiryMessages(inq.id);
+    const cached = inquiryThreadCacheRef.current.get(inq.id);
+    if (cached) {
+      setInquiryMessages(cached.messages);
+      setInquiryLinkedPayments(cached.linkedPayments);
+      setInquiryHasConfirmed(cached.hasConfirmed);
+      setLoadingInquiryMessages(false);
+      void loadInquiryMessages(inq.id, true);
+    } else {
+      setInquiryMessages([]);
+      setInquiryLinkedPayments([]);
+      setInquiryHasConfirmed(false);
+      setLoadingInquiryMessages(true);
+      void loadInquiryMessages(inq.id, false);
+    }
   };
 
   const handleUploadInquiryAttachment = async (file: File) => {
@@ -1646,6 +1693,7 @@ function ManagerVenueContent() {
               moderationBanner={inquiryModerationBanner}
               otherPartyTyping={otherPartyTyping}
               onTypingChange={sendTyping}
+              loadingMessages={loadingInquiryMessages}
             />
           )}
 
