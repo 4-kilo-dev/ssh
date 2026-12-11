@@ -30,6 +30,18 @@ interface MeResponse {
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
+const AUTH_HINT_COOKIE = "yabota_auth_hint";
+
+function getAuthHint(): "0" | "1" | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)yabota_auth_hint=(0|1)/);
+  return match ? (match[1] as "0" | "1") : null;
+}
+
+function setAuthHint(val: "0" | "1") {
+  if (typeof document === "undefined") return;
+  document.cookie = `${AUTH_HINT_COOKIE}=${val}; path=/; max-age=604800; SameSite=Lax`;
+}
 
 /**
  * Fetches `/api/auth/me` once on mount and shares the result across the web
@@ -42,7 +54,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>("checking");
   const abortRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceCheck = false) => {
+    if (!forceCheck && getAuthHint() === "0") {
+      setAccount(null);
+      setStatus("unauthenticated");
+      return;
+    }
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -50,37 +67,44 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const data = await apiGet<MeResponse>("/api/auth/me", { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (data?.status === "authenticated" && data.account) {
+        setAuthHint("1");
         setAccount(data.account);
         setStatus("authenticated");
       } else {
+        setAuthHint("0");
         setAccount(null);
         setStatus("unauthenticated");
       }
     } catch (err) {
       if (controller.signal.aborted || (err as Error)?.name === "AbortError") return;
       // A 401 (unauthenticated) throws ApiError; treat any failure as signed-out.
+      setAuthHint("0");
       setAccount(null);
       setStatus("unauthenticated");
     }
   }, []);
 
   useEffect(() => {
-    load();
+    load(false);
     return () => abortRef.current?.abort();
   }, [load]);
 
   const clear = useCallback(() => {
+    setAuthHint("0");
     setAccount(null);
     setStatus("unauthenticated");
   }, []);
 
   const adopt = useCallback((nextAccount: SessionAccount) => {
+    setAuthHint("1");
     setAccount(nextAccount);
     setStatus("authenticated");
   }, []);
 
+  const refresh = useCallback(() => load(true), [load]);
+
   return (
-    <SessionContext.Provider value={{ account, status, refresh: load, adopt, clear }}>
+    <SessionContext.Provider value={{ account, status, refresh, adopt, clear }}>
       {children}
     </SessionContext.Provider>
   );

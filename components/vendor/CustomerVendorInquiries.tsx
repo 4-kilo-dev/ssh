@@ -14,6 +14,7 @@ import {
 import { AutoReplyBadge, ChatFaqChips } from "@/components/ChatFaqChips";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useChatSocket } from "@/lib/useChatSocket";
+import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -209,6 +210,17 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const [moderationBanner, setModerationBanner] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
+  const threadMessages: any[] = Array.isArray(threadData?.messages) ? threadData.messages : [];
+  const {
+    containerRef: messagesContainerRef,
+    onScroll: handleMessagesScroll,
+    scrollToBottom,
+  } = useChatAutoScroll({
+    threadId: rawId,
+    messageCount: threadMessages.length,
+    lastMessageKey: threadMessages[threadMessages.length - 1]?.id ?? null,
+  });
+
   const loadDetail = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
@@ -302,6 +314,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
         setModerationBanner(data.moderationWarning);
       }
       await loadDetail(true);
+      scrollToBottom("smooth");
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -332,6 +345,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
         setModerationBanner(data.moderationWarning);
       }
       await loadDetail();
+      scrollToBottom("smooth");
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -412,6 +426,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
       if (!res.ok) throw new Error(data.error || "Failed to escalate dispute");
       setFeedback({ type: "success", text: "Dispute escalated to Operations Admin." });
       await loadDetail();
+      scrollToBottom("smooth");
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -647,7 +662,11 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
 
       <section className="card" style={{ display: "grid", gap: "14px" }}>
         <h2 style={{ margin: 0 }}>Messages ({messages.length})</h2>
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "420px", overflowY: "auto" }}>
+        <div
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+          style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "420px", overflowY: "auto" }}
+        >
           {messages.map((m) => {
             const customerId = isVenue ? threadData.conversation.customerId : threadData.inquiry.customerId;
             const isMine = m.senderId === customerId;

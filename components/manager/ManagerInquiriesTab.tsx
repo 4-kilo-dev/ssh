@@ -15,6 +15,7 @@ import {
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { AutoReplyBadge } from "@/components/ChatFaqChips";
 import { PartnerFaqManager } from "@/components/PartnerFaqManager";
+import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
 import type { InquiryItem, InquiryMessageItem } from "./types";
 
 interface ManagerInquiriesTabProps {
@@ -75,6 +76,16 @@ export function ManagerInquiriesTab({
   const [showQuoteFields, setShowQuoteFields] = useState(false);
   const [chatQuery, setChatQuery] = useState("");
   const [personQuery, setPersonQuery] = useState("");
+
+  const {
+    containerRef: messagesContainerRef,
+    onScroll: handleMessagesScroll,
+    scrollToBottom,
+  } = useChatAutoScroll({
+    threadId: selectedInquiry?.id ?? null,
+    messageCount: inquiryMessages.length,
+    lastMessageKey: inquiryMessages[inquiryMessages.length - 1]?.id ?? null,
+  });
 
   const pendingPayments = linkedPayments.filter((p) => p.status === "pending_verification");
   const normalizedChatQuery = chatQuery.trim().toLowerCase();
@@ -262,6 +273,8 @@ export function ManagerInquiriesTab({
                 )}
 
                 <div
+                  ref={messagesContainerRef}
+                  onScroll={handleMessagesScroll}
                   style={{
                     display: "flex",
                     flexDirection: "column",
@@ -337,7 +350,13 @@ export function ManagerInquiriesTab({
                   </p>
                 )}
 
-                <form onSubmit={onSendReply} style={{ display: "grid", gap: "8px", borderTop: "1px solid var(--line)", paddingTop: "10px" }}>
+                <form
+                  onSubmit={(e) => {
+                    scrollToBottom("smooth");
+                    onSendReply(e);
+                  }}
+                  style={{ display: "grid", gap: "8px", borderTop: "1px solid var(--line)", paddingTop: "10px" }}
+                >
                   {showQuoteFields && setQuotedTotalEtb && setQuotedDepositEtb && (
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", padding: "8px", borderRadius: "6px", background: "#fff", border: "1px solid var(--line)" }}>
                       <div>

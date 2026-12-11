@@ -18,6 +18,7 @@ import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { AutoReplyBadge } from "@/components/ChatFaqChips";
 import { PartnerFaqManager } from "@/components/PartnerFaqManager";
 import { useChatSocket } from "@/lib/useChatSocket";
+import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -183,6 +184,17 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
     onRefresh: () => loadDetail(true),
   });
 
+  const detailMessages = Array.isArray(detail?.messages) ? detail.messages : [];
+  const {
+    containerRef: messagesContainerRef,
+    onScroll: handleMessagesScroll,
+    scrollToBottom,
+  } = useChatAutoScroll({
+    threadId: inquiryId,
+    messageCount: detailMessages.length,
+    lastMessageKey: detailMessages[detailMessages.length - 1]?.id ?? null,
+  });
+
   const handleUploadAttachment = async (file: File) => {
     setUploadingAttachment(true);
     setFeedback(null);
@@ -229,6 +241,7 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
         setModerationBanner(data.moderationWarning);
       }
       await loadDetail(true);
+      scrollToBottom("smooth");
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -407,7 +420,11 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
 
       <section className="card" style={{ display: "grid", gap: "14px" }}>
         <h2 style={{ margin: 0 }}>Conversation History ({messages.length})</h2>
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "420px", overflowY: "auto" }}>
+        <div
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+          style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "420px", overflowY: "auto" }}
+        >
           {messages.map((m: any) => {
             const isCustomerMsg = m.senderId === inq.customerId;
             return (
