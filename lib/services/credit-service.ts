@@ -23,6 +23,8 @@ import { createNotification } from "./notification-service";
 import { isPlatformOpsRole, listVenuesForAccount } from "./venue-staff-service";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
 import { getBaseAppUrl } from "./settlement/helpers";
+import { getPlatformSettings } from "./settlement/settings";
+import { CATALOG_CACHE_TAGS, revalidateCatalogTag, withCatalogCache } from "@/lib/cache-tags";
 
 type DbOrTx = Pick<ReturnType<typeof getDb>, "select" | "insert" | "update" | "delete" | "execute">;
 
@@ -52,13 +54,30 @@ export interface ResolvedPartnerMonetizationConfig {
   settings: PlatformSettings;
 }
 
+async function getCachedCategoryConfigs(partnerType: PartnerType): Promise<CategoryMonetizationConfig[]> {
+  const rows = await withCatalogCache(
+    () =>
+      getDb()
+        .select()
+        .from(categoryMonetizationConfigs)
+        .where(eq(categoryMonetizationConfigs.partnerType, partnerType)),
+    ["category-monetization-configs", partnerType],
+    [CATALOG_CACHE_TAGS.categoryConfigs],
+    120
+  );
+  return rows.map((r) => ({
+    ...r,
+    updatedAt: new Date(r.updatedAt),
+  }));
+}
+
 export async function resolvePartnerMonetizationConfig(
   partnerType: PartnerType,
   partnerId: string,
   tx?: DbOrTx
 ): Promise<ResolvedPartnerMonetizationConfig> {
   const executor = tx ?? getDb();
-  const settings = await loadSettings(executor);
+  const settingsPromise = tx ? loadSettings(tx) : getPlatformSettings();
 
   let category = "";
   let partnerCommType: CommissionType | null = null;
@@ -66,35 +85,65 @@ export async function resolvePartnerMonetizationConfig(
   let partnerFloorPct: number | null = null;
 
   if (partnerType === "venue") {
-    const [venue] = await executor
-      .select()
-      .from(venues)
-      .where(eq(venues.id, partnerId))
-      .limit(1);
+    const [settings, [venue]] = await Promise.all([
+      settingsPromise,
+      executor.select().from(venues).where(eq(venues.id, partnerId)).limit(1),
+    ]);
     if (!venue) throw new Error("Venue not found");
     category = venue.type;
     partnerCommType = venue.commissionTypeOverride ?? null;
     partnerCommVal = venue.commissionValueOverride ?? null;
     partnerFloorPct = venue.minPriceFloorPctOverride ?? null;
+
+    return buildMonetizationResolution(
+      partnerType,
+      category,
+      partnerCommType,
+      partnerCommVal,
+      partnerFloorPct,
+      settings,
+      tx
+    );
   } else {
-    const [vendor] = await executor
-      .select()
-      .from(vendors)
-      .where(eq(vendors.id, partnerId))
-      .limit(1);
+    const [settings, [vendor]] = await Promise.all([
+      settingsPromise,
+      executor.select().from(vendors).where(eq(vendors.id, partnerId)).limit(1),
+    ]);
     if (!vendor) throw new Error("Vendor not found");
     category = vendor.category;
     partnerCommType = vendor.commissionTypeOverride ?? null;
     partnerCommVal = vendor.commissionValueOverride ?? null;
     partnerFloorPct = vendor.minPriceFloorPctOverride ?? null;
-  }
 
+    return buildMonetizationResolution(
+      partnerType,
+      category,
+      partnerCommType,
+      partnerCommVal,
+      partnerFloorPct,
+      settings,
+      tx
+    );
+  }
+}
+
+async function buildMonetizationResolution(
+  partnerType: PartnerType,
+  category: string,
+  partnerCommType: CommissionType | null,
+  partnerCommVal: number | null,
+  partnerFloorPct: number | null,
+  settings: PlatformSettings,
+  tx?: DbOrTx
+): Promise<ResolvedPartnerMonetizationConfig> {
   let catConfig: CategoryMonetizationConfig | undefined;
   if (category.trim()) {
-    const allCats = await executor
-      .select()
-      .from(categoryMonetizationConfigs)
-      .where(eq(categoryMonetizationConfigs.partnerType, partnerType));
+    const allCats = tx
+      ? await tx
+          .select()
+          .from(categoryMonetizationConfigs)
+          .where(eq(categoryMonetizationConfigs.partnerType, partnerType))
+      : await getCachedCategoryConfigs(partnerType);
     const norm = category.trim().toLowerCase();
     catConfig = allCats.find((c) => c.category.trim().toLowerCase() === norm);
   }
@@ -1058,6 +1107,8 @@ export async function upsertCategoryMonetizationConfig(input: {
       .returning();
   }
 
+  revalidateCatalogTag(CATALOG_CACHE_TAGS.categoryConfigs);
+
   await logAuditEvent({
     actorId: input.callerId,
     action: "category_monetization.upserted",
@@ -1082,4 +1133,5 @@ export async function deleteCategoryMonetizationConfig(callerId: string, configI
     throw new Error("Unauthorized: super_admin required");
   }
   await db.delete(categoryMonetizationConfigs).where(eq(categoryMonetizationConfigs.id, configId));
+  revalidateCatalogTag(CATALOG_CACHE_TAGS.categoryConfigs);
 }

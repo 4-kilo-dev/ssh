@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
+import { getPlatformSettings } from "./settlement/settings";
 import {
   accounts,
   platformSettings,
@@ -73,7 +74,7 @@ export async function ensurePartnerOnboardingSubscription(
 
   if (existing) return existing;
 
-  const settings = await getSettingsRow(executor);
+  const settings = tx ? await getSettingsRow(executor) : await getPlatformSettings();
   const annualFeeEtb =
     partnerType === "venue"
       ? (settings?.annualVenueSubscriptionEtb ?? 12000)
@@ -116,13 +117,14 @@ export async function getEffectivePartnerSubscription(
   annualFeeEtb: number;
 }> {
   const db = getDb();
-  const [sub] = await db
-    .select()
-    .from(subscriptions)
-    .where(and(eq(subscriptions.partnerType, partnerType), eq(subscriptions.partnerId, partnerId)))
-    .limit(1);
-
-  const settings = await getSettingsRow(db);
+  const [[sub], settings] = await Promise.all([
+    db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.partnerType, partnerType), eq(subscriptions.partnerId, partnerId)))
+      .limit(1),
+    getPlatformSettings(),
+  ]);
   const defaultFee =
     partnerType === "venue"
       ? (settings?.annualVenueSubscriptionEtb ?? 12000)

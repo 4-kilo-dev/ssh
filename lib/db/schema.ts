@@ -4,6 +4,7 @@
  * Phase 0: healthCheck table for pipeline verification.
  * Phase 1: accounts and credentials tables with identity-vs-credential separation.
  */
+import { sql } from "drizzle-orm";
 import { pgTable, serial, text, timestamp, uuid, pgEnum, boolean, jsonb, integer, uniqueIndex, index } from "drizzle-orm/pg-core";
 
 // Phase 0: Health check table for pipeline verification
@@ -359,6 +360,8 @@ export const venues = pgTable(
   (table) => [
     index("venues_listing_status_idx").on(table.listingStatus),
     index("venues_management_mode_idx").on(table.managementMode),
+    index("venues_manager_id_idx").on(table.managerId),
+    index("venues_status_area_type_idx").on(table.listingStatus, table.area, table.type),
   ]
 );
 
@@ -393,6 +396,7 @@ export const venueMembers = pgTable(
   },
   (table) => [
     uniqueIndex("venue_members_venue_account_unique_idx").on(table.venueId, table.accountId),
+    index("venue_members_account_active_idx").on(table.accountId, table.isActive),
   ]
 );
 
@@ -499,7 +503,16 @@ export const slotClaims = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("slot_claims_hall_status_idx").on(table.hallId, table.status)]
+  (table) => [
+    index("slot_claims_hall_status_idx").on(table.hallId, table.status),
+    index("slot_claims_reference_id_idx").on(table.referenceId),
+    index("slot_claims_hall_status_window_idx").on(
+      table.hallId,
+      table.status,
+      table.startTime,
+      table.endTime
+    ),
+  ]
 );
 
 export type SlotClaim = typeof slotClaims.$inferSelect;
@@ -555,6 +568,13 @@ export const bookings = pgTable(
   (table) => [
     index("bookings_venue_created_idx").on(table.venueId, table.createdAt),
     index("bookings_customer_created_idx").on(table.customerId, table.createdAt),
+    index("bookings_inquiry_conv_idx").on(table.inquiryConversationId),
+    index("bookings_venue_status_start_idx").on(table.venueId, table.status, table.startTime),
+    index("bookings_venue_customer_created_idx").on(
+      table.venueId,
+      table.customerId,
+      table.createdAt
+    ),
   ]
 );
 
@@ -634,7 +654,10 @@ export const inquiryMessages = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("inquiry_msg_conv_created_idx").on(table.conversationId, table.createdAt)]
+  (table) => [
+    index("inquiry_msg_conv_created_idx").on(table.conversationId, table.createdAt),
+    index("inquiry_msg_conv_unread_idx").on(table.conversationId).where(sql`${table.readAt} is null`),
+  ]
 );
 
 export type InquiryMessage = typeof inquiryMessages.$inferSelect;
@@ -723,37 +746,50 @@ export const vendorInquiryStatusEnum = pgEnum("vendor_inquiry_status", [
 export type VendorInquiryStatus = (typeof vendorInquiryStatusEnum.enumValues)[number];
 
 // Phase 8: Vendors Table (Strictly Isolated from Booking/Venue Core)
-export const vendors = pgTable("vendors", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  ownerId: uuid("owner_id")
-    .notNull()
-    .references(() => accounts.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  category: text("category").notNull(),
-  description: text("description"),
-  priceRange: text("price_range"),
-  startingPriceEtb: integer("starting_price_etb"),
-  phone: text("phone"),
-  email: text("email"),
-  area: text("area"),
-  services: jsonb("services").$type<string[]>().notNull().default([]),
-  media: jsonb("media").$type<string[]>().notNull().default([]),
-  videos: jsonb("videos").$type<string[]>().notNull().default([]),
-  status: vendorStatusEnum("status").notNull().default("active"),
-  applicationStatus: vendorApplicationStatusEnum("application_status")
-    .notNull()
-    .default("approved"),
-  reviewNote: text("review_note"),
-  verified: boolean("verified").notNull().default(false),
-  commissionTypeOverride: commissionTypeEnum("commission_type_override"),
-  commissionValueOverride: integer("commission_value_override"),
-  minPriceFloorPctOverride: integer("min_price_floor_pct_override"),
-  boostStatus: vendorBoostStatusEnum("boost_status").notNull().default("standard"),
-  boostScore: integer("boost_score").notNull().default(0),
-  boostExpiresAt: timestamp("boost_expires_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const vendors = pgTable(
+  "vendors",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    category: text("category").notNull(),
+    description: text("description"),
+    priceRange: text("price_range"),
+    startingPriceEtb: integer("starting_price_etb"),
+    phone: text("phone"),
+    email: text("email"),
+    area: text("area"),
+    services: jsonb("services").$type<string[]>().notNull().default([]),
+    media: jsonb("media").$type<string[]>().notNull().default([]),
+    videos: jsonb("videos").$type<string[]>().notNull().default([]),
+    status: vendorStatusEnum("status").notNull().default("active"),
+    applicationStatus: vendorApplicationStatusEnum("application_status")
+      .notNull()
+      .default("approved"),
+    reviewNote: text("review_note"),
+    verified: boolean("verified").notNull().default(false),
+    commissionTypeOverride: commissionTypeEnum("commission_type_override"),
+    commissionValueOverride: integer("commission_value_override"),
+    minPriceFloorPctOverride: integer("min_price_floor_pct_override"),
+    boostStatus: vendorBoostStatusEnum("boost_status").notNull().default("standard"),
+    boostScore: integer("boost_score").notNull().default(0),
+    boostExpiresAt: timestamp("boost_expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("vendors_owner_created_idx").on(table.ownerId, table.createdAt),
+    index("vendors_public_listing_idx").on(
+      table.status,
+      table.applicationStatus,
+      table.category,
+      table.createdAt
+    ),
+    index("vendors_area_idx").on(table.area),
+  ]
+);
 
 export type Vendor = typeof vendors.$inferSelect;
 export type NewVendor = typeof vendors.$inferInsert;
@@ -884,6 +920,8 @@ export const vendorInquiries = pgTable(
   (table) => [
     index("vendor_inquiries_vendor_created_idx").on(table.vendorId, table.createdAt),
     index("vendor_inquiries_customer_created_idx").on(table.customerId, table.createdAt),
+    index("vendor_inquiries_vendor_updated_idx").on(table.vendorId, table.updatedAt),
+    index("vendor_inquiries_customer_updated_idx").on(table.customerId, table.updatedAt),
   ]
 );
 
@@ -911,7 +949,10 @@ export const vendorInquiryMessages = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("vendor_inquiry_msg_inquiry_created_idx").on(table.inquiryId, table.createdAt)]
+  (table) => [
+    index("vendor_inquiry_msg_inquiry_created_idx").on(table.inquiryId, table.createdAt),
+    index("vendor_inquiry_msg_unread_idx").on(table.inquiryId).where(sql`${table.readAt} is null`),
+  ]
 );
 
 export type VendorInquiryMessage = typeof vendorInquiryMessages.$inferSelect;
@@ -965,6 +1006,13 @@ export const paymentTransactions = pgTable(
     index("payment_tx_booking_created_idx").on(table.bookingId, table.createdAt),
     index("payment_tx_venue_created_idx").on(table.venueId, table.createdAt),
     index("payment_tx_status_created_idx").on(table.status, table.createdAt),
+    index("payment_tx_vendor_inquiry_created_idx").on(table.vendorInquiryId, table.createdAt),
+    index("payment_tx_payer_created_idx").on(table.payerAccountId, table.createdAt),
+    index("payment_tx_partner_created_idx").on(
+      table.partnerType,
+      table.partnerId,
+      table.createdAt
+    ),
   ]
 );
 

@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { venueMembers } from "@/lib/db/schema";
 import { CATALOG_CACHE_TAGS, revalidateCatalogTag } from "@/lib/cache-tags";
+import { runAfterResponse } from "@/lib/server/after-task";
 
 export const YABOTA_CHAT_CHANNEL = "yabota_chat";
 
@@ -86,10 +87,11 @@ async function emitPgNotify(payloadObj: ChatRealtimeEvent | DataChangedEvent): P
 export async function publishChatRealtimeEvent(
   event: Omit<ChatRealtimeEvent, "ts">
 ): Promise<void> {
-  await emitPgNotify({
+  const payload = {
     ...event,
     ts: Date.now(),
-  });
+  };
+  await runAfterResponse(() => emitPgNotify(payload));
 }
 
 /**
@@ -106,9 +108,10 @@ export async function publishDataChanged(
   if (event.domains.includes("vendors")) {
     revalidateCatalogTag(CATALOG_CACHE_TAGS.vendors);
   }
-  await emitPgNotify({
+  const payload: DataChangedEvent = {
     type: "data.changed",
     ...event,
     ts: Date.now(),
-  });
+  };
+  await runAfterResponse(() => emitPgNotify(payload));
 }

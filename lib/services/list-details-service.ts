@@ -21,6 +21,7 @@ import {
   inquiryMessages,
   venues,
   venuePackages,
+  type Account,
   type InquiryConversation,
   type Venue,
   type VenuePackage,
@@ -157,21 +158,23 @@ export async function attachBookingDetails(
   if (list.length === 0) return [];
 
   const db = getDb();
-  const venueMap = await loadVenueSummaries(unique(list.map((b) => b.venueId)));
-
   const hallIds = unique(list.flatMap((b) => b.halls.map((h) => h.hallId)));
-  const hallMap = new Map<string, string>();
-  if (hallIds.length > 0) {
-    const hallRows = await db
-      .select({ id: halls.id, name: halls.name })
-      .from(halls)
-      .where(inArray(halls.id, hallIds));
-    for (const h of hallRows) hallMap.set(h.id, h.name);
-  }
 
-  const customerMap = options.includeCustomer
-    ? await loadPeople(unique(list.map((b) => b.customerId)), true)
-    : new Map<string, PersonSummary>();
+  const [venueMap, hallRows, customerMap] = await Promise.all([
+    loadVenueSummaries(unique(list.map((b) => b.venueId))),
+    hallIds.length > 0
+      ? db
+          .select({ id: halls.id, name: halls.name })
+          .from(halls)
+          .where(inArray(halls.id, hallIds))
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
+    options.includeCustomer
+      ? loadPeople(unique(list.map((b) => b.customerId)), true)
+      : Promise.resolve(new Map<string, PersonSummary>()),
+  ]);
+
+  const hallMap = new Map<string, string>();
+  for (const h of hallRows) hallMap.set(h.id, h.name);
 
   return list.map((b) => ({
     ...b,
@@ -188,20 +191,34 @@ export async function attachBookingDetails(
  * For conversations the viewer takes part in, also adds `lastMessage` and
  * `unreadCount` (messages from the other side that the viewer has not opened).
  */
-export async function attachConversationDetails(list: InquiryConversation[], viewerId: string) {
+export async function attachConversationDetails(
+  list: InquiryConversation[],
+  viewerId: string,
+  options?: { viewerRole?: Account["role"]; managedVenueIds?: string[] }
+) {
   if (list.length === 0) return [];
 
   const db = getDb();
-  const venueMap = await loadVenueSummaries(unique(list.map((c) => c.venueId)));
-  const customerMap = await loadPeople(unique(list.map((c) => c.customerId)), false);
 
-  const [viewer] = await db
-    .select({ id: accounts.id, role: accounts.role })
-    .from(accounts)
-    .where(eq(accounts.id, viewerId))
-    .limit(1);
+  const [venueMap, customerMap, viewer, rawManagedVenueIds] = await Promise.all([
+    loadVenueSummaries(unique(list.map((c) => c.venueId))),
+    loadPeople(unique(list.map((c) => c.customerId)), false),
+    options?.viewerRole
+      ? Promise.resolve({ id: viewerId, role: options.viewerRole })
+      : db
+          .select({ id: accounts.id, role: accounts.role })
+          .from(accounts)
+          .where(eq(accounts.id, viewerId))
+          .limit(1)
+          .then((r) => r[0]),
+    options?.managedVenueIds
+      ? Promise.resolve(options.managedVenueIds)
+      : options?.viewerRole === "user"
+      ? Promise.resolve([] as string[])
+      : listVenuesForAccount(viewerId).then((vs) => vs.map((v) => v.id)),
+  ]);
 
-  const managedVenueIds = new Set((await listVenuesForAccount(viewerId)).map((v) => v.id));
+  const managedVenueIds = new Set(rawManagedVenueIds);
 
   if (viewer && (viewer.role === "ops_admin" || viewer.role === "super_admin")) {
     for (const c of list) {
@@ -218,16 +235,61 @@ export async function attachConversationDetails(list: InquiryConversation[], vie
   const unreadMap = new Map<string, number>();
 
   if (participantIds.length > 0) {
-    const lastRows = await db
-      .selectDistinctOn([inquiryMessages.conversationId], {
-        conversationId: inquiryMessages.conversationId,
-        content: inquiryMessages.content,
-        senderId: inquiryMessages.senderId,
-        createdAt: inquiryMessages.createdAt,
-      })
-      .from(inquiryMessages)
-      .where(inArray(inquiryMessages.conversationId, participantIds))
-      .orderBy(inquiryMessages.conversationId, desc(inquiryMessages.createdAt));
+    const customerConvIds = participantConvs
+      .filter((c) => c.customerId === viewerId)
+      .map((c) => c.id);
+    const staffConvIds = participantConvs
+      .filter((c) => c.customerId !== viewerId && managedVenueIds.has(c.venueId))
+      .map((c) => c.id);
+
+    const [lastRows, unreadCustomerRows, unreadStaffRows] = await Promise.all([
+      db
+        .selectDistinctOn([inquiryMessages.conversationId], {
+          conversationId: inquiryMessages.conversationId,
+          content: inquiryMessages.content,
+          senderId: inquiryMessages.senderId,
+          createdAt: inquiryMessages.createdAt,
+        })
+        .from(inquiryMessages)
+        .where(inArray(inquiryMessages.conversationId, participantIds))
+        .orderBy(inquiryMessages.conversationId, desc(inquiryMessages.createdAt)),
+      customerConvIds.length > 0
+        ? db
+            .select({
+              conversationId: inquiryMessages.conversationId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(inquiryMessages)
+            .where(
+              and(
+                inArray(inquiryMessages.conversationId, customerConvIds),
+                ne(inquiryMessages.senderId, viewerId),
+                isNull(inquiryMessages.readAt)
+              )
+            )
+            .groupBy(inquiryMessages.conversationId)
+        : Promise.resolve([] as Array<{ conversationId: string; count: number }>),
+      staffConvIds.length > 0
+        ? db
+            .select({
+              conversationId: inquiryMessages.conversationId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(inquiryMessages)
+            .innerJoin(
+              inquiryConversations,
+              eq(inquiryMessages.conversationId, inquiryConversations.id)
+            )
+            .where(
+              and(
+                inArray(inquiryMessages.conversationId, staffConvIds),
+                eq(inquiryMessages.senderId, inquiryConversations.customerId),
+                isNull(inquiryMessages.readAt)
+              )
+            )
+            .groupBy(inquiryMessages.conversationId)
+        : Promise.resolve([] as Array<{ conversationId: string; count: number }>),
+    ]);
 
     for (const r of lastRows) {
       lastMessageMap.set(r.conversationId, {
@@ -236,55 +298,8 @@ export async function attachConversationDetails(list: InquiryConversation[], vie
         createdAt: r.createdAt,
       });
     }
-
-    const customerConvIds = participantConvs
-      .filter((c) => c.customerId === viewerId)
-      .map((c) => c.id);
-    const staffConvIds = participantConvs
-      .filter((c) => c.customerId !== viewerId && managedVenueIds.has(c.venueId))
-      .map((c) => c.id);
-
-    if (customerConvIds.length > 0) {
-      const unreadCustomerRows = await db
-        .select({
-          conversationId: inquiryMessages.conversationId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(inquiryMessages)
-        .where(
-          and(
-            inArray(inquiryMessages.conversationId, customerConvIds),
-            ne(inquiryMessages.senderId, viewerId),
-            isNull(inquiryMessages.readAt)
-          )
-        )
-        .groupBy(inquiryMessages.conversationId);
-
-      for (const r of unreadCustomerRows) unreadMap.set(r.conversationId, Number(r.count));
-    }
-
-    if (staffConvIds.length > 0) {
-      const unreadStaffRows = await db
-        .select({
-          conversationId: inquiryMessages.conversationId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(inquiryMessages)
-        .innerJoin(
-          inquiryConversations,
-          eq(inquiryMessages.conversationId, inquiryConversations.id)
-        )
-        .where(
-          and(
-            inArray(inquiryMessages.conversationId, staffConvIds),
-            eq(inquiryMessages.senderId, inquiryConversations.customerId),
-            isNull(inquiryMessages.readAt)
-          )
-        )
-        .groupBy(inquiryMessages.conversationId);
-
-      for (const r of unreadStaffRows) unreadMap.set(r.conversationId, Number(r.count));
-    }
+    for (const r of unreadCustomerRows) unreadMap.set(r.conversationId, Number(r.count));
+    for (const r of unreadStaffRows) unreadMap.set(r.conversationId, Number(r.count));
   }
 
   return list.map((c) => {

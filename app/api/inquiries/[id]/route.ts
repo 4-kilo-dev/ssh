@@ -6,7 +6,7 @@ import { bookings, paymentTransactions } from "@/lib/db/schema";
 import { resolvePartnerMonetizationConfig } from "@/lib/services/credit-service";
 import {
   getConversationById,
-  getConversationMessages,
+  listConversationMessagesAuthorized,
   markConversationRead,
 } from "@/lib/services/inquiry-service";
 import { attachConversationDetails } from "@/lib/services/list-details-service";
@@ -29,35 +29,45 @@ export async function GET(
     const conversation = await getConversationById({
       conversationId: id,
       callerId: auth.account.id,
+      callerAccount: auth.account,
     });
 
     if (!conversation) {
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
     }
 
-    const [messages, detailedList, venue] = await Promise.all([
-      getConversationMessages({
-        conversationId: id,
-        callerId: auth.account.id,
-      }),
-      attachConversationDetails([conversation], auth.account.id),
-      getVenueById(conversation.venueId),
-    ]);
-
-    await markConversationRead({ conversationId: id, readerId: auth.account.id });
-
     const db = getDb();
-    const linkedBookings = await db
-      .select()
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.venueId, conversation.venueId),
-          eq(bookings.customerId, conversation.customerId)
+
+    const [
+      messages,
+      detailedList,
+      venue,
+      linkedBookings,
+      receivingAccounts,
+      monetization,
+      faqs,
+    ] = await Promise.all([
+      listConversationMessagesAuthorized(id),
+      attachConversationDetails([conversation], auth.account.id, {
+        viewerRole: auth.account.role,
+      }),
+      getVenueById(conversation.venueId),
+      db
+        .select()
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.venueId, conversation.venueId),
+            eq(bookings.customerId, conversation.customerId)
+          )
         )
-      )
-      .orderBy(desc(bookings.createdAt))
-      .limit(10);
+        .orderBy(desc(bookings.createdAt))
+        .limit(10),
+      listPartnerReceivingAccounts("venue", conversation.venueId, false),
+      resolvePartnerMonetizationConfig("venue", conversation.venueId),
+      listPartnerFaqs("venue", conversation.venueId),
+      markConversationRead({ conversationId: id, readerId: auth.account.id }),
+    ]);
 
     const linkedPayments = linkedBookings.length
       ? await db
@@ -66,12 +76,6 @@ export async function GET(
           .where(inArray(paymentTransactions.bookingId, linkedBookings.map((b) => b.id)))
           .orderBy(desc(paymentTransactions.createdAt))
       : [];
-
-    const [receivingAccounts, monetization, faqs] = await Promise.all([
-      listPartnerReceivingAccounts("venue", conversation.venueId, false),
-      resolvePartnerMonetizationConfig("venue", conversation.venueId),
-      listPartnerFaqs("venue", conversation.venueId),
-    ]);
 
     const hasConfirmedBooking = linkedBookings.some((b) => b.status === "confirmed");
     const isStaffOrAdmin =

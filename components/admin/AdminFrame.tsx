@@ -108,22 +108,21 @@ export function AdminFrame({
               marginBottom: "0.75rem",
             }}
           >
-            Access Restricted
+            403 · Access Denied
           </span>
           <h1 style={{ fontSize: "1.5rem", fontWeight: 700, margin: "0.5rem 0" }}>
-            Operations or Super Admin Access Required
+            Access Not Allowed
           </h1>
           <p
             style={{
               color: "var(--muted)",
-              maxWidth: 460,
+              maxWidth: 420,
               margin: "0 auto 1.75rem",
               fontSize: "0.95rem",
               lineHeight: 1.5,
             }}
           >
-            Partner onboarding, concierge setup, and platform controls are restricted to Yabota
-            operations staff and administrators.
+            You are not authorized to access this page.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
             {account ? (

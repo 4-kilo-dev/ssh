@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   accounts,
@@ -33,6 +33,7 @@ import {
 } from "./subscription-guard";
 import { isPlatformOpsRole } from "./venue-staff-service";
 import { notifyAccountViaTelegram } from "@/lib/telegram-bot";
+import { runAfterResponse } from "@/lib/server/after-task";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -76,7 +77,7 @@ async function hydrateVendorInquiries(
   const vendorIds = Array.from(new Set(rows.map((r) => r.vendorId)));
   const customerIds = Array.from(new Set(rows.map((r) => r.customerId)));
 
-  const [vendorRows, customerRows, msgRows] = await Promise.all([
+  const [vendorRows, customerRows, lastMsgRows, unreadRows] = await Promise.all([
     db
       .select({
         id: vendors.id,
@@ -99,25 +100,51 @@ async function hydrateVendorInquiries(
       .from(accounts)
       .where(inArray(accounts.id, customerIds)),
     db
-      .select()
+      .selectDistinctOn([vendorInquiryMessages.inquiryId], {
+        inquiryId: vendorInquiryMessages.inquiryId,
+        content: vendorInquiryMessages.content,
+        senderId: vendorInquiryMessages.senderId,
+        createdAt: vendorInquiryMessages.createdAt,
+      })
       .from(vendorInquiryMessages)
       .where(inArray(vendorInquiryMessages.inquiryId, inquiryIds))
-      .orderBy(desc(vendorInquiryMessages.createdAt)),
+      .orderBy(vendorInquiryMessages.inquiryId, desc(vendorInquiryMessages.createdAt)),
+    viewer
+      ? db
+          .select({
+            inquiryId: vendorInquiryMessages.inquiryId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(vendorInquiryMessages)
+          .where(
+            and(
+              inArray(vendorInquiryMessages.inquiryId, inquiryIds),
+              ne(vendorInquiryMessages.senderId, viewer.id),
+              isNull(vendorInquiryMessages.readAt)
+            )
+          )
+          .groupBy(vendorInquiryMessages.inquiryId)
+      : Promise.resolve([] as Array<{ inquiryId: string; count: number }>),
   ]);
 
   const vMap = new Map(vendorRows.map((v) => [v.id, v]));
   const cMap = new Map(customerRows.map((c) => [c.id, c]));
 
-  const lastMsgMap = new Map<string, VendorInquiryMessage>();
-  const unreadMap = new Map<string, number>();
+  const lastMsgMap = new Map<
+    string,
+    { content: string; senderId: string; createdAt: Date }
+  >();
+  for (const m of lastMsgRows) {
+    lastMsgMap.set(m.inquiryId, {
+      content: m.content,
+      senderId: m.senderId,
+      createdAt: m.createdAt,
+    });
+  }
 
-  for (const m of msgRows) {
-    if (!lastMsgMap.has(m.inquiryId)) {
-      lastMsgMap.set(m.inquiryId, m);
-    }
-    if (viewer && m.senderId !== viewer.id && !m.readAt) {
-      unreadMap.set(m.inquiryId, (unreadMap.get(m.inquiryId) ?? 0) + 1);
-    }
+  const unreadMap = new Map<string, number>();
+  for (const u of unreadRows) {
+    unreadMap.set(u.inquiryId, Number(u.count));
   }
 
   const viewerIsAdmin = Boolean(viewer && isPlatformOpsRole(viewer.role));
@@ -293,32 +320,38 @@ export async function createVendorInquiry(input: {
     });
   }
 
-  if (!autoReplied) {
-    await createNotification({
-      accountId: vendor.ownerId,
-      kind: "inquiry",
-      title: "New customer inquiry",
-      body: `${mod.finalContent.slice(0, 120)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
-      href: `/vendor/inquiries/${created.id}`,
-    });
-
-    notifyAccountViaTelegram(vendor.ownerId, {
-      title: "New Customer Inquiry!",
-      body: `${mod.finalContent.slice(0, 140)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
-      actionText: "Reply on Yabota",
-      actionUrl: `${getBaseAppUrl()}/vendor/inquiries/${created.id}`,
-    }).catch(() => {});
-  }
-
-  publishChatRealtimeEvent({
-    type: "message.created",
-    threadKind: "vendor",
-    threadId: created.id,
-    messageId: initialMsg.id,
-    senderId: input.customerId,
-    recipientAccountIds: [vendor.ownerId],
-    isAutoReply: autoReplied,
-  }).catch(() => {});
+  await runAfterResponse(async () => {
+    const tasks: Array<Promise<unknown>> = [];
+    if (!autoReplied) {
+      tasks.push(
+        createNotification({
+          accountId: vendor.ownerId,
+          kind: "inquiry",
+          title: "New customer inquiry",
+          body: `${mod.finalContent.slice(0, 120)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
+          href: `/vendor/inquiries/${created.id}`,
+        }),
+        notifyAccountViaTelegram(vendor.ownerId, {
+          title: "New Customer Inquiry!",
+          body: `${mod.finalContent.slice(0, 140)}${input.eventDate ? ` (${input.eventDate})` : ""}`,
+          actionText: "Reply on Yabota",
+          actionUrl: `${getBaseAppUrl()}/vendor/inquiries/${created.id}`,
+        })
+      );
+    }
+    tasks.push(
+      publishChatRealtimeEvent({
+        type: "message.created",
+        threadKind: "vendor",
+        threadId: created.id,
+        messageId: initialMsg.id,
+        senderId: input.customerId,
+        recipientAccountIds: [vendor.ownerId],
+        isAutoReply: autoReplied,
+      })
+    );
+    await Promise.allSettled(tasks);
+  });
 
   const [hydrated] = await hydrateVendorInquiries([created], {
     id: input.customerId,
@@ -680,41 +713,50 @@ export async function sendVendorInquiryMessage(input: {
     });
   }
 
-  if (isCustomer) {
-    if (!autoReplied) {
-      await createNotification({
-        accountId: vendor.ownerId,
-        kind: "inquiry",
-        title: `New message on ${vendor.name} inquiry`,
-        body: mod.finalContent.slice(0, 120),
-        href: `/vendor/inquiries/${row.id}`,
-      });
+  await runAfterResponse(async () => {
+    const tasks: Array<Promise<unknown>> = [];
+    if (isCustomer) {
+      if (!autoReplied) {
+        tasks.push(
+          createNotification({
+            accountId: vendor.ownerId,
+            kind: "inquiry",
+            title: `New message on ${vendor.name} inquiry`,
+            body: mod.finalContent.slice(0, 120),
+            href: `/vendor/inquiries/${row.id}`,
+          })
+        );
+      }
+    } else {
+      tasks.push(
+        createNotification({
+          accountId: row.customerId,
+          kind: "inquiry",
+          title: `${vendor.name} sent you a message`,
+          body: mod.finalContent.slice(0, 120),
+          href: `/my-inquiries/${row.id}`,
+        }),
+        notifyAccountViaTelegram(row.customerId, {
+          title: `${vendor.name} Replied`,
+          body: mod.finalContent.slice(0, 140),
+          actionText: "Open Chat",
+          actionUrl: `${getBaseAppUrl()}/my-inquiries/${row.id}`,
+        })
+      );
     }
-  } else {
-    await createNotification({
-      accountId: row.customerId,
-      kind: "inquiry",
-      title: `${vendor.name} sent you a message`,
-      body: mod.finalContent.slice(0, 120),
-      href: `/my-inquiries/${row.id}`,
-    });
-    notifyAccountViaTelegram(row.customerId, {
-      title: `${vendor.name} Replied`,
-      body: mod.finalContent.slice(0, 140),
-      actionText: "Open Chat",
-      actionUrl: `${getBaseAppUrl()}/my-inquiries/${row.id}`,
-    }).catch(() => {});
-  }
-
-  publishChatRealtimeEvent({
-    type: "message.created",
-    threadKind: "vendor",
-    threadId: row.id,
-    messageId: saved.id,
-    senderId: input.sender.id,
-    recipientAccountIds: isCustomer ? [vendor.ownerId] : [row.customerId],
-    isAutoReply: autoReplied,
-  }).catch(() => {});
+    tasks.push(
+      publishChatRealtimeEvent({
+        type: "message.created",
+        threadKind: "vendor",
+        threadId: row.id,
+        messageId: saved.id,
+        senderId: input.sender.id,
+        recipientAccountIds: isCustomer ? [vendor.ownerId] : [row.customerId],
+        isAutoReply: autoReplied,
+      })
+    );
+    await Promise.allSettled(tasks);
+  });
 
   return {
     message: saved,
