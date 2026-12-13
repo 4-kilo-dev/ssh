@@ -47,9 +47,6 @@ export function TgShell({ children }: { children: React.ReactNode }) {
       const inTelegram = isTelegramMiniApp();
       setTelegramMode(inTelegram);
       if (!inTelegram) { loadCatalog().then(() => setAuthState("authenticated")).catch(() => setAuthState("authenticated")); return; }
-      // Catalog data is public and should load while Telegram auth or
-      // first-time password setup is completing.
-      loadCatalog().catch(() => {});
       const hydrate = (account: { account?: { id: string; name: string; phone?: string; role: string; telegramId?: string | null }; status?: string } | null) => {
         if (!account?.account || account.status !== "authenticated") return;
         const authenticated = account.account;
@@ -127,6 +124,6 @@ export function TgShell({ children }: { children: React.ReactNode }) {
       </div>
     </header>
     <main className="tg-main" tabIndex={-1}>{telegramMode === null || authState === "loading" ? <p className="muted">Connecting to Addis Gathering…</p> : telegramMode && authState === "unauthenticated" ? <TgSignIn /> : children}</main>
-    <TgBottomNav />
+    {authState === "authenticated" && <TgBottomNav />}
   </div>;
 }
