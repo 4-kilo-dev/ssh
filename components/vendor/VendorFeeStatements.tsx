@@ -577,9 +577,9 @@ export function VendorFeeStatements() {
                   <p className="muted">{new Date(entry.createdAt).toLocaleString()}</p>
                 </div>
                 <div className="fee-row-side">
-                  <strong style={{ color: entry.deltaEtb >= 0 ? "#166534" : "#b91c1c" }}>
-                    {entry.deltaEtb >= 0 ? "+" : ""}
-                    {formatETB(entry.deltaEtb, locale)}
+                  <strong style={{ color: Number(entry.amountEtb ?? 0) >= 0 ? "#166534" : "#b91c1c" }}>
+                    {Number(entry.amountEtb ?? 0) >= 0 ? "+" : ""}
+                    {formatETB(Number(entry.amountEtb ?? 0), locale)}
                   </strong>
                   <span className="small-note">Balance: {formatETB(entry.balanceAfterEtb, locale)}</span>
                 </div>

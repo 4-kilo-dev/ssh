@@ -736,8 +736,8 @@ export function VenueSettlementPanel({
                 }}
               >
                 <div>
-                  <strong style={{ color: entry.deltaEtb >= 0 ? "#166534" : "#b91c1c" }}>
-                    {Number(entry.deltaEtb || 0) >= 0 ? "+" : ""}ETB {Number(entry.deltaEtb || 0).toLocaleString()}
+                  <strong style={{ color: Number(entry.amountEtb ?? 0) >= 0 ? "#166534" : "#b91c1c" }}>
+                    {Number(entry.amountEtb ?? 0) >= 0 ? "+" : ""}ETB {Number(entry.amountEtb ?? 0).toLocaleString()}
                   </strong>{" "}
                   · <span className="pill" style={{ fontSize: "10px" }}>{String(entry.entryType).replace(/_/g, " ")}</span>
                   {entry.note ? ` · ${entry.note}` : ""}
