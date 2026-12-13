@@ -501,9 +501,35 @@ export async function getVendorInquiryDetail(input: {
     }
   }
 
+  const hasStoredResponseMessage = Boolean(
+    inquiry.response &&
+      vendor &&
+      messagesRaw.some(
+        (message) =>
+          message.content.trim() === inquiry.response?.trim() &&
+          (message.senderId === vendor.ownerId || message.isAutoReply)
+      )
+  );
+  const legacyResponseMessage = inquiry.response && vendor && !hasStoredResponseMessage
+    ? [{
+        id: `legacy-resp-${inquiry.id}`,
+        inquiryId: inquiry.id,
+        senderId: vendor.ownerId,
+        content: inquiry.response,
+        attachmentUrl: null,
+        quotedTotalEtb: inquiry.quotedTotalEtb,
+        quotedDepositEtb: inquiry.quotedDepositEtb,
+        moderationFlagged: false,
+        moderationWarningCode: null,
+        isAutoReply: true,
+        readAt: null,
+        createdAt: new Date(inquiry.updatedAt),
+      }]
+    : [];
+
   const messages =
     messagesRaw.length > 0
-      ? messagesRaw
+      ? [...messagesRaw, ...legacyResponseMessage]
       : [
           {
             id: `legacy-init-${inquiry.id}`,
@@ -519,24 +545,7 @@ export async function getVendorInquiryDetail(input: {
             readAt: null,
             createdAt: new Date(inquiry.createdAt),
           },
-          ...(inquiry.response && vendor
-            ? [
-                {
-                  id: `legacy-resp-${inquiry.id}`,
-                  inquiryId: inquiry.id,
-                  senderId: vendor.ownerId,
-                  content: inquiry.response,
-                  attachmentUrl: null,
-                  quotedTotalEtb: inquiry.quotedTotalEtb,
-                  quotedDepositEtb: inquiry.quotedDepositEtb,
-                  moderationFlagged: false,
-                  moderationWarningCode: null,
-                  isAutoReply: false,
-                  readAt: null,
-                  createdAt: new Date(inquiry.updatedAt),
-                },
-              ]
-            : []),
+          ...legacyResponseMessage,
         ];
 
   const referencePriceEtb = Math.max(
