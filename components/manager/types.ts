@@ -95,6 +95,7 @@ export interface BookingItem {
   startTime: string;
   endTime: string;
   guestCount: number;
+  customer?: { id: string; name: string; phone?: string } | null;
   notes: string | null;
   cancellationReason: string | null;
   createdAt: string;
@@ -107,6 +108,13 @@ export interface InquiryItem {
   customerId: string;
   managerId: string;
   subject: string | null;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventEndTime?: string | null;
+  guestCount?: number;
+  bookingDecision?: "pending" | "accepted" | "declined" | string;
+  declineReason?: string | null;
+  customer?: { id: string; name: string; phone?: string } | null;
   createdAt: string;
   updatedAt: string;
 }

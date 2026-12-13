@@ -119,6 +119,10 @@ export function VenueDetails({
   const [selectedDate, setSelectedDate] = useState("");
   const [inquirySubject, setInquirySubject] = useState("");
   const [inquiryBody, setInquiryBody] = useState("");
+  const [inquiryEventDate, setInquiryEventDate] = useState("");
+  const [inquiryStartTime, setInquiryStartTime] = useState("");
+  const [inquiryEndTime, setInquiryEndTime] = useState("");
+  const [inquiryGuestCount, setInquiryGuestCount] = useState("");
   const [inquirySending, setInquirySending] = useState(false);
   const [inquiryFeedback, setInquiryFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -355,12 +359,20 @@ export function VenueDetails({
           venueId: venue.id,
           subject: inquirySubject.trim() || `Inquiry for ${venue.name}`,
           initialMessage: inquiryBody.trim(),
+          eventDate: inquiryEventDate || null,
+          eventStartTime: inquiryStartTime || null,
+          eventEndTime: inquiryEndTime || null,
+          guestCount: inquiryGuestCount ? Number(inquiryGuestCount) : 0,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Unable to send inquiry");
       setInquirySubject("");
       setInquiryBody("");
+      setInquiryEventDate("");
+      setInquiryStartTime("");
+      setInquiryEndTime("");
+      setInquiryGuestCount("");
       setInquiryFeedback({
         type: "success",
         text: "Message sent! View replies in My Inquiries.",
@@ -772,6 +784,24 @@ export function VenueDetails({
                     onChange={(e) => setInquirySubject(e.target.value)}
                     placeholder="Subject (e.g. Catering or dates)"
                   />
+                  <div className="form-grid-2col">
+                    <div>
+                      <label className="label" htmlFor="inquiry-event-date">Event date</label>
+                      <input id="inquiry-event-date" type="date" className="field" value={inquiryEventDate} onChange={(e) => setInquiryEventDate(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="label" htmlFor="inquiry-guests">Guests</label>
+                      <input id="inquiry-guests" type="number" min="1" className="field" value={inquiryGuestCount} onChange={(e) => setInquiryGuestCount(e.target.value)} placeholder="e.g. 250" />
+                    </div>
+                    <div>
+                      <label className="label" htmlFor="inquiry-start-time">Start time</label>
+                      <input id="inquiry-start-time" type="time" className="field" value={inquiryStartTime} onChange={(e) => setInquiryStartTime(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="label" htmlFor="inquiry-end-time">End time</label>
+                      <input id="inquiry-end-time" type="time" className="field" value={inquiryEndTime} onChange={(e) => setInquiryEndTime(e.target.value)} />
+                    </div>
+                  </div>
                   <textarea
                     className="field textarea"
                     value={inquiryBody}

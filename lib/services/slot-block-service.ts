@@ -7,7 +7,7 @@
  * - Delegates time-claim creation and exclusion enforcement to slot-claim-service.
  */
 
-import { getHallById } from "./hall-service";
+import { getHallById, getHallsByVenueId } from "./hall-service";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { getSlotClaimById, createSlotClaim, releaseSlotClaim, getSlotClaimsByHall } from "./slot-claim-service";
@@ -15,6 +15,7 @@ import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-servic
 import { publishDataChanged } from "../realtime/notify";
 import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 import type { SlotClaim } from "../db/schema";
+import { addDays, addisTime, isValidDateString } from "./venue-calendar-service";
 
 export interface CreateSlotBlockInput {
   managerId: string;
@@ -82,6 +83,37 @@ export async function createSlotBlock(input: CreateSlotBlockInput): Promise<Slot
   }).catch(() => {});
 
   return claim;
+}
+
+/** Locks the whole Addis calendar day across every hall, skipping halls that
+ * already have an overlapping active booking/block. */
+export async function lockVenueDate(input: {
+  venueId: string;
+  managerId: string;
+  date: string;
+  reason?: string;
+  referenceId?: string;
+}): Promise<SlotClaim[]> {
+  if (!isValidDateString(input.date)) throw new Error("Invalid event date");
+  const halls = await getHallsByVenueId(input.venueId);
+  const startTime = addisTime(input.date, 0);
+  const endTime = addisTime(addDays(input.date, 1), 0);
+  const created: SlotClaim[] = [];
+
+  for (const hall of halls) {
+    try {
+      created.push(await createSlotBlock({
+        managerId: input.managerId,
+        hallId: hall.id,
+        startTime,
+        endTime,
+        reason: input.reason ?? "Full-day venue date lock",
+      }));
+    } catch (err: any) {
+      if (!String(err?.message || "").includes("overlapping active claim")) throw err;
+    }
+  }
+  return created;
 }
 
 /**

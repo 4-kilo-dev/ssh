@@ -15,7 +15,7 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { venueId, subject, initialMessage, attachmentUrl, faqId } = body;
+    const { venueId, subject, initialMessage, attachmentUrl, faqId, eventDate, eventStartTime, eventEndTime, guestCount } = body;
 
     if (!venueId || !initialMessage) {
       return NextResponse.json(
@@ -31,6 +31,10 @@ export async function POST(req: Request) {
       initialMessage,
       attachmentUrl: attachmentUrl ?? null,
       faqId: typeof faqId === "string" ? faqId : null,
+      eventDate: typeof eventDate === "string" ? eventDate : null,
+      eventStartTime: typeof eventStartTime === "string" ? eventStartTime : null,
+      eventEndTime: typeof eventEndTime === "string" ? eventEndTime : null,
+      guestCount: Number.isFinite(Number(guestCount)) ? Number(guestCount) : 0,
     });
 
     return NextResponse.json(conv, { status: 201 });

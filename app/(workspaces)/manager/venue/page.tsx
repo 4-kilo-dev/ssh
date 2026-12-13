@@ -187,6 +187,7 @@ function ManagerVenueContent() {
   const [inquiryBusyPaymentId, setInquiryBusyPaymentId] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
+  const [decidingInquiry, setDecidingInquiry] = useState(false);
 
   // Venue & Hall Photos state
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -1196,6 +1197,31 @@ function ManagerVenueContent() {
     }
   };
 
+  const handleDecideInquiry = async (decision: "accepted" | "declined", dateAlreadyBooked = false) => {
+    if (!selectedInquiry) return;
+    setDecidingInquiry(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/inquiries/${selectedInquiry.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, dateAlreadyBooked }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update inquiry");
+      setSelectedInquiry((current) => current ? { ...current, ...data } : current);
+      await Promise.all([loadInquiries(), loadInquiryMessages(selectedInquiry.id)]);
+      if (decision === "declined" && dateAlreadyBooked) {
+        await loadMonthAvailability(monthCursor);
+      }
+      setStatusMessage({ type: "success", text: decision === "accepted" ? "Booking request accepted. The chat can continue." : dateAlreadyBooked ? "Request declined and the entire date was locked." : "Booking request declined." });
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err.message || "Failed to update inquiry" });
+    } finally {
+      setDecidingInquiry(false);
+    }
+  };
+
   const canViewFinancials = kpis ? kpis.canViewFinancials : true;
 
   const workspaceTabs: {
@@ -1705,6 +1731,8 @@ function ManagerVenueContent() {
               otherPartyTyping={otherPartyTyping}
               onTypingChange={sendTyping}
               loadingMessages={loadingInquiryMessages}
+              decidingInquiry={decidingInquiry}
+              onDecideInquiry={handleDecideInquiry}
             />
           )}
 

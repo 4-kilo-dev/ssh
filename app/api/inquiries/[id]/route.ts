@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getDb } from "@/lib/db/client";
 import { bookings, paymentTransactions } from "@/lib/db/schema";
 import { resolvePartnerMonetizationConfig } from "@/lib/services/credit-service";
 import {
+  decideInquiryBooking,
   getConversationById,
   listConversationMessagesAuthorized,
   markConversationRead,
@@ -117,5 +119,29 @@ export async function GET(
       return NextResponse.json({ error: msg }, { status: 404 });
     }
     return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  req: Request,
+  props: { params: Promise<{ id: string }> }
+) {
+  const auth = await authenticateSession(req);
+  if (!auth.account) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const { id } = await props.params;
+  try {
+    const body = await req.json();
+    if (body.decision !== "accepted" && body.decision !== "declined") {
+      return NextResponse.json({ error: "decision must be accepted or declined" }, { status: 400 });
+    }
+    const conversation = await decideInquiryBooking({
+      conversationId: id,
+      managerId: auth.account.id,
+      decision: body.decision,
+      dateAlreadyBooked: body.decision === "declined" && body.dateAlreadyBooked === true,
+    });
+    return NextResponse.json(conversation);
+  } catch (err: any) {
+    return apiErrorResponse(err, "Failed to update inquiry decision");
   }
 }

@@ -35,6 +35,7 @@ import { getVenueById } from "./venue-service";
 import { checkVenueAccess, isPlatformOpsRole, listVenuesForAccount } from "./venue-staff-service";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
 import { runAfterResponse } from "@/lib/server/after-task";
+import { lockVenueDate } from "./slot-block-service";
 
 function getBaseAppUrl(): string {
   return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
@@ -74,6 +75,10 @@ export interface CreateConversationInput {
   initialMessage: string;
   attachmentUrl?: string | null;
   faqId?: string | null;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventEndTime?: string | null;
+  guestCount?: number | null;
 }
 
 export interface SendMessageInput {
@@ -156,6 +161,10 @@ export async function createConversation(
         customerId: input.customerId,
         managerId: venue.managerId ?? null,
         subject: input.subject?.trim() ?? null,
+        eventDate: input.eventDate?.trim() || null,
+        eventStartTime: input.eventStartTime?.trim() || null,
+        eventEndTime: input.eventEndTime?.trim() || null,
+        guestCount: Math.max(0, Math.floor(Number(input.guestCount) || 0)),
         createdAt: now,
         updatedAt: autoReplied ? new Date(now.getTime() + 1) : now,
       })
@@ -247,6 +256,105 @@ export async function createConversation(
     ...conv,
     ...(mod.flagged ? { moderationWarning: mod.customerWarning } : {}),
   };
+}
+
+export async function decideInquiryBooking(input: {
+  conversationId: string;
+  managerId: string;
+  decision: "accepted" | "declined";
+  dateAlreadyBooked?: boolean;
+}): Promise<InquiryConversation> {
+  const db = getDb();
+  const [conversation] = await db
+    .select()
+    .from(inquiryConversations)
+    .where(eq(inquiryConversations.id, input.conversationId))
+    .limit(1);
+
+  if (!conversation) throw new Error("Conversation not found");
+  const access = await checkVenueAccess(conversation.venueId, input.managerId, "manager", false);
+  if (!access.authorized) throw new Error("Not authorized to decide this inquiry");
+  if (conversation.bookingDecision !== "pending") return conversation;
+
+  const lockDate = input.decision === "declined" && input.dateAlreadyBooked === true;
+  if (lockDate && !conversation.eventDate) {
+    throw new Error("This inquiry does not include an event date to lock");
+  }
+
+  const updated = await db.transaction(async (tx) => {
+    const [saved] = await tx
+      .update(inquiryConversations)
+      .set({
+        bookingDecision: input.decision,
+        declineReason: input.decision === "declined" ? (lockDate ? "date_already_booked" : "other") : null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inquiryConversations.id, input.conversationId),
+          eq(inquiryConversations.bookingDecision, "pending")
+        )
+      )
+      .returning();
+
+    if (!saved) return null;
+
+    await tx.insert(inquiryMessages).values({
+      conversationId: input.conversationId,
+      senderId: input.managerId,
+      content:
+        input.decision === "accepted"
+          ? "The venue accepted your booking request. You can continue planning the event here."
+          : lockDate
+            ? "The venue declined this inquiry because the requested date is already booked."
+            : "The venue declined this inquiry. You can continue the conversation if you have another date in mind.",
+      isAutoReply: true,
+      createdAt: new Date(),
+    });
+    return saved;
+  });
+
+  if (!updated) {
+    const [current] = await db
+      .select()
+      .from(inquiryConversations)
+      .where(eq(inquiryConversations.id, input.conversationId))
+      .limit(1);
+    return current ?? conversation;
+  }
+
+  if (lockDate && conversation.eventDate) {
+    await lockVenueDate({
+      venueId: conversation.venueId,
+      managerId: input.managerId,
+      date: conversation.eventDate,
+      reason: "Date locked after inquiry decline: already booked",
+      referenceId: conversation.id,
+    });
+  }
+
+  await runAfterResponse(async () => {
+    await Promise.allSettled([
+      createNotification({
+        accountId: conversation.customerId,
+        kind: "inquiry",
+        title: input.decision === "accepted" ? "Venue accepted your booking request" : "Venue declined your booking request",
+        body: input.decision === "accepted" ? "You can continue planning in your inquiry chat." : "Open the chat to review the venue response.",
+        href: `/my-inquiries/venue-${conversation.id}`,
+      }),
+      publishChatRealtimeEvent({
+        type: "message.created",
+        threadKind: "venue",
+        threadId: conversation.id,
+        messageId: conversation.id,
+        senderId: input.managerId,
+        recipientAccountIds: [conversation.customerId],
+        isAutoReply: true,
+      }),
+    ]);
+  });
+
+  return updated;
 }
 
 export async function sendMessage(

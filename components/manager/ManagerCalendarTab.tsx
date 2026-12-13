@@ -64,6 +64,10 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
   } = props;
 
   const activeHall = selectedHall || halls[0] || null;
+  const selectedDateBookings = bookings.filter((booking) => {
+    if (booking.status === "cancelled") return false;
+    return new Date(booking.startTime).toISOString().slice(0, 10) === scheduleDate;
+  });
   const selectScheduleDate = (value: string) => {
     setScheduleDate(value);
     const nextMonth = `${value.slice(0, 7)}-01`;
@@ -261,6 +265,45 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
             </div>
           </div>
           </>
+        )}
+      </div>
+
+      <div className="card" style={{ padding: "20px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "12px" }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
+              <CalendarCheck size={19} style={{ color: "var(--teal)" }} /> Bookings on {scheduleDate}
+            </h3>
+            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--muted)" }}>Select another day above to inspect its complete booking record.</p>
+          </div>
+          <span className="pill" style={{ background: selectedDateBookings.length ? "var(--warning-bg)" : "var(--surface)", color: selectedDateBookings.length ? "var(--warning)" : "var(--muted)" }}>
+            {selectedDateBookings.length} {selectedDateBookings.length === 1 ? "booking" : "bookings"}
+          </span>
+        </div>
+        {selectedDateBookings.length === 0 ? (
+          <div style={{ padding: "14px", borderRadius: "8px", border: "1px dashed var(--line)", color: "var(--muted)", fontSize: "13px" }}>No active bookings on this date.</div>
+        ) : (
+          <div style={{ display: "grid", gap: "10px" }}>
+            {selectedDateBookings.map((booking) => {
+              const hallNames = booking.halls.map((item) => halls.find((hall) => hall.id === item.hallId)?.name || item.hallId.slice(0, 8));
+              return (
+                <div key={booking.id} style={{ display: "grid", gap: "8px", padding: "14px", borderRadius: "10px", background: "var(--paper)", border: "1px solid var(--line)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+                    <strong>{booking.customer?.name || `Customer ${booking.customerId.slice(0, 8)}`}</strong>
+                    <span style={{ color: "var(--muted)", fontSize: "12px" }}>Booking #{booking.id.slice(0, 8)}</span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px", fontSize: "12px" }}>
+                    <span><b>Date &amp; time</b><br />{new Date(booking.startTime).toLocaleDateString()} · {new Date(booking.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}–{new Date(booking.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    <span><b>Guests</b><br />{booking.guestCount || "Not specified"}</span>
+                    <span><b>Halls</b><br />{hallNames.join(", ") || "Not specified"}</span>
+                    <span><b>Package / total</b><br />{booking.packageName || "Custom booking"}{booking.subtotalEtb ? ` · ETB ${Number(booking.subtotalEtb).toLocaleString()}` : ""}</span>
+                  </div>
+                  {booking.customer?.phone && <div style={{ fontSize: "12px", color: "var(--muted)" }}>Client phone: {booking.customer.phone}</div>}
+                  {booking.notes && <div style={{ fontSize: "12px", whiteSpace: "pre-wrap" }}><b>Notes:</b> {booking.notes}</div>}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 

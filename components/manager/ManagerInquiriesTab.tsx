@@ -45,6 +45,8 @@ interface ManagerInquiriesTabProps {
   otherPartyTyping?: boolean;
   onTypingChange?: (isTyping: boolean) => void;
   loadingMessages?: boolean;
+  decidingInquiry?: boolean;
+  onDecideInquiry?: (decision: "accepted" | "declined", dateAlreadyBooked?: boolean) => void;
 }
 
 export function ManagerInquiriesTab({
@@ -74,6 +76,8 @@ export function ManagerInquiriesTab({
   otherPartyTyping = false,
   onTypingChange,
   loadingMessages = false,
+  decidingInquiry = false,
+  onDecideInquiry,
 }: ManagerInquiriesTabProps) {
   const [showQuoteFields, setShowQuoteFields] = useState(false);
   const [chatQuery, setChatQuery] = useState("");
@@ -185,7 +189,7 @@ export function ManagerInquiriesTab({
                     {inq.subject || "Venue Inquiry"}
                   </strong>
                   <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                    From: {inq.customerId.slice(0, 8)} •{" "}
+                    From: {inq.customer?.name || inq.customerId.slice(0, 8)} •{" "}
                     {new Date(inq.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                   </span>
                 </button>
@@ -214,7 +218,7 @@ export function ManagerInquiriesTab({
                   <div>
                     <h4 style={{ margin: 0, fontSize: "14px" }}>{selectedInquiry.subject || "Inquiry Details"}</h4>
                     <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                      Thread #{selectedInquiry.id.slice(0, 8)} • Customer: {selectedInquiry.customerId.slice(0, 8)}
+                      Thread #{selectedInquiry.id.slice(0, 8)} • Customer: {selectedInquiry.customer?.name || selectedInquiry.customerId.slice(0, 8)}
                     </span>
                   </div>
                   {hasConfirmedBooking && (
@@ -223,6 +227,41 @@ export function ManagerInquiriesTab({
                     </span>
                   )}
                 </div>
+
+                {(selectedInquiry.eventDate || selectedInquiry.guestCount || selectedInquiry.eventStartTime || selectedInquiry.eventEndTime) && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "10px 12px", borderRadius: "8px", background: "var(--teal-soft)", border: "1px solid var(--line)", fontSize: "12px" }}>
+                    <strong style={{ width: "100%", color: "var(--teal-dark)" }}>Booking request details</strong>
+                    {selectedInquiry.eventDate && <span>Date: <b>{selectedInquiry.eventDate}</b></span>}
+                    {selectedInquiry.guestCount ? <span>Guests: <b>{selectedInquiry.guestCount.toLocaleString()}</b></span> : null}
+                    {(selectedInquiry.eventStartTime || selectedInquiry.eventEndTime) && <span>Time: <b>{selectedInquiry.eventStartTime || "—"} – {selectedInquiry.eventEndTime || "—"}</b></span>}
+                  </div>
+                )}
+
+                {onDecideInquiry && selectedInquiry.bookingDecision === "pending" && (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap", padding: "10px 12px", borderRadius: "8px", background: "var(--surface)", border: "1px solid var(--line)" }}>
+                    <div>
+                      <strong style={{ fontSize: "12px" }}>Respond to this booking request</strong>
+                      <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>Accept to continue planning, or decline if you cannot host it.</div>
+                    </div>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <button type="button" className="btn btn-primary" disabled={decidingInquiry} onClick={() => onDecideInquiry("accepted")} style={{ padding: "7px 12px", fontSize: "12px" }}>
+                        <CheckCircle2 size={13} /> Accept request
+                      </button>
+                      <button type="button" className="btn btn-outline" disabled={decidingInquiry} onClick={() => {
+                        const dateAlreadyBooked = window.confirm("Is the decline because this date is already booked? Choose OK to lock the entire date, or Cancel to decline without locking it.");
+                        onDecideInquiry("declined", dateAlreadyBooked);
+                      }} style={{ padding: "7px 12px", fontSize: "12px", color: "var(--danger)" }}>
+                        <XCircle size={13} /> Decline request
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {selectedInquiry.bookingDecision && selectedInquiry.bookingDecision !== "pending" && (
+                  <div style={{ fontSize: "12px", color: selectedInquiry.bookingDecision === "accepted" ? "var(--success)" : "var(--danger)", fontWeight: 700 }}>
+                    Request {selectedInquiry.bookingDecision} {selectedInquiry.declineReason === "date_already_booked" ? "— the date was locked as fully booked." : ""}
+                  </div>
+                )}
 
                 {moderationBanner && !hasConfirmedBooking && (
                   <div style={{ padding: "10px 12px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #f59e0b", fontSize: "12px", color: "#92400e", display: "flex", gap: "8px", alignItems: "flex-start" }}>

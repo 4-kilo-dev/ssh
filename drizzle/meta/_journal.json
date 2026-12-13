@@ -148,6 +148,13 @@
       "when": 1797070123186,
       "tag": "0020_fast_whizzer",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797160000000,
+      "tag": "0021_inquiry_booking_details",
+      "breakpoints": true
     }
   ]
 }
