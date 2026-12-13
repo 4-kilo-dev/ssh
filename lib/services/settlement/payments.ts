@@ -41,6 +41,14 @@ import {
 } from "./helpers";
 import { getPlatformSettings } from "./settings";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
+import { randomUUID } from "node:crypto";
+
+function normalizeSubmittedReference(referenceCode?: string, receiptImageUrl?: string | null): string {
+  if (!receiptImageUrl?.trim()) {
+    throw new Error("A receipt screenshot is required to report your transfer");
+  }
+  return referenceCode?.trim() || `RECEIPT-${randomUUID().slice(0, 12).toUpperCase()}`;
+}
 
 export interface SubmitPaymentInput {
   callerId: string;
@@ -162,10 +170,7 @@ export async function submitPaymentTransaction(
       throw new Error("Unsupported payment transfer method");
     }
 
-    const referenceCode = input.referenceCode?.trim();
-    if (!referenceCode) {
-      throw new Error("referenceCode is required to report your transfer");
-    }
+    const referenceCode = normalizeSubmittedReference(input.referenceCode, input.receiptImageUrl);
 
     const monetization = await resolvePartnerMonetizationConfig("venue", venue.id);
     const referencePriceEtb = Math.max(booking.subtotalEtb, venue.startingPriceEtb ?? 0);
@@ -318,10 +323,7 @@ export async function submitPaymentTransaction(
       throw new Error("Unsupported payment transfer method");
     }
 
-    const referenceCode = input.referenceCode?.trim();
-    if (!referenceCode) {
-      throw new Error("referenceCode is required to report your transfer");
-    }
+    const referenceCode = normalizeSubmittedReference(input.referenceCode, input.receiptImageUrl);
 
     const monetization = await resolvePartnerMonetizationConfig("vendor", vendor.id);
     const referencePriceEtb = Math.max(
@@ -451,10 +453,7 @@ export async function submitPaymentTransaction(
   if (!provider || !ALLOWED_PROVIDERS.has(provider) || provider === "gateway_split") {
     throw new Error("provider must be a valid Ethiopian bank or Telebirr method");
   }
-  const referenceCode = input.referenceCode?.trim();
-  if (!referenceCode) {
-    throw new Error("referenceCode is required");
-  }
+  const referenceCode = normalizeSubmittedReference(input.referenceCode, input.receiptImageUrl);
 
   if (input.purpose === "annual_subscription") {
     if (!input.partnerType || !input.partnerId) {

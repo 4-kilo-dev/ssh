@@ -223,7 +223,10 @@ export function VendorFeeStatements() {
 
   const submitVendorPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payRef.trim()) return;
+    if (!payReceiptUrl) {
+      setFeedback({ type: "error", text: "Upload a receipt screenshot before submitting your transfer." });
+      return;
+    }
     setFeedback(null);
     const partnerId = vendorId || subscription?.partnerId;
     if (!partnerId) {
@@ -248,7 +251,7 @@ export function VendorFeeStatements() {
           partnerType: "vendor",
           partnerId,
           amountEtb,
-          referenceCode: payRef.trim(),
+          referenceCode: payRef.trim() || undefined,
           receiptImageUrl: payReceiptUrl,
         }),
       });
@@ -528,20 +531,19 @@ export function VendorFeeStatements() {
               </div>
             )}
             <div className={payPurpose === "credit_topup" ? "" : "form-grid-full"}>
-              <label className="label" htmlFor="vendor-pay-ref">Transfer Reference / FT Code</label>
+              <label className="label" htmlFor="vendor-pay-ref">Transfer Reference / FT Code (optional)</label>
               <input
                 id="vendor-pay-ref"
                 className="field"
                 value={payRef}
                 onChange={(e) => setPayRef(e.target.value)}
                 placeholder="e.g. FT26330..."
-                required
               />
             </div>
             <div className="form-grid-full">
               <label className="btn btn-secondary" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}>
                 <Upload size={14} />
-                {uploadingReceipt ? "Uploading..." : payReceiptUrl ? "Receipt Uploaded ✓" : "Upload Receipt (Optional)"}
+                {uploadingReceipt ? "Uploading..." : payReceiptUrl ? "Receipt Uploaded ✓" : "Upload Receipt *"}
                 <input
                   type="file"
                   accept="image/*,application/pdf"
@@ -554,7 +556,7 @@ export function VendorFeeStatements() {
               </label>
             </div>
             <div className="form-grid-full">
-              <button className="btn btn-primary" type="submit" disabled={uploadingReceipt}>
+              <button className="btn btn-primary" type="submit" disabled={uploadingReceipt || !payReceiptUrl}>
                 Submit Transfer Reference
               </button>
             </div>

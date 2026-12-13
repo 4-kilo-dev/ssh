@@ -230,7 +230,10 @@ export function VenueSettlementPanel({
 
   const handleSubmitPlatformPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payRef.trim()) return;
+    if (!payReceiptUrl) {
+      onStatusMessage({ type: "error", text: "Upload a receipt screenshot before submitting your transfer." });
+      return;
+    }
     setSubmittingPay(true);
     onStatusMessage(null);
     try {
@@ -250,7 +253,7 @@ export function VenueSettlementPanel({
           partnerType: "venue",
           partnerId: venueId,
           amountEtb: amount,
-          referenceCode: payRef.trim(),
+          referenceCode: payRef.trim() || undefined,
           receiptImageUrl: payReceiptUrl,
         }),
       });
@@ -667,20 +670,19 @@ export function VenueSettlementPanel({
             </select>
           </div>
           <div>
-            <label className="label" style={{ fontSize: "11px" }}>Transfer Reference *</label>
+            <label className="label" style={{ fontSize: "11px" }}>Transfer Reference (optional)</label>
             <input
               className="field"
               value={payRef}
               onChange={(e) => setPayRef(e.target.value)}
               placeholder="e.g. FT26330..."
-              required
             />
           </div>
           <div>
-            <label className="label" style={{ fontSize: "11px" }}>Receipt Photo (Optional)</label>
+            <label className="label" style={{ fontSize: "11px" }}>Receipt Photo *</label>
             <label className="btn btn-secondary" style={{ width: "100%", fontSize: "11px", textAlign: "center", cursor: "pointer" }}>
               <Upload size={12} style={{ display: "inline", marginRight: "4px" }} />
-              {uploadingReceipt ? "Uploading..." : payReceiptUrl ? "Uploaded ✓" : "Upload Receipt"}
+              {uploadingReceipt ? "Uploading..." : payReceiptUrl ? "Uploaded ✓" : "Upload Receipt *"}
               <input
                 type="file"
                 accept="image/*,application/pdf"
@@ -701,7 +703,7 @@ export function VenueSettlementPanel({
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={submittingPay || uploadingReceipt}
+              disabled={submittingPay || uploadingReceipt || !payReceiptUrl}
               style={{ width: "100%", fontSize: "12px" }}
             >
               {submittingPay ? "Submitting..." : "Submit Payment Ref"}

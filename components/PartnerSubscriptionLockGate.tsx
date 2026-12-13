@@ -183,7 +183,11 @@ export function PartnerSubscriptionLockGate({
 
   const handleRenewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!referenceCode.trim() || !targetPartnerId) return;
+    if (!targetPartnerId) return;
+    if (!receiptImageUrl) {
+      setFeedback({ type: "error", text: "Upload a receipt screenshot before submitting your transfer." });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -196,7 +200,7 @@ export function PartnerSubscriptionLockGate({
           partnerType,
           partnerId: targetPartnerId,
           amountEtb: annualFeeEtb,
-          referenceCode: referenceCode.trim(),
+          referenceCode: referenceCode.trim() || undefined,
           receiptImageUrl,
           receiptNote: receiptNote.trim() || undefined,
         }),
@@ -356,24 +360,23 @@ export function PartnerSubscriptionLockGate({
               <input className="field" value={annualFeeEtb} readOnly />
             </div>
             <div>
-              <label className="label" style={{ fontSize: "12px" }}>Transaction Reference *</label>
+              <label className="label" style={{ fontSize: "12px" }}>Transaction Reference (optional)</label>
               <input
                 className="field"
                 value={referenceCode}
                 onChange={(e) => setReferenceCode(e.target.value)}
                 placeholder="e.g. FT26330..."
-                required
               />
             </div>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px", alignItems: "end" }}>
             <div>
-              <label className="label" style={{ fontSize: "12px" }}>Receipt Screenshot (Optional)</label>
+              <label className="label" style={{ fontSize: "12px" }}>Receipt Screenshot *</label>
               <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                 <label className="btn btn-secondary" style={{ fontSize: "12px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "5px" }}>
                   <Upload size={13} />
-                  {uploadingReceipt ? "Uploading..." : receiptImageUrl ? "Receipt Uploaded ✓" : "Upload Receipt"}
+                  {uploadingReceipt ? "Uploading..." : receiptImageUrl ? "Receipt Uploaded ✓" : "Upload Receipt *"}
                   <input
                     type="file"
                     accept="image/*,application/pdf"
@@ -406,7 +409,7 @@ export function PartnerSubscriptionLockGate({
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={submitting || uploadingReceipt || !referenceCode.trim()}
+                disabled={submitting || uploadingReceipt || !receiptImageUrl}
                 style={{ width: "100%" }}
               >
                 {submitting ? "Submitting..." : "Submit Renewal Reference"}

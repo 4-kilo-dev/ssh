@@ -191,9 +191,9 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
       setMessage("Enter a valid whole-Birr amount sent now.");
       return;
     }
-    if (!referenceCode.trim()) {
+    if (!receiptImageUrl) {
       setStatus("error");
-      setMessage("Enter the bank / Telebirr transfer reference number.");
+      setMessage("Upload a receipt screenshot before submitting your transfer.");
       return;
     }
 
@@ -498,7 +498,7 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
               />
 
               <label className="label" htmlFor="pay-ref">
-                Transaction Reference Number *
+                Transaction Reference Number (optional)
               </label>
               <input
                 id="pay-ref"
@@ -506,14 +506,13 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
                 value={referenceCode}
                 onChange={(e) => setReferenceCode(e.target.value)}
                 placeholder="e.g. FT26330ABC12 or Telebirr Txn ID"
-                required
               />
 
-              <label className="label">Receipt Screenshot (Optional)</label>
+              <label className="label">Receipt Screenshot *</label>
               <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
                 <label className="btn btn-secondary" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}>
                   <Upload size={14} />
-                  {uploadingReceipt ? "Uploading..." : receiptImageUrl ? "Receipt Uploaded ✓" : "Upload Receipt Photo"}
+                  {uploadingReceipt ? "Uploading..." : receiptImageUrl ? "Receipt Uploaded ✓" : "Upload Receipt Photo *"}
                   <input
                     type="file"
                     accept="image/*,application/pdf"
@@ -552,7 +551,7 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
                   type="submit"
                   className="btn btn-primary"
                   data-tg-primary
-                  disabled={status === "loading" || uploadingReceipt || accountsList.length === 0}
+                  disabled={status === "loading" || uploadingReceipt || accountsList.length === 0 || !receiptImageUrl}
                 >
                   {status === "loading" ? t("saving", locale) : "Submit Transfer Reference"}{" "}
                   <ArrowRight size={16} aria-hidden="true" />
