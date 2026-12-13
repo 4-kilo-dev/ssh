@@ -424,3 +424,61 @@
   border-color: #466b60 !important;
   color: #e7f3ef !important;
 }
+
+/* Legacy inline light surfaces appear throughout admin, vendor, manager and
+   customer pages. Normalize them globally so dark mode never leaves white
+   cards or low-contrast text behind. */
+:root[data-theme="dark"] [style*="background: #fff"],
+:root[data-theme="dark"] [style*="background: #ffffff"],
+:root[data-theme="dark"] [style*="background: white"],
+:root[data-theme="dark"] [style*="background: #fafbf9"],
+:root[data-theme="dark"] [style*="background: #f8faf9"],
+:root[data-theme="dark"] [style*="background: #fbfcfb"] {
+  background-color: #1a342d !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] [style*="background: #fef2f2"],
+:root[data-theme="dark"] [style*="background: #fff5f5"],
+:root[data-theme="dark"] [style*="background: #fff0ef"],
+:root[data-theme="dark"] [style*="background: #fffafa"] {
+  background: #3b2425 !important;
+  border-color: #754344 !important;
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] [style*="background: #fef2f2"] *,
+:root[data-theme="dark"] [style*="background: #fff5f5"] *,
+:root[data-theme="dark"] [style*="background: #fff0ef"] *,
+:root[data-theme="dark"] [style*="background: #fffafa"] * {
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] [style*="background: #fffbeb"],
+:root[data-theme="dark"] [style*="background: #fef3c7"],
+:root[data-theme="dark"] [style*="background: #fff4dc"],
+:root[data-theme="dark"] [style*="background: #fffaf0"],
+:root[data-theme="dark"] [style*="background: #fff8e8"] {
+  background: #3b301b !important;
+  border-color: #705d32 !important;
+  color: #ffe0a0 !important;
+}
+:root[data-theme="dark"] [style*="background: #fffbeb"] *,
+:root[data-theme="dark"] [style*="background: #fef3c7"] *,
+:root[data-theme="dark"] [style*="background: #fff4dc"] *,
+:root[data-theme="dark"] [style*="background: #fffaf0"] *,
+:root[data-theme="dark"] [style*="background: #fff8e8"] * {
+  color: #ffe0a0 !important;
+}
+:root[data-theme="dark"] [style*="background: #ecfdf5"],
+:root[data-theme="dark"] [style*="background: #e9f5ee"],
+:root[data-theme="dark"] [style*="background: #f0f8f4"],
+:root[data-theme="dark"] [style*="background: #e8f5ee"] {
+  background: #19372b !important;
+  border-color: #37694e !important;
+  color: #b9efca !important;
+}
+:root[data-theme="dark"] [style*="background: #ecfdf5"] *,
+:root[data-theme="dark"] [style*="background: #e9f5ee"] *,
+:root[data-theme="dark"] [style*="background: #f0f8f4"] *,
+:root[data-theme="dark"] [style*="background: #e8f5ee"] * {
+  color: #b9efca !important;
+}
