@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Eye, Save } from "lucide-react";
+import { Eye, ImagePlus, Save, Trash2, Upload } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -39,8 +39,9 @@ export function VendorListingEditor() {
   const [area, setArea] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [photos, setPhotos] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
   const [videos, setVideos] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -65,7 +66,7 @@ export function VendorListingEditor() {
           setArea(found.area || "");
           setPhone(found.phone || "");
           setEmail(found.email || "");
-          setPhotos(Array.isArray(found.media) ? found.media.join("\n") : "");
+          setPhotos(Array.isArray(found.media) ? found.media : []);
           setVideos(Array.isArray(found.videos) ? found.videos.join("\n") : "");
         }
       })
@@ -129,7 +130,7 @@ export function VendorListingEditor() {
           area: area.trim(),
           phone: phone.trim() || null,
           email: email.trim() || null,
-          media: splitLines(photos),
+          media: photos,
           videos: splitLines(videos),
         }),
       });
@@ -141,6 +142,39 @@ export function VendorListingEditor() {
     } catch (err) {
       setStatus("error");
       setMessage(err instanceof Error ? err.message : "Unable to save vendor listing");
+    }
+  }
+
+  async function uploadPhoto(file: File) {
+    if (!vendor) return;
+    setUploadingPhoto(true);
+    setMessage("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`/api/vendors/${encodeURIComponent(vendor.id)}/media`, { method: "POST", body: formData });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to upload photo");
+      setPhotos(Array.isArray(data.media) ? data.media : photos);
+      setVendor((current) => (current ? { ...current, media: data.media } : current));
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to upload photo");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function removePhoto(photoUrl: string) {
+    if (!vendor) return;
+    try {
+      const res = await fetch(`/api/vendors/${encodeURIComponent(vendor.id)}/media?url=${encodeURIComponent(photoUrl)}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to remove photo");
+      setPhotos(Array.isArray(data.media) ? data.media : photos.filter((photo) => photo !== photoUrl));
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to remove photo");
     }
   }
 
@@ -268,26 +302,47 @@ export function VendorListingEditor() {
             </div>
 
             <div>
-              <label className="label" htmlFor="vendor-edit-photos">
-                {t("vendorPhotoLinks", locale)}
-              </label>
-              <textarea
-                id="vendor-edit-photos"
-                className="field textarea"
-                value={photos}
-                onChange={(e) => setPhotos(e.target.value)}
-              />
+              <label className="label">Photos</label>
+              <div style={{ display: "grid", gap: "10px" }}>
+                <label className="btn btn-secondary" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "7px" }}>
+                  <Upload size={15} />
+                  {uploadingPhoto ? "Uploading…" : "Upload photo"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden disabled={uploadingPhoto} onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void uploadPhoto(file);
+                    e.currentTarget.value = "";
+                  }} />
+                </label>
+                {photos.length > 0 ? (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: "8px" }}>
+                    {photos.map((photo, index) => (
+                      <div key={`${photo}-${index}`} style={{ position: "relative", border: "1px solid var(--line)", borderRadius: "8px", overflow: "hidden", background: "var(--surface)" }}>
+                        <img src={photo} alt={`Uploaded vendor photo ${index + 1}`} style={{ display: "block", width: "100%", aspectRatio: "1", objectFit: "cover" }} />
+                        <button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => void removePhoto(photo)} style={{ position: "absolute", top: "5px", right: "5px", border: 0, borderRadius: "50%", width: "26px", height: "26px", display: "grid", placeItems: "center", background: "rgba(0,0,0,.7)", color: "white", cursor: "pointer" }}>
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ padding: "16px", border: "1px dashed var(--line)", borderRadius: "8px", color: "var(--muted)", textAlign: "center", fontSize: "12px" }}>
+                    <ImagePlus size={18} style={{ display: "block", margin: "0 auto 5px" }} />
+                    No photos uploaded yet.
+                  </div>
+                )}
+              </div>
             </div>
 
             <div>
               <label className="label" htmlFor="vendor-edit-videos">
-                {t("vendorVideoLinks", locale)}
+                YouTube video links
               </label>
               <textarea
                 id="vendor-edit-videos"
                 className="field textarea"
                 value={videos}
                 onChange={(e) => setVideos(e.target.value)}
+                placeholder="Enter your YouTube video link (one per line)"
               />
             </div>
           </div>
