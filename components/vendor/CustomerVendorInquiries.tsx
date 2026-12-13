@@ -341,7 +341,8 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
       if (data.moderationWarning) {
         setModerationBanner(data.moderationWarning);
       }
-      await loadDetail();
+      // Keep the current chat mounted while the FAQ auto-reply arrives.
+      await loadDetail(true);
       scrollToBottom("smooth");
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
