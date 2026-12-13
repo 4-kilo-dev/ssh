@@ -312,7 +312,6 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const payments = Array.isArray(detail.payments) ? detail.payments : [];
   const pendingPayments = payments.filter((p: any) => p.status === "pending_verification");
   const isConfirmed = inq.status === "confirmed";
-  const priceFloor = detail.priceFloor;
 
   return (
     <div className="page-stack vendor-content-page vendor-inquiry-detail-page">
@@ -355,13 +354,6 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
           </div>
         </div>
 
-        {priceFloor && priceFloor.referencePriceEtb > 0 && (
-          <p className="small-note" style={{ margin: 0 }}>
-            Listed / Quoted Reference: {formatETB(priceFloor.referencePriceEtb, locale)} · Minimum Customer
-            Agreed Price ({priceFloor.minPriceFloorPct}% floor):{" "}
-            <strong>{formatETB(priceFloor.minAgreedTotalEtb, locale)}</strong>
-          </p>
-        )}
       </section>
 
       {moderationBanner && !isConfirmed && (
