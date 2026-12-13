@@ -7,9 +7,10 @@ export function formatNumber(value: number, locale: Locale): string {
 }
 
 export function formatETB(value: number, locale: Locale): string {
+  const safeValue = Number.isFinite(Number(value)) ? Number(value) : 0;
   return new Intl.NumberFormat(intlLocale(locale), {
     style: "currency", currency: "ETB", currencyDisplay: "code", maximumFractionDigits: 0,
-  }).format(value);
+  }).format(safeValue);
 }
 
 export function formatMonthYear(value: string | Date, locale: Locale): string {
