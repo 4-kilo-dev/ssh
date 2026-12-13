@@ -541,7 +541,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
                 disabled={holdingCheckout}
                 onClick={() => handleVenueProceedToPayment(activeBooking.id)}
               >
-                <CreditCard size={15} /> {holdingCheckout ? "Locking 10m Hold..." : "Proceed to Payment"}
+                <CreditCard size={15} /> {holdingCheckout ? "Locking 30m Hold..." : "Proceed to Payment"}
               </button>
             ) : (
               <button
@@ -558,7 +558,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
         {isVenue && showSlotPicker && !activeBooking && (
           <div style={{ padding: "14px", borderRadius: "8px", background: "var(--paper)", border: "1px solid var(--teal)", display: "grid", gap: "10px" }}>
             <strong style={{ fontSize: "13px" }}>
-              Select Hall &amp; Time Slot to Lock 10-Minute Checkout Hold
+              Select Hall &amp; Time Slot to Lock 30-Minute Checkout Hold
             </strong>
             <div className="form-grid-2col">
               <div>
@@ -608,7 +608,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
                 disabled={holdingCheckout || !slotHallId}
                 onClick={() => handleVenueProceedToPayment()}
               >
-                {holdingCheckout ? "Locking 10m Hold..." : "Lock 10-Min Hold & Proceed to Payment"}
+                {holdingCheckout ? "Locking 30m Hold..." : "Lock 30-Min Hold & Proceed to Payment"}
               </button>
             </div>
           </div>

@@ -136,7 +136,7 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
       if (!res.ok) throw new Error(data.error || "Could not place checkout hold");
       await loadCheckout();
       setStatus("success");
-      setMessage("10-minute checkout hold refreshed!");
+      setMessage(`${checkoutInfo.holdMinutes ?? 30}-minute checkout hold refreshed!`);
     } catch (err: any) {
       setStatus("error");
       setMessage(err.message || "Could not refresh hold");
@@ -261,6 +261,10 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
 
   const isVendor = checkoutInfo.partnerType === "vendor";
   const deal = checkoutInfo.booking || checkoutInfo.vendorInquiry;
+  const holdMinutes = Number(checkoutInfo.holdMinutes ?? 30);
+  const agreedTotalEtb = Number(deal.agreedTotalEtb ?? deal.subtotalEtb ?? 0);
+  const amountPaidEtb = Number(deal.amountPaidEtb ?? 0);
+  const remainingBalanceEtb = Math.max(0, agreedTotalEtb - amountPaidEtb);
   const { settlement } = checkoutInfo;
   const accountsList: any[] = settlement.receivingAccounts?.accounts || [];
   const selectedAccount = accountsList.find((a) => a.id === selectedAccountId) || accountsList[0] || null;
@@ -306,10 +310,10 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
               <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                 <Clock size={15} />
                 {holdExpired ? (
-                  <strong>Your 10-minute checkout hold has expired. Refresh hold to continue paying safely.</strong>
+                  <strong>Your {holdMinutes}-minute checkout hold has expired. Refresh hold to continue paying safely.</strong>
                 ) : (
                   <>
-                    10-Minute Slot Hold Active: Complete transfer &amp; submit reference within{" "}
+                    {holdMinutes}-Minute Slot Hold Active: Complete transfer &amp; submit receipt within{" "}
                     <strong style={{ fontSize: "15px" }}>{formatCountdown(holdMsRemaining!)}</strong>
                   </>
                 )}
@@ -322,7 +326,7 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
                   onClick={handleRenewCheckoutHold}
                   style={{ fontSize: "12px", padding: "5px 10px" }}
                 >
-                  <RefreshCw size={12} /> {refreshingHold ? "Locking..." : "Refresh 10m Hold"}
+                  <RefreshCw size={12} /> {refreshingHold ? "Locking..." : `Refresh ${holdMinutes}m Hold`}
                 </button>
               )}
             </div>
@@ -331,18 +335,18 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
           <dl className="summary-dl">
             <div>
               <dt>Total Agreed Price</dt>
-              <dd>{formatETB(Number(deal.agreedTotalEtb || deal.subtotalEtb || 0), locale)}</dd>
+              <dd>{formatETB(agreedTotalEtb, locale)}</dd>
             </div>
             <div>
               <dt>Paid &amp; Confirmed</dt>
-              <dd>{formatETB(Number(deal.amountPaidEtb || 0), locale)}</dd>
+              <dd>{formatETB(amountPaidEtb, locale)}</dd>
             </div>
             <div>
               <dt>Remaining Balance</dt>
               <dd>
                 <strong>
                   {formatETB(
-                    Number(deal.totalRemainingEtb ?? Math.max(0, (deal.agreedTotalEtb || 0) - (deal.amountPaidEtb || 0))),
+                    Number(deal.totalRemainingEtb ?? remainingBalanceEtb),
                     locale
                   )}
                 </strong>

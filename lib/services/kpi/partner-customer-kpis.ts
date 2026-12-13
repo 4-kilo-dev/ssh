@@ -241,7 +241,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     const confirmedGrossEtb = confirmed.reduce((s, b) => s + b.subtotalEtb, 0);
     const depositsCollectedEtb = activeBookings.reduce((s, b) => s + b.amountPaidEtb, 0);
     const remainingBalanceDueEtb = activeBookings.reduce(
-      (s, b) => s + Math.max(0, b.subtotalEtb - b.amountPaidEtb),
+      (s, b) => s + Math.max(0, Math.max(b.subtotalEtb, b.agreedTotalEtb) - b.amountPaidEtb),
       0
     );
     const netPayoutsDisbursedEtb = payoutRows
@@ -390,6 +390,11 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
   ).length;
   const inquiryConversionRatePct =
     inquiryRows.length > 0 ? Math.round((confirmedInquiriesCount / inquiryRows.length) * 100) : 0;
+  const outstandingCustomerBalanceEtb = inquiryRows.reduce(
+    (sum, inquiry) =>
+      sum + Math.max(0, Math.max(inquiry.agreedTotalEtb, inquiry.quotedTotalEtb ?? 0) - inquiry.amountPaidEtb),
+    0
+  );
 
   const overallIdx = allRanked.findIndex((v) => v.id === vendor!.id);
   const categoryIdx = categoryRanked.findIndex((v) => v.id === vendor!.id);
@@ -456,6 +461,7 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
         declinedCount: declinedInquiriesCount,
         upcomingConfirmedCount,
         conversionRatePct: inquiryConversionRatePct,
+        outstandingCustomerBalanceEtb,
       },
     },
   };
@@ -528,7 +534,7 @@ export async function getCustomerEventKpis(callerId: string) {
   const totalCommittedSpendEtb = activeBookings.reduce((s, b) => s + b.subtotalEtb, 0);
   const totalDepositsPaidEtb = activeBookings.reduce((s, b) => s + b.amountPaidEtb, 0);
   const remainingBalanceDueEtb = activeBookings.reduce(
-    (s, b) => s + Math.max(0, b.subtotalEtb - b.amountPaidEtb),
+    (s, b) => s + Math.max(0, Math.max(b.subtotalEtb, b.agreedTotalEtb) - b.amountPaidEtb),
     0
   );
   const pendingVerification = myPayments.filter((p) => p.status === "pending_verification");

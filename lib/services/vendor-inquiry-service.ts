@@ -967,7 +967,7 @@ export async function initiateVendorCheckoutHold(input: {
 }) {
   const db = getDb();
   const settings = await getPlatformSettings();
-  const holdMinutes = settings.checkoutHoldMinutes ?? 10;
+  const holdMinutes = settings.checkoutHoldMinutes ?? 30;
   const now = new Date();
   const expiresAt = new Date(now.getTime() + holdMinutes * 60_000);
 

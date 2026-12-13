@@ -113,7 +113,7 @@ export function VendorInquiries() {
                 <div style={{ textAlign: "right" }}>
                   {inq.agreedTotalEtb ? (
                     <div style={{ fontSize: "13px", fontWeight: 700 }}>
-                      Paid {formatETB(inq.amountPaidEtb || 0, locale)} / {formatETB(inq.agreedTotalEtb, locale)}
+                      Paid {formatETB(inq.amountPaidEtb || 0, locale)} · Remaining {formatETB(Math.max(0, inq.agreedTotalEtb - (inq.amountPaidEtb || 0)), locale)}
                     </div>
                   ) : inq.quotedTotalEtb ? (
                     <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--teal-dark)" }}>
@@ -343,7 +343,7 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
             {inq.agreedTotalEtb ? (
               <span className="pill" style={{ background: "var(--teal-soft)", color: "var(--teal-dark)", fontWeight: 700 }}>
-                Paid {formatETB(inq.amountPaidEtb || 0, locale)} / {formatETB(inq.agreedTotalEtb, locale)}
+                Paid {formatETB(inq.amountPaidEtb || 0, locale)} · Remaining {formatETB(Math.max(0, inq.agreedTotalEtb - (inq.amountPaidEtb || 0)), locale)}
               </span>
             ) : null}
             {!isConfirmed && inq.status !== "declined" && (

@@ -108,7 +108,7 @@ export async function assertPartnerPubliclyBookable(
 }
 
 /**
- * Lazily releases expired 10-minute checkout holds where no payment reference
+ * Lazily releases expired checkout holds where no payment reference
  * was submitted so waiting customers can proceed cleanly.
  */
 export async function releaseExpiredCheckoutHolds(): Promise<number> {
@@ -151,7 +151,7 @@ export async function releaseExpiredCheckoutHolds(): Promise<number> {
       .set({
         status: "cancelled",
         holdStage: "expired",
-        cancellationReason: "10-minute checkout hold expired before payment submission",
+        cancellationReason: "Checkout hold expired before payment submission",
         updatedAt: now,
       })
       .where(inArray(bookings.id, toCancelIds));
@@ -525,7 +525,7 @@ export async function initiateVenueCheckoutHold(input: {
   await releaseExpiredCheckoutHolds();
   const db = getDb();
   const settings = await getPlatformSettings();
-  const holdMinutes = settings.checkoutHoldMinutes ?? 10;
+  const holdMinutes = settings.checkoutHoldMinutes ?? 30;
   const now = new Date();
   const expiresAt = new Date(now.getTime() + holdMinutes * 60_000);
 

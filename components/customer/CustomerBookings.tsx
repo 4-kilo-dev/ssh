@@ -214,7 +214,7 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Unable to place 10-minute checkout hold");
+        throw new Error(data.error || "Unable to place 30-minute checkout hold");
       }
       router.push(`/payments/deposit?booking=${encodeURIComponent(booking.id)}`);
     } catch (err) {
@@ -367,7 +367,7 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
                 onClick={proceedToPayment}
               >
                 {holdingCheckout
-                  ? "Locking 10m Hold..."
+                  ? "Locking 30m Hold..."
                   : amountPaid > 0
                   ? `Pay Remaining (${formatETB(amountStillDue, locale)})`
                   : `Proceed to Payment (${formatETB(depositRemaining || amountStillDue, locale)})`}

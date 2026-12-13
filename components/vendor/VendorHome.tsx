@@ -57,6 +57,7 @@ interface VendorBackendKpis {
     declinedCount: number;
     upcomingConfirmedCount: number;
     conversionRatePct: number;
+    outstandingCustomerBalanceEtb: number;
   };
 }
 
@@ -149,6 +150,7 @@ export function VendorHome() {
     declinedCount: 0,
     upcomingConfirmedCount: 0,
     conversionRatePct: 0,
+    outstandingCustomerBalanceEtb: 0,
   };
   const handledCount = inq.respondedCount + inq.confirmedCount + inq.declinedCount;
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -230,6 +232,19 @@ export function VendorHome() {
               ) : (
                 <>Application status: {appStatus.replace("_", " ")}</>
               )}
+            </div>
+          </article>
+
+          <article className="kpi-metric-card accent-teal">
+            <div className="kpi-metric-label">
+              <span>Customer Balance Due</span>
+              <CircleDollarSign size={14} aria-hidden="true" />
+            </div>
+            <div className="kpi-metric-value">
+              {formatETB(backendKpis?.inquiries?.outstandingCustomerBalanceEtb ?? 0, locale)}
+            </div>
+            <div className="kpi-metric-sub">
+              Confirmed paid amounts deducted · remaining to collect across inquiries
             </div>
           </article>
 

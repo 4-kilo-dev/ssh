@@ -824,7 +824,7 @@ export const platformSettings = pgTable("platform_settings", {
   minCreditTopupEtb: integer("min_credit_topup_etb").notNull().default(1000),
   venueMinPriceFloorPct: integer("venue_min_price_floor_pct").notNull().default(80),
   vendorMinPriceFloorPct: integer("vendor_min_price_floor_pct").notNull().default(70),
-  checkoutHoldMinutes: integer("checkout_hold_minutes").notNull().default(10),
+  checkoutHoldMinutes: integer("checkout_hold_minutes").notNull().default(30),
   paymentVerificationSlaHours: integer("payment_verification_sla_hours").notNull().default(24),
   onboardingGraceDays: integer("onboarding_grace_days").notNull().default(120),
   platformTelebirrMerchantCode: text("platform_telebirr_merchant_code")

@@ -127,6 +127,7 @@ export async function getCheckoutInfoForBooking(bookingId: string, callerId: str
   if (!venue) throw new Error("Venue not found");
 
   const config = await resolveVenueSettlementConfig(booking.venueId);
+  const holdMinutes = (await getPlatformSettings()).checkoutHoldMinutes ?? 30;
   const effectiveTotal = Math.max(booking.agreedTotalEtb, booking.subtotalEtb);
   const depositRemainingEtb = Math.max(0, booking.depositRequiredEtb - booking.amountPaidEtb);
   const totalRemainingEtb = Math.max(0, effectiveTotal - booking.amountPaidEtb);
@@ -170,6 +171,7 @@ export async function getCheckoutInfoForBooking(bookingId: string, callerId: str
       startTime: booking.startTime,
       endTime: booking.endTime,
     },
+    holdMinutes,
     settlement: {
       effectiveSettlementMode: "direct_to_venue" as const,
       collector: "venue" as const,
@@ -235,6 +237,7 @@ export async function getCheckoutInfoForVendorInquiry(
       .where(eq(paymentTransactions.vendorInquiryId, inquiry.id))
       .orderBy(desc(paymentTransactions.createdAt)),
   ]);
+  const holdMinutes = (await getPlatformSettings()).checkoutHoldMinutes ?? 30;
 
   const referencePriceEtb = Math.max(
     inquiry.quotedTotalEtb ?? 0,
@@ -268,6 +271,7 @@ export async function getCheckoutInfoForVendorInquiry(
       totalRemainingEtb,
       checkoutHoldExpiresAt: inquiry.checkoutHoldExpiresAt,
     },
+    holdMinutes,
     settlement: {
       effectiveSettlementMode: "direct_to_venue" as const,
       collector: "vendor" as const,
