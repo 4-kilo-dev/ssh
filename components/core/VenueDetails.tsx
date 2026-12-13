@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { ChatFaqChips, openPartnerFaqChat } from "@/components/ChatFaqChips";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatMonthYear, formatNumber } from "@/lib/format";
@@ -271,14 +272,7 @@ export function VenueDetails({
     : catalogVenue;
 
   if (loading && !venue) {
-    return (
-      <div className="page-stack">
-        <section className="card not-found" style={{ textAlign: "center", padding: "48px 24px" }}>
-          <h2>Loading venue details...</h2>
-          <p className="muted">Retrieving venue and hall availability from the server.</p>
-        </section>
-      </div>
-    );
+    return <LoadingSkeleton label="Loading venue details…" rows={7} />;
   }
 
   if (notFound || !venue) {

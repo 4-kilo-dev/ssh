@@ -9,6 +9,7 @@ import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PageHeading } from "./shared";
 
@@ -236,13 +237,7 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
   }
 
   if (!checkoutLoaded) {
-    return (
-      <div className="page-stack narrow-form">
-        <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-          <p className="muted">Loading checkout details...</p>
-        </section>
-      </div>
-    );
+    return <LoadingSkeleton label="Loading checkout details…" rows={6} />;
   }
 
   if (!checkoutInfo) {

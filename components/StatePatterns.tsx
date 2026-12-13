@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { AlertCircle, CheckCircle2, LoaderCircle, SearchX } from "lucide-react";
 import { t, type CopyKey, type Locale } from "@/lib/i18n";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 export type FormStatus = "idle" | "loading" | "success" | "error";
 export function FormState({ status, locale, message, children }: { status: FormStatus; locale: Locale; message?: string; children?: ReactNode }) {
@@ -20,7 +21,7 @@ export function ListState({ locale, items, loading = false, noResults = false, c
   locale: Locale; items: number; loading?: boolean; noResults?: boolean; children?: ReactNode;
   emptyKey?: CopyKey; noResultsKey?: CopyKey;
 }) {
-  if (loading) return <div role="status" className="card flex items-center gap-3 text-slate-600"><LoaderCircle size={18} className="animate-spin" aria-hidden="true" />{t("listLoading", locale)}</div>;
+  if (loading) return <LoadingSkeleton label={t("listLoading", locale)} rows={3} compact />;
   if (items === 0 && noResults) return <div className="card text-center text-slate-600"><SearchX className="mx-auto mb-2" aria-hidden="true" />{t(noResultsKey, locale)}</div>;
   if (items === 0) return <div className="card text-center text-slate-600"><SearchX className="mx-auto mb-2" aria-hidden="true" />{t(emptyKey, locale)}</div>;
   return <>{children}</>;

@@ -9,6 +9,7 @@ import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PageHeading } from "./shared";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 export function CustomerPayments() {
   const { locale } = useDemo();
@@ -83,9 +84,7 @@ export function CustomerPayments() {
       {errorMsg && <div className="conflict-alert">{errorMsg}</div>}
       {statusMsg && <div className="success-message">{statusMsg}</div>}
       {loading ? (
-        <section className="card">
-          <p>Loading payments...</p>
-        </section>
+        <LoadingSkeleton label="Loading payments…" rows={4} />
       ) : serverPayments.length === 0 ? (
         <section className="card empty-state payment-empty">
           <div className="payment-empty-icon" aria-hidden="true">

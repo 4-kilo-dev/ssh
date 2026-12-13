@@ -23,6 +23,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { AdminPhoneResetCard, AdminResetLinkButton } from "./AdminResetLinkButton";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import type {
   Account,
   AuditLogItem,
@@ -608,9 +609,7 @@ export function AdminOverviewTab({
         </div>
 
         {venuesLoading ? (
-          <div style={{ padding: "1.5rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
-            Loading venues...
-          </div>
+          <LoadingSkeleton label="Loading venues…" rows={4} compact />
         ) : venuesDirectory.length === 0 ? (
           <div
             style={{

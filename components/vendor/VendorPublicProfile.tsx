@@ -10,6 +10,7 @@ import { useSession } from "@/components/SessionProvider";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { vendorGallery, vendorImage } from "@/lib/images";
 import { Heading, localCategory } from "./shared";
 
@@ -76,11 +77,7 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
   }, [vendorId]);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading vendor profile...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading vendor profile…" rows={6} />;
   }
 
   if (notFound || !vendor) {

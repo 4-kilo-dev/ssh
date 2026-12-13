@@ -8,6 +8,7 @@ import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { FormState, ListState, type FormStatus } from "@/components/StatePatterns";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { AccountPasswordCard } from "@/components/AccountPasswordCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { categoryLabel, Heading, splitLines } from "./shared";
@@ -344,11 +345,7 @@ export function VendorApplicationStatus() {
   }, []);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading application status...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading application status…" rows={4} />;
   }
 
   if (!vendor) {
@@ -581,11 +578,7 @@ export function VendorSettings() {
   }
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading account settings...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading account settings…" rows={5} />;
   }
 
   return (

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { vendorImage } from "@/lib/images";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 interface VendorItem {
   id: string;
@@ -221,9 +222,7 @@ export default function VendorsDirectoryPage() {
         </div>
 
         {loading ? (
-          <div className="card" style={{ padding: "3rem", textAlign: "center", color: "var(--muted, #64748b)" }}>
-            Loading vendor directory...
-          </div>
+          <LoadingSkeleton label="Loading vendor directory…" rows={5} />
         ) : filteredVendors.length === 0 ? (
           <div className="card" style={{ padding: "3rem", textAlign: "center", color: "var(--muted, #64748b)" }}>
             No vendors found matching your current filters.

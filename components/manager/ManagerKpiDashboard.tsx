@@ -14,6 +14,7 @@ import {
   Wallet,
 } from "lucide-react";
 import type { ManagerTabKey, VenueKpisData } from "./types";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 interface ManagerKpiDashboardProps {
   kpis: VenueKpisData | null;
@@ -24,11 +25,7 @@ interface ManagerKpiDashboardProps {
 
 export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab }: ManagerKpiDashboardProps) {
   if (loading && !kpis) {
-    return (
-      <div className="card" style={{ padding: "18px 20px", color: "var(--muted)", fontSize: "13px" }}>
-        Loading venue KPIs and operational telemetry...
-      </div>
-    );
+    return <LoadingSkeleton label="Loading venue KPIs and operational telemetry…" rows={4} compact />;
   }
 
   if (!kpis) return null;

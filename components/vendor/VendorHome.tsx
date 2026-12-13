@@ -16,6 +16,7 @@ import {
 import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Heading, localCategory } from "./shared";
 
 interface VendorBackendKpis {
@@ -104,11 +105,7 @@ export function VendorHome() {
   );
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading vendor dashboard...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading vendor dashboard…" rows={6} />;
   }
 
   if (myVendors.length === 0) {

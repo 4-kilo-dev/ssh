@@ -8,6 +8,7 @@ import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { StatusBadge } from "@/components/StatusBadge";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { venueImage } from "@/lib/images";
 import { PageHeading } from "./shared";
 
@@ -109,9 +110,7 @@ export function MyEventDashboard() {
     return (
       <div className="page-stack">
         <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
-        <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-          <p className="muted">Loading your event summary...</p>
-        </section>
+        <LoadingSkeleton label="Loading your event summary…" rows={6} />
       </div>
     );
   }

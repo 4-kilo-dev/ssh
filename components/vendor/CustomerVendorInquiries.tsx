@@ -19,6 +19,7 @@ import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { StatusBadge } from "@/components/StatusBadge";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Heading, localCategory } from "./shared";
 
 interface CombinedThreadSummary {
@@ -100,11 +101,7 @@ export function CustomerInquiries() {
   });
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading your venue &amp; vendor conversations...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading your venue and vendor conversations…" rows={5} />;
   }
 
   const visibleThreads = threads.filter((item) =>
@@ -435,11 +432,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   };
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading conversation...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading conversation…" rows={6} />;
   }
 
   if (!threadData || (!threadData.conversation && !threadData.inquiry)) {

@@ -7,6 +7,7 @@ import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { categoryLabel, Heading, splitLines } from "./shared";
 
 interface OwnedVendor {
@@ -78,11 +79,7 @@ export function VendorListingEditor() {
   }, []);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading vendor profile...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading vendor profile…" rows={5} />;
   }
 
   if (!vendor) {
@@ -356,11 +353,7 @@ export function VendorListingPreview() {
   }, []);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading listing...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading listing…" rows={6} />;
   }
 
   if (!vendor) {

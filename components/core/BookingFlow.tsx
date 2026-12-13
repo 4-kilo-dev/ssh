@@ -9,6 +9,7 @@ import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { venueImage } from "@/lib/images";
 import { PageHeading } from "./shared";
@@ -158,14 +159,7 @@ export function BookingRequestForm() {
     : catalogVenue;
 
   if (venueLoading && !venue) {
-    return (
-      <div className="page-stack narrow-form">
-        <section className="card not-found" style={{ textAlign: "center", padding: "48px 24px" }}>
-          <h2>Loading booking form...</h2>
-          <p className="muted">Fetching live hall availability and pricing.</p>
-        </section>
-      </div>
-    );
+    return <LoadingSkeleton label="Loading booking form…" rows={7} />;
   }
 
   if (!venue) {
@@ -547,11 +541,7 @@ export function BookingSubmitted() {
   }, [bookingId]);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading booking summary...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading booking summary…" rows={6} />;
   }
 
   const badgeStatus =

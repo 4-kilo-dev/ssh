@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AdminResetLinkButton } from "./AdminResetLinkButton";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 interface AdminVendorItem {
   id: string;
@@ -227,9 +228,7 @@ export function AdminVendorsTab({
       </div>
 
       {loading ? (
-        <div className="card" style={{ padding: "24px", textAlign: "center", color: "var(--muted)" }}>
-          Loading vendor directory...
-        </div>
+        <LoadingSkeleton label="Loading vendor directory…" rows={4} compact />
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding: "24px", textAlign: "center", color: "var(--muted)" }}>
           No vendor listings match the selected filter.

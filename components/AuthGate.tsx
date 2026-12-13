@@ -8,6 +8,7 @@ import { useSession } from "@/components/SessionProvider";
 import { getHomeForRole } from "@/components/shell/shell-config";
 import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 /**
  * Role gates. They read the real session (`/api/auth/me`), the same source the
@@ -29,11 +30,7 @@ function RoleGate({
   const pathname = usePathname();
 
   if (status === "checking") {
-    return (
-      <section className="card" role="status" aria-live="polite">
-        <h1>Loading…</h1>
-      </section>
-    );
+    return <LoadingSkeleton label="Checking your session…" rows={2} compact />;
   }
 
   if (!account) {

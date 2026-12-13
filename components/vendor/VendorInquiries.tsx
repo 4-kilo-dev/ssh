@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { AutoReplyBadge } from "@/components/ChatFaqChips";
 import { PartnerFaqManager } from "@/components/PartnerFaqManager";
 import { useChatSocket } from "@/lib/useChatSocket";
@@ -62,11 +63,7 @@ export function VendorInquiries() {
   });
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading vendor inquiries &amp; chats...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading vendor inquiries and chats…" rows={5} />;
   }
 
   return (
@@ -296,11 +293,7 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
   };
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading inquiry thread...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading inquiry thread…" rows={6} />;
   }
 
   if (!detail?.inquiry) {
