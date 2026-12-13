@@ -37,7 +37,14 @@ export function TgSignIn() {
       return;
     }
     setLoading(true); setError(null);
-    fetch("/api/auth/telegram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData }) }).then(async (response) => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
+    fetch("/api/auth/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ initData }),
+      signal: controller.signal,
+    }).then(async (response) => {
       const data = await response.json();
       if (!response.ok || data.status === "error") throw new Error(data.error || "Authentication failed");
       if (data.needsPassword || data.status === "needs_password") {
@@ -46,7 +53,16 @@ export function TgSignIn() {
       }
       if (data.status !== "ok") throw new Error("Authentication could not be completed");
       router.replace("/");
-    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Authentication failed")).finally(() => setLoading(false));
+    }).catch((reason: unknown) => {
+      if (reason instanceof DOMException && reason.name === "AbortError") {
+        setError("Telegram sign-in timed out. Please try again or reopen the Mini App from Telegram.");
+      } else {
+        setError(reason instanceof Error ? reason.message : "Authentication failed");
+      }
+    }).finally(() => {
+      window.clearTimeout(timeout);
+      setLoading(false);
+    });
   }
 
   return <div className="page-stack narrow-form">
