@@ -48,6 +48,9 @@
 :root[data-theme="dark"] .admin-frame-nav-link:hover { background: #1d3932; color: var(--ink); }
 :root[data-theme="dark"] .admin-frame-nav-link.active { background: #176f63; color: #ffffff; }
 :root[data-theme="dark"] .admin-user-tile { border-color: var(--line); background: #101d1a; }
+:root[data-theme="dark"] .admin-frame-sidebar-footer { background: #101d1a; border-top-color: var(--line); }
+:root[data-theme="dark"] .admin-user-name { color: #e6f0ed; }
+:root[data-theme="dark"] .admin-user-role { color: #a5b7b1; }
 :root[data-theme="dark"] .admin-area,
 :root[data-theme="dark"] .vendor-area { --ops-ink: #e6f0ed; --ops-muted: #a5b7b1; --ops-line: #2d4740; --ops-paper: #0d1715; }
 :root[data-theme="dark"] .admin-area .admin-sidebar,
@@ -565,3 +568,16 @@
 :root[data-theme="dark"] .persistent-demo-notice *,
 :root[data-theme="dark"] .inline-notice *,
 :root[data-theme="dark"] .conflict-alert * { color: inherit; }
+
+/* Admin activity uses a bespoke table rather than the shared responsive table. */
+:root[data-theme="dark"] .admin-audit-table thead tr {
+  background: #1d3932 !important;
+  border-bottom-color: #315249 !important;
+  color: #c7d9d2 !important;
+}
+:root[data-theme="dark"] .admin-audit-table th { color: #c7d9d2 !important; }
+:root[data-theme="dark"] .admin-audit-table tbody tr { border-bottom-color: #2d4740 !important; }
+:root[data-theme="dark"] .admin-audit-table td { color: #d0dfd9; }
+:root[data-theme="dark"] .admin-audit-table .admin-audit-timestamp { color: #c0d0ca !important; }
+:root[data-theme="dark"] .admin-audit-table .admin-audit-details { color: #b8cbc4 !important; }
+:root[data-theme="dark"] .admin-audit-table code { color: #b8cbc4 !important; }

@@ -99,7 +99,7 @@ export function AdminAuditTab({
             No activity found matching filter.
           </div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "left" }}>
+          <table className="admin-audit-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "left" }}>
             <thead>
               <tr style={{ background: "#f8faf9", borderBottom: "1px solid var(--line)", color: "var(--muted)" }}>
                 <th style={{ padding: "8px 12px", fontWeight: 600, textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.05em" }}>Timestamp</th>
@@ -121,7 +121,7 @@ export function AdminAuditTab({
 
                 return (
                   <tr key={log.id} style={{ borderBottom: "1px solid #eef2ee" }}>
-                    <td style={{ padding: "8px 12px", whiteSpace: "nowrap", color: "var(--muted)" }}>
+                    <td className="admin-audit-timestamp" style={{ padding: "8px 12px", whiteSpace: "nowrap", color: "var(--muted)" }}>
                       {new Date(log.createdAt).toLocaleString()}
                     </td>
                     <td style={{ padding: "8px 12px", whiteSpace: "nowrap" }}>
@@ -146,7 +146,7 @@ export function AdminAuditTab({
                     <td style={{ padding: "8px 12px", whiteSpace: "nowrap", color: "var(--muted)" }}>
                       {log.actorId ? <code>{log.actorId.slice(0, 8)}...</code> : <span style={{ color: "var(--muted)" }}>System</span>}
                     </td>
-                    <td style={{ padding: "8px 12px", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", color: "#475569" }}>
+                    <td className="admin-audit-details" style={{ padding: "8px 12px", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", color: "#475569" }}>
                       {JSON.stringify(log.metadata)}
                     </td>
                   </tr>
