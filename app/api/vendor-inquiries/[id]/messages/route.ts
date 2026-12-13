@@ -29,6 +29,7 @@ export async function POST(
         body.quotedDepositEtb !== undefined && body.quotedDepositEtb !== null && body.quotedDepositEtb !== ""
           ? Number(body.quotedDepositEtb)
           : null,
+      faqId: typeof body.faqId === "string" ? body.faqId : null,
     });
 
     return NextResponse.json({ status: "ok", ...result }, { status: 201 });

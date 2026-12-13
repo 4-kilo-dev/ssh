@@ -17,6 +17,25 @@ import {
 } from "../db/schema";
 import { logAuditEvent } from "./audit-service";
 import { isPlatformOpsRole } from "./venue-staff-service";
+import { CATALOG_CACHE_TAGS, revalidateCatalogTag, withCatalogCache } from "@/lib/cache-tags";
+
+async function getCachedActiveModerationRules(): Promise<ChatModerationRule[]> {
+  const rows = await withCatalogCache(
+    () =>
+      getDb()
+        .select()
+        .from(chatModerationRules)
+        .where(eq(chatModerationRules.isActive, true)),
+    ["active-chat-moderation-rules"],
+    [CATALOG_CACHE_TAGS.moderationRules],
+    120
+  );
+  return rows.map((r) => ({
+    ...r,
+    createdAt: new Date(r.createdAt),
+    updatedAt: new Date(r.updatedAt),
+  }));
+}
 
 export const PROVIDER_ANTI_LEAKAGE_WARNING =
   "Partner Agreement Notice: Exchanging phone numbers, handles, or off-platform payment accounts before booking confirmation violates your Yabota Partner Agreement.";
@@ -204,10 +223,7 @@ export async function evaluateChatMessage(params: {
 
   const rules =
     params.rulesOverride ??
-    (await getDb()
-      .select()
-      .from(chatModerationRules)
-      .where(eq(chatModerationRules.isActive, true)));
+    (await getCachedActiveModerationRules());
 
   const allowlistPhrases = rules
     .filter((r) => r.ruleType === "allowlist")
@@ -387,6 +403,8 @@ export async function createModerationRule(input: {
     })
     .returning();
 
+  revalidateCatalogTag(CATALOG_CACHE_TAGS.moderationRules);
+
   await logAuditEvent({
     actorId: input.callerId,
     action: "moderation.rule_created",
@@ -440,6 +458,8 @@ export async function updateModerationRule(input: {
     .where(eq(chatModerationRules.id, input.ruleId))
     .returning();
 
+  revalidateCatalogTag(CATALOG_CACHE_TAGS.moderationRules);
+
   await logAuditEvent({
     actorId: input.callerId,
     action: "moderation.rule_updated",
@@ -459,6 +479,7 @@ export async function deleteModerationRule(callerId: string, ruleId: string) {
   }
 
   await db.delete(chatModerationRules).where(eq(chatModerationRules.id, ruleId));
+  revalidateCatalogTag(CATALOG_CACHE_TAGS.moderationRules);
 }
 
 export async function testModerationSample(input: {
@@ -474,10 +495,7 @@ export async function testModerationSample(input: {
     throw new Error("Unauthorized: Operations or Super Admin access required");
   }
 
-  const activeRules = await db
-    .select()
-    .from(chatModerationRules)
-    .where(eq(chatModerationRules.isActive, true));
+  const activeRules = await getCachedActiveModerationRules();
 
   const rulesToTest = [...activeRules];
   if (input.draftPattern?.trim() && input.draftRuleType) {
@@ -600,6 +618,7 @@ export async function reviewModerationFlag(input: {
       })
       .returning();
     addedAllowlistRule = rule;
+    revalidateCatalogTag(CATALOG_CACHE_TAGS.moderationRules);
   }
 
   await logAuditEvent({

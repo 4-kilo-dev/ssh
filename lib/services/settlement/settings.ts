@@ -9,6 +9,8 @@ import {
   type SettlementMode,
 } from "../../db/schema";
 import { logAuditEvent } from "../audit-service";
+import { publishDataChanged } from "../../realtime/notify";
+import { CATALOG_CACHE_TAGS, revalidateCatalogTag, withCatalogCache } from "@/lib/cache-tags";
 import {
   ALLOWED_COMMISSION_BASIS,
   ALLOWED_COMMISSION_TYPES,
@@ -19,32 +21,44 @@ import {
 } from "./helpers";
 
 export async function getPlatformSettings(): Promise<PlatformSettings> {
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(platformSettings)
-    .where(eq(platformSettings.id, "default"))
-    .limit(1);
+  const row = await withCatalogCache(
+    async () => {
+      const db = getDb();
+      const [existing] = await db
+        .select()
+        .from(platformSettings)
+        .where(eq(platformSettings.id, "default"))
+        .limit(1);
 
-  if (existing) {
-    return existing;
-  }
+      if (existing) {
+        return existing;
+      }
 
-  await db
-    .insert(platformSettings)
-    .values({ id: "default" })
-    .onConflictDoNothing();
+      await db
+        .insert(platformSettings)
+        .values({ id: "default" })
+        .onConflictDoNothing();
 
-  const [created] = await db
-    .select()
-    .from(platformSettings)
-    .where(eq(platformSettings.id, "default"))
-    .limit(1);
+      const [created] = await db
+        .select()
+        .from(platformSettings)
+        .where(eq(platformSettings.id, "default"))
+        .limit(1);
 
-  if (!created) {
-    throw new Error("Failed to initialize default platform settings");
-  }
-  return created;
+      if (!created) {
+        throw new Error("Failed to initialize default platform settings");
+      }
+      return created;
+    },
+    ["platform-settings-default"],
+    [CATALOG_CACHE_TAGS.platformSettings],
+    120
+  );
+
+  return {
+    ...row,
+    updatedAt: new Date(row.updatedAt),
+  };
 }
 
 export interface PublicSettlementConfig {
@@ -301,6 +315,8 @@ export async function updatePlatformSettings(
     .where(eq(platformSettings.id, "default"))
     .returning();
 
+  revalidateCatalogTag(CATALOG_CACHE_TAGS.platformSettings);
+
   await logAuditEvent({
     actorId: callerId,
     action: "platform.settings_updated",
@@ -308,6 +324,12 @@ export async function updatePlatformSettings(
     targetId: "default",
     metadata: { fields: Object.keys(updates) },
   });
+
+  publishDataChanged({
+    domains: ["admin", "venues", "vendors"],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return updated;
 }

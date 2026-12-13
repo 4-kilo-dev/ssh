@@ -10,6 +10,7 @@ import {
   inquiryConversations,
   inquiryMessages,
   venues,
+  type Account,
   type InquiryConversation,
   type InquiryMessage,
 } from "../db/schema";
@@ -21,10 +22,19 @@ import {
   recordModerationFlag,
 } from "./chat-moderation-service";
 import { createNotification } from "./notification-service";
+import {
+  publishChatRealtimeEvent,
+  resolveVenueStaffRecipientIds,
+} from "../realtime/notify";
 import { assertPartnerSubscriptionUnlocked } from "./subscription-guard";
+import {
+  getActivePartnerFaqForAutoReply,
+  resolveVenueAutoReplySenderId,
+} from "./faq-service";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess, isPlatformOpsRole, listVenuesForAccount } from "./venue-staff-service";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
+import { runAfterResponse } from "@/lib/server/after-task";
 
 function getBaseAppUrl(): string {
   return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
@@ -63,6 +73,7 @@ export interface CreateConversationInput {
   subject?: string;
   initialMessage: string;
   attachmentUrl?: string | null;
+  faqId?: string | null;
 }
 
 export interface SendMessageInput {
@@ -72,6 +83,7 @@ export interface SendMessageInput {
   attachmentUrl?: string | null;
   quotedTotalEtb?: number | null;
   quotedDepositEtb?: number | null;
+  faqId?: string | null;
 }
 
 export interface GetConversationInput {
@@ -121,6 +133,21 @@ export async function createConversation(
     throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
   }
 
+  const matchedFaq = await getActivePartnerFaqForAutoReply("venue", venue.id, {
+    faqId: input.faqId,
+    messageText: trimmedMessage,
+  });
+  const autoSenderId = matchedFaq
+    ? await resolveVenueAutoReplySenderId(
+        venue.id,
+        matchedFaq,
+        venue.managerId,
+        input.customerId
+      )
+    : null;
+  const now = new Date();
+  const autoReplied = Boolean(matchedFaq && autoSenderId);
+
   const { conv, initialMsg } = await db.transaction(async (tx) => {
     const [createdConv] = await tx
       .insert(inquiryConversations)
@@ -129,6 +156,8 @@ export async function createConversation(
         customerId: input.customerId,
         managerId: venue.managerId ?? null,
         subject: input.subject?.trim() ?? null,
+        createdAt: now,
+        updatedAt: autoReplied ? new Date(now.getTime() + 1) : now,
       })
       .returning();
 
@@ -141,8 +170,21 @@ export async function createConversation(
         attachmentUrl: input.attachmentUrl?.trim() || null,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
+        isAutoReply: false,
+        readAt: autoReplied ? now : null,
+        createdAt: now,
       })
       .returning();
+
+    if (autoReplied && matchedFaq && autoSenderId) {
+      await tx.insert(inquiryMessages).values({
+        conversationId: createdConv.id,
+        senderId: autoSenderId,
+        content: matchedFaq.answer,
+        isAutoReply: true,
+        createdAt: new Date(now.getTime() + 1),
+      });
+    }
 
     return { conv: createdConv, initialMsg: createdMsg };
   });
@@ -162,22 +204,44 @@ export async function createConversation(
     });
   }
 
-  notifyVenueStaff(input.venueId, {
-    title: "New Customer Inquiry!",
-    body: `Subject: ${input.subject || "General inquiry"}\nMessage: "${mod.finalContent.slice(0, 140)}"`,
-    actionText: "Reply to Customer",
-    actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
-  }).catch(() => {});
-
-  if (venue.managerId) {
-    createNotification({
-      accountId: venue.managerId,
-      kind: "inquiry",
-      title: `New inquiry — ${venue.name}`,
-      body: `${input.subject || "General inquiry"}: ${mod.finalContent.slice(0, 120)}`,
-      href: `/manager/venue?venueId=${input.venueId}`,
-    }).catch(() => {});
-  }
+  await runAfterResponse(async () => {
+    const tasks: Array<Promise<unknown>> = [];
+    if (!autoReplied) {
+      tasks.push(
+        notifyVenueStaff(input.venueId, {
+          title: "New Customer Inquiry!",
+          body: `Subject: ${input.subject || "General inquiry"}\nMessage: "${mod.finalContent.slice(0, 140)}"`,
+          actionText: "Reply to Customer",
+          actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${input.venueId}`,
+        })
+      );
+      if (venue.managerId) {
+        tasks.push(
+          createNotification({
+            accountId: venue.managerId,
+            kind: "inquiry",
+            title: `New inquiry — ${venue.name}`,
+            body: `${input.subject || "General inquiry"}: ${mod.finalContent.slice(0, 120)}`,
+            href: `/manager/venue?venueId=${input.venueId}`,
+          })
+        );
+      }
+    }
+    tasks.push(
+      resolveVenueStaffRecipientIds(input.venueId, venue.managerId).then((recipientAccountIds) =>
+        publishChatRealtimeEvent({
+          type: "message.created",
+          threadKind: "venue",
+          threadId: conv.id,
+          messageId: initialMsg.id,
+          senderId: input.customerId,
+          recipientAccountIds,
+          isAutoReply: autoReplied,
+        })
+      )
+    );
+    await Promise.allSettled(tasks);
+  });
 
   return {
     ...conv,
@@ -241,6 +305,24 @@ export async function sendMessage(
     throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);
   }
 
+  const matchedFaq = isCustomer
+    ? await getActivePartnerFaqForAutoReply("venue", conv.venueId, {
+        faqId: input.faqId,
+        messageText: trimmed,
+      })
+    : null;
+  const autoSenderId =
+    isCustomer && matchedFaq
+      ? await resolveVenueAutoReplySenderId(
+          conv.venueId,
+          matchedFaq,
+          conv.managerId,
+          input.senderId
+        )
+      : null;
+  const now = new Date();
+  const autoReplied = Boolean(isCustomer && matchedFaq && autoSenderId);
+
   const saved = await db.transaction(async (tx) => {
     const [msg] = await tx
       .insert(inquiryMessages)
@@ -253,12 +335,25 @@ export async function sendMessage(
         quotedDepositEtb,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
+        isAutoReply: false,
+        readAt: autoReplied ? now : null,
+        createdAt: now,
       })
       .returning();
 
+    if (autoReplied && matchedFaq && autoSenderId) {
+      await tx.insert(inquiryMessages).values({
+        conversationId: input.conversationId,
+        senderId: autoSenderId,
+        content: matchedFaq.answer,
+        isAutoReply: true,
+        createdAt: new Date(now.getTime() + 1),
+      });
+    }
+
     await tx
       .update(inquiryConversations)
-      .set({ updatedAt: new Date() })
+      .set({ updatedAt: autoReplied ? new Date(now.getTime() + 1) : now })
       .where(eq(inquiryConversations.id, input.conversationId));
 
     return msg;
@@ -289,37 +384,71 @@ export async function sendMessage(
     });
   }
 
-  if (isCustomer) {
-    notifyVenueStaff(conv.venueId, {
-      title: "New Inquiry Reply",
-      body: mod.finalContent.slice(0, 140),
-      actionText: "Reply to Customer",
-      actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${conv.venueId}`,
-    }).catch(() => {});
-    if (conv.managerId) {
-      createNotification({
-        accountId: conv.managerId,
-        kind: "inquiry",
-        title: "New inquiry reply",
-        body: mod.finalContent.slice(0, 140),
-        href: `/manager/venue?venueId=${conv.venueId}`,
-      }).catch(() => {});
+  await runAfterResponse(async () => {
+    const tasks: Array<Promise<unknown>> = [];
+    if (isCustomer) {
+      if (!autoReplied) {
+        tasks.push(
+          notifyVenueStaff(conv.venueId, {
+            title: "New Inquiry Reply",
+            body: mod.finalContent.slice(0, 140),
+            actionText: "Reply to Customer",
+            actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${conv.venueId}`,
+          })
+        );
+        if (conv.managerId) {
+          tasks.push(
+            createNotification({
+              accountId: conv.managerId,
+              kind: "inquiry",
+              title: "New inquiry reply",
+              body: mod.finalContent.slice(0, 140),
+              href: `/manager/venue?venueId=${conv.venueId}`,
+            })
+          );
+        }
+      }
+      tasks.push(
+        resolveVenueStaffRecipientIds(conv.venueId, conv.managerId).then((realtimeRecipients) =>
+          publishChatRealtimeEvent({
+            type: "message.created",
+            threadKind: "venue",
+            threadId: conv.id,
+            messageId: saved.id,
+            senderId: input.senderId,
+            recipientAccountIds: realtimeRecipients,
+            isAutoReply: autoReplied,
+          })
+        )
+      );
+    } else {
+      tasks.push(
+        notifyAccountViaTelegram(conv.customerId, {
+          title: "Venue Replied to Your Inquiry",
+          body: mod.finalContent.slice(0, 140),
+          actionText: "View Reply",
+          actionUrl: `${getBaseAppUrl()}/my-inquiries/venue-${conv.id}`,
+        }),
+        createNotification({
+          accountId: conv.customerId,
+          kind: "inquiry",
+          title: "Venue replied to your inquiry",
+          body: mod.finalContent.slice(0, 140),
+          href: `/my-inquiries/venue-${conv.id}`,
+        }),
+        publishChatRealtimeEvent({
+          type: "message.created",
+          threadKind: "venue",
+          threadId: conv.id,
+          messageId: saved.id,
+          senderId: input.senderId,
+          recipientAccountIds: [conv.customerId],
+          isAutoReply: autoReplied,
+        })
+      );
     }
-  } else {
-    notifyAccountViaTelegram(conv.customerId, {
-      title: "Venue Replied to Your Inquiry",
-      body: mod.finalContent.slice(0, 140),
-      actionText: "View Reply",
-      actionUrl: `${getBaseAppUrl()}/my-inquiries/venue-${conv.id}`,
-    }).catch(() => {});
-    createNotification({
-      accountId: conv.customerId,
-      kind: "inquiry",
-      title: "Venue replied to your inquiry",
-      body: mod.finalContent.slice(0, 140),
-      href: `/my-inquiries/venue-${conv.id}`,
-    }).catch(() => {});
-  }
+    await Promise.allSettled(tasks);
+  });
 
   return {
     ...saved,
@@ -330,7 +459,7 @@ export async function sendMessage(
 }
 
 export async function getConversationById(
-  input: GetConversationInput
+  input: GetConversationInput & { callerAccount?: Pick<Account, "id" | "role"> }
 ): Promise<InquiryConversation | null> {
   const db = getDb();
 
@@ -344,22 +473,40 @@ export async function getConversationById(
     return null;
   }
 
-  const [caller] = await db
-    .select()
-    .from(accounts)
-    .where(eq(accounts.id, input.callerId))
-    .limit(1);
+  if (conv.customerId === input.callerId) {
+    return conv;
+  }
 
-  const isCustomer = conv.customerId === input.callerId;
-  const access = await checkVenueAccess(conv.venueId, input.callerId, "receptionist", false);
+  const [caller, access] = await Promise.all([
+    input.callerAccount
+      ? Promise.resolve(input.callerAccount)
+      : db
+          .select()
+          .from(accounts)
+          .where(eq(accounts.id, input.callerId))
+          .limit(1)
+          .then((r) => r[0]),
+    checkVenueAccess(conv.venueId, input.callerId, "receptionist", false),
+  ]);
+
   const isManager = access.authorized;
   const isPlatformAdmin = isPlatformOpsRole(caller?.role);
 
-  if (!isCustomer && !isManager && !isPlatformAdmin) {
+  if (!isManager && !isPlatformAdmin) {
     throw new Error("Not authorized: You do not have permission to view this conversation");
   }
 
   return conv;
+}
+
+export async function listConversationMessagesAuthorized(
+  conversationId: string
+): Promise<InquiryMessage[]> {
+  return await getDb()
+    .select()
+    .from(inquiryMessages)
+    .where(eq(inquiryMessages.conversationId, conversationId))
+    .orderBy(asc(inquiryMessages.createdAt));
 }
 
 /**
@@ -381,41 +528,45 @@ export async function getConversationMessages(
     throw new Error("Conversation not found");
   }
 
-  const [caller] = await db
-    .select()
-    .from(accounts)
-    .where(eq(accounts.id, input.callerId))
-    .limit(1);
+  if (conv.customerId !== input.callerId) {
+    const [caller, access] = await Promise.all([
+      db
+        .select()
+        .from(accounts)
+        .where(eq(accounts.id, input.callerId))
+        .limit(1)
+        .then((r) => r[0]),
+      checkVenueAccess(conv.venueId, input.callerId, "receptionist", false),
+    ]);
 
-  const isCustomer = conv.customerId === input.callerId;
-  const access = await checkVenueAccess(conv.venueId, input.callerId, "receptionist", false);
-  const isManager = access.authorized;
-  const isPlatformAdmin = isPlatformOpsRole(caller?.role);
+    const isManager = access.authorized;
+    const isPlatformAdmin = isPlatformOpsRole(caller?.role);
 
-  if (!isCustomer && !isManager && !isPlatformAdmin) {
-    throw new Error(
-      "Not authorized: Private message contents are restricted to conversation participants"
-    );
+    if (!isManager && !isPlatformAdmin) {
+      throw new Error(
+        "Not authorized: Private message contents are restricted to conversation participants"
+      );
+    }
   }
 
-  return await db
-    .select()
-    .from(inquiryMessages)
-    .where(eq(inquiryMessages.conversationId, input.conversationId))
-    .orderBy(asc(inquiryMessages.createdAt));
+  return await listConversationMessagesAuthorized(input.conversationId);
 }
 
 export async function listConversationsForAccount(
   accountId: string,
-  venueIdFilter?: string
+  venueIdFilter?: string,
+  callerAccount?: Pick<Account, "id" | "role">
 ): Promise<InquiryConversation[]> {
   const db = getDb();
 
-  const [account] = await db
-    .select()
-    .from(accounts)
-    .where(eq(accounts.id, accountId))
-    .limit(1);
+  const account =
+    callerAccount ??
+    (await db
+      .select({ id: accounts.id, role: accounts.role })
+      .from(accounts)
+      .where(eq(accounts.id, accountId))
+      .limit(1)
+      .then((r) => r[0]));
 
   if (!account) {
     throw new Error("Account not found");
@@ -505,6 +656,19 @@ export async function markConversationRead(input: {
       )
     )
     .returning({ id: inquiryMessages.id });
+
+  if (updated.length > 0) {
+    const readRecipients = isCustomer
+      ? await resolveVenueStaffRecipientIds(conv.venueId, conv.managerId)
+      : [conv.customerId];
+    publishChatRealtimeEvent({
+      type: "thread.read",
+      threadKind: "venue",
+      threadId: input.conversationId,
+      senderId: input.readerId,
+      recipientAccountIds: readRecipients,
+    }).catch(() => {});
+  }
 
   return updated.length;
 }

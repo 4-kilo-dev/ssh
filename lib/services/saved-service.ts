@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { savedVendors, savedVenues, vendors, venues } from "../db/schema";
 import { attachVenueStats } from "./list-details-service";
+import { publishDataChanged } from "../realtime/notify";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -102,6 +103,11 @@ export async function setSavedItem(input: {
         .where(and(eq(savedVendors.accountId, input.accountId), eq(savedVendors.vendorId, input.id)));
     }
   }
+
+  publishDataChanged({
+    domains: ["saved"],
+    recipientAccountIds: [input.accountId],
+  }).catch(() => {});
 
   return getSavedForAccount(input.accountId);
 }

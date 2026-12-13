@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link, useRouter } from "@/lib/nav";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useNavBase, useRouter } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import {
   ArrowRight,
   CalendarDays,
@@ -15,6 +16,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { ChatFaqChips, openPartnerFaqChat } from "@/components/ChatFaqChips";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatMonthYear, formatNumber } from "@/lib/format";
@@ -95,12 +97,15 @@ export function VenueDetails({
 }) {
   const { locale, venues, vendors } = useDemo();
   const { status: sessionStatus } = useSession();
+  const isWeb = useNavBase() === "";
   const router = useRouter();
 
   const catalogVenue = venues.find((item) => item.id === venueId);
   const [serverVenue, setServerVenue] = useState<any>(null);
   const [halls, setHalls] = useState<ServerHall[]>([]);
   const [serverPackages, setServerPackages] = useState<ServerPackage[]>([]);
+  const [serverFaqs, setServerFaqs] = useState<Array<{ id: string; question: string; answer: string }>>([]);
+  const [faqSendingId, setFaqSendingId] = useState<string | null>(null);
   const [availabilityMonth, setAvailabilityMonth] = useState(monthKey(new Date()));
   const [availabilityDays, setAvailabilityDays] = useState<PublicAvailabilityDay[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
@@ -128,61 +133,72 @@ export function VenueDetails({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxPhoto]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setNotFound(false);
-    setAvailabilityHallId("");
-
-    fetch(`/api/venues/${encodeURIComponent(venueId)}`)
-      .then(async (venueRes) => {
-        if (cancelled) return;
-        if (!venueRes.ok) {
-          setNotFound(true);
-          return;
-        }
-        const vData = await venueRes.json();
-        setServerVenue(vData.venue || null);
-        setHalls(Array.isArray(vData.halls) ? vData.halls : []);
-        setServerPackages(Array.isArray(vData.packages) ? vData.packages : []);
-      })
-      .catch(() => {
-        if (!cancelled && !catalogVenue) setNotFound(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
+  const refreshVenueData = useCallback(
+    (silent = false) => {
+      if (!silent) {
+        setLoading(true);
+        setNotFound(false);
+        setAvailabilityHallId("");
+        setServerFaqs([]);
+      }
+      fetch(`/api/venues/${encodeURIComponent(venueId)}`)
+        .then(async (venueRes) => {
+          if (!venueRes.ok) {
+            if (!silent) setNotFound(true);
+            return;
+          }
+          const vData = await venueRes.json();
+          setServerVenue(vData.venue || null);
+          setHalls(Array.isArray(vData.halls) ? vData.halls : []);
+          setServerPackages(Array.isArray(vData.packages) ? vData.packages : []);
+          setServerFaqs(Array.isArray(vData.faqs) ? vData.faqs : []);
+        })
+        .catch(() => {
+          if (!silent && !catalogVenue) setNotFound(true);
+        })
+        .finally(() => {
+          if (!silent) setLoading(false);
+        });
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [venueId]);
+    [venueId]
+  );
+
+  const refreshAvailability = useCallback(
+    (silent = false) => {
+      const cursor = new Date(`${availabilityMonth}T12:00:00`);
+      const fromDate = monthKey(cursor);
+      const toCursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 59, 12);
+      const toDate = dateKey(toCursor);
+      if (!silent) setAvailabilityLoading(true);
+
+      fetch(`/api/venues/${encodeURIComponent(venueId)}/availability?from=${fromDate}&to=${toDate}`)
+        .then((response) => (response.ok ? response.json() : { days: [] }))
+        .then((data) => {
+          setAvailabilityDays(Array.isArray(data.days) ? data.days : []);
+        })
+        .catch(() => {
+          if (!silent) setAvailabilityDays([]);
+        })
+        .finally(() => {
+          if (!silent) setAvailabilityLoading(false);
+        });
+    },
+    [availabilityMonth, venueId]
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    const cursor = new Date(`${availabilityMonth}T12:00:00`);
-    const fromDate = monthKey(cursor);
-    const toCursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 59, 12);
-    const toDate = dateKey(toCursor);
-    setAvailabilityLoading(true);
+    refreshVenueData(false);
+  }, [refreshVenueData]);
 
-    fetch(`/api/venues/${encodeURIComponent(venueId)}/availability?from=${fromDate}&to=${toDate}`)
-      .then((response) => (response.ok ? response.json() : { days: [] }))
-      .then((data) => {
-        if (!cancelled) setAvailabilityDays(Array.isArray(data.days) ? data.days : []);
-      })
-      .catch(() => {
-        if (!cancelled) setAvailabilityDays([]);
-      })
-      .finally(() => {
-        if (!cancelled) setAvailabilityLoading(false);
-      });
+  useEffect(() => {
+    refreshAvailability(false);
+  }, [refreshAvailability]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [availabilityMonth, venueId]);
+  useRealtimeSubscription(["venues", "availability"], () => {
+    refreshVenueData(true);
+    refreshAvailability(true);
+  }, { enabled: isWeb });
 
   const availabilityMonthStart = new Date(`${availabilityMonth}T12:00:00`);
   const availabilityDaysInMonth = new Date(availabilityMonthStart.getFullYear(), availabilityMonthStart.getMonth() + 1, 0).getDate();
@@ -305,6 +321,32 @@ export function VenueDetails({
         ];
 
   const heroSrc = venue.photos?.[0] || venueImage(venue);
+
+  async function handleVenueFaqTap(faq: { id: string; question: string }) {
+    if (!venue || faqSendingId) return;
+    if (sessionStatus !== "authenticated") {
+      router.push(`/login?redirect=/venues/${venue.id}`);
+      return;
+    }
+
+    setFaqSendingId(faq.id);
+    setInquiryFeedback(null);
+    try {
+      const targetHref = await openPartnerFaqChat({
+        partnerType: "venue",
+        partnerId: venue.id,
+        faq,
+      });
+      router.push(targetHref);
+    } catch (err) {
+      setInquiryFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to send question",
+      });
+    } finally {
+      setFaqSendingId(null);
+    }
+  }
 
   async function submitVenueInquiry(e: React.FormEvent) {
     e.preventDefault();
@@ -703,6 +745,17 @@ export function VenueDetails({
               <h3 style={{ fontSize: "15px", display: "flex", alignItems: "center", gap: "6px", margin: "0 0 8px" }}>
                 <MessageSquare size={15} aria-hidden="true" /> Ask Venue a Question
               </h3>
+              {isWeb && serverFaqs.length > 0 && (
+                <div style={{ marginBottom: "12px" }}>
+                  <ChatFaqChips
+                    faqs={serverFaqs}
+                    label="Frequently Asked Questions — tap for an instant reply in chat"
+                    disabled={Boolean(faqSendingId)}
+                    loadingId={faqSendingId}
+                    onSelect={handleVenueFaqTap}
+                  />
+                </div>
+              )}
               {sessionStatus !== "authenticated" ? (
                 <Link className="btn btn-secondary" href={`/login?redirect=/venues/${venue.id}`}>
                   Sign in to message venue

@@ -12,6 +12,7 @@ import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { getSlotClaimById, createSlotClaim, releaseSlotClaim, getSlotClaimsByHall } from "./slot-claim-service";
 import { logAuditEvent, logConciergeActionIfPlatformStaff } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
 import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 import type { SlotClaim } from "../db/schema";
 
@@ -73,6 +74,12 @@ export async function createSlotBlock(input: CreateSlotBlockInput): Promise<Slot
       reason: input.reason ?? "Manual off-platform block",
     },
   });
+
+  publishDataChanged({
+    domains: ["availability"],
+    venueId: venue.id,
+    includePublic: true,
+  }).catch(() => {});
 
   return claim;
 }
@@ -140,6 +147,12 @@ export async function releaseSlotBlock(
       hallId: claim.hallId,
     },
   });
+
+  publishDataChanged({
+    domains: ["availability"],
+    venueId: venue.id,
+    includePublic: true,
+  }).catch(() => {});
 
   return released;
 }

@@ -6,6 +6,7 @@ import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { partnerCreditWallets } from "@/lib/db/schema";
 import { getVenueById, updateVenue, deleteVenue } from "@/lib/services/venue-service";
+import { listPartnerFaqs } from "@/lib/services/faq-service";
 import { getHallsByVenueId } from "@/lib/services/hall-service";
 import { listVenuePackages } from "@/lib/services/package-service";
 import { getEffectivePartnerSubscription } from "@/lib/services/subscription-guard";
@@ -75,11 +76,12 @@ export async function GET(req: Request, { params }: RouteParams) {
       ? venue
       : { ...venue, contactPhone: null, contactEmail: null };
 
-    const [halls, packages] = await Promise.all([
+    const [halls, packages, faqs] = await Promise.all([
       getHallsByVenueId(id),
       listVenuePackages(id),
+      listPartnerFaqs("venue", id),
     ]);
-    return NextResponse.json({ status: "ok", venue: safeVenue, halls, packages });
+    return NextResponse.json({ status: "ok", venue: safeVenue, halls, packages, faqs });
   } catch (err) {
     console.error("[/api/venues/[id]]", err);
     const message = "Failed to get venue";

@@ -13,9 +13,14 @@ import {
   XCircle,
 } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
+import { AutoReplyBadge } from "@/components/ChatFaqChips";
+import { PartnerFaqManager } from "@/components/PartnerFaqManager";
+import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
 import type { InquiryItem, InquiryMessageItem } from "./types";
 
 interface ManagerInquiriesTabProps {
+  venueId?: string;
+  venueName?: string;
   inquiries: InquiryItem[];
   selectedInquiry: InquiryItem | null;
   inquiryMessages: InquiryMessageItem[];
@@ -37,9 +42,14 @@ interface ManagerInquiriesTabProps {
   onVerifyPayment?: (paymentId: string, action: "approve" | "reject") => void;
   busyPaymentId?: string | null;
   moderationBanner?: string | null;
+  otherPartyTyping?: boolean;
+  onTypingChange?: (isTyping: boolean) => void;
+  loadingMessages?: boolean;
 }
 
 export function ManagerInquiriesTab({
+  venueId,
+  venueName,
   inquiries,
   selectedInquiry,
   inquiryMessages,
@@ -61,10 +71,23 @@ export function ManagerInquiriesTab({
   onVerifyPayment,
   busyPaymentId = null,
   moderationBanner = null,
+  otherPartyTyping = false,
+  onTypingChange,
+  loadingMessages = false,
 }: ManagerInquiriesTabProps) {
   const [showQuoteFields, setShowQuoteFields] = useState(false);
   const [chatQuery, setChatQuery] = useState("");
   const [personQuery, setPersonQuery] = useState("");
+
+  const {
+    containerRef: messagesContainerRef,
+    onScroll: handleMessagesScroll,
+    scrollToBottom,
+  } = useChatAutoScroll({
+    threadId: selectedInquiry?.id ?? null,
+    messageCount: inquiryMessages.length,
+    lastMessageKey: inquiryMessages[inquiryMessages.length - 1]?.id ?? null,
+  });
 
   const pendingPayments = linkedPayments.filter((p) => p.status === "pending_verification");
   const normalizedChatQuery = chatQuery.trim().toLowerCase();
@@ -77,7 +100,15 @@ export function ManagerInquiriesTab({
   });
 
   return (
-    <div className="card" style={{ padding: "24px" }}>
+    <div style={{ display: "grid", gap: "16px" }}>
+      {venueId && (
+        <PartnerFaqManager
+          partnerType="venue"
+          partnerId={venueId}
+          partnerName={venueName}
+        />
+      )}
+      <div className="card" style={{ padding: "24px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <MessageSquare size={20} style={{ color: "var(--teal)" }} />
@@ -244,6 +275,8 @@ export function ManagerInquiriesTab({
                 )}
 
                 <div
+                  ref={messagesContainerRef}
+                  onScroll={handleMessagesScroll}
                   style={{
                     display: "flex",
                     flexDirection: "column",
@@ -254,6 +287,11 @@ export function ManagerInquiriesTab({
                     paddingRight: "6px",
                   }}
                 >
+                  {loadingMessages && inquiryMessages.length === 0 && (
+                    <p style={{ margin: "12px 0", fontSize: "13px", color: "var(--muted)", textAlign: "center" }}>
+                      Loading messages…
+                    </p>
+                  )}
                   {inquiryMessages.map((msg) => {
                     const isManagerSender = msg.senderId !== selectedInquiry.customerId;
                     return (
@@ -276,9 +314,13 @@ export function ManagerInquiriesTab({
                               fontSize: "10px",
                               fontWeight: 700,
                               color: isManagerSender ? "var(--teal-dark)" : "var(--muted)",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
                             }}
                           >
                             {isManagerSender ? "You (Venue)" : "Customer"}
+                            {msg.isAutoReply && <AutoReplyBadge />}
                           </span>
                           <span style={{ fontSize: "10px", color: "var(--muted)" }}>
                             {new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -309,7 +351,19 @@ export function ManagerInquiriesTab({
                   })}
                 </div>
 
-                <form onSubmit={onSendReply} style={{ display: "grid", gap: "8px", borderTop: "1px solid var(--line)", paddingTop: "10px" }}>
+                {otherPartyTyping && (
+                  <p style={{ margin: 0, fontSize: "12px", color: "var(--teal)", fontStyle: "italic" }}>
+                    Customer is typing…
+                  </p>
+                )}
+
+                <form
+                  onSubmit={(e) => {
+                    scrollToBottom("smooth");
+                    onSendReply(e);
+                  }}
+                  style={{ display: "grid", gap: "8px", borderTop: "1px solid var(--line)", paddingTop: "10px" }}
+                >
                   {showQuoteFields && setQuotedTotalEtb && setQuotedDepositEtb && (
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", padding: "8px", borderRadius: "6px", background: "#fff", border: "1px solid var(--line)" }}>
                       <div>
@@ -340,7 +394,11 @@ export function ManagerInquiriesTab({
                       <input
                         className="field"
                         value={replyContent}
-                        onChange={(e) => setReplyContent(e.target.value)}
+                        onChange={(e) => {
+                          setReplyContent(e.target.value);
+                          onTypingChange?.(Boolean(e.target.value.trim()));
+                        }}
+                        onBlur={() => onTypingChange?.(false)}
                         placeholder="Type a reply or price proposal..."
                         required
                       />
@@ -391,6 +449,7 @@ export function ManagerInquiriesTab({
         </div>
         </>
       )}
+      </div>
     </div>
   );
 }

@@ -1,0 +1,4 @@
+{$WS_HOST} {
+  @ws path /ws /ws/* /health
+  reverse_proxy @ws ws-relay:4001
+}

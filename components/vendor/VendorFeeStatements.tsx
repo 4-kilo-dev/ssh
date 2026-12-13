@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -50,8 +51,8 @@ export function VendorFeeStatements() {
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
-  const loadBilling = async () => {
-    setLoading(true);
+  const loadBilling = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [vRes, creditRes, acctRes, payRes, subRes, setRes] = await Promise.all([
         fetch("/api/vendors?mine=true"),
@@ -117,13 +118,17 @@ export function VendorFeeStatements() {
     } catch {
       // ignore transient
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadBilling();
-  }, []);
+    loadBilling(false);
+  }, [loadBilling]);
+
+  useRealtimeSubscription(["payments", "credits", "vendors"], () => {
+    loadBilling(true);
+  });
 
   const handleAddAccount = async (e: React.FormEvent) => {
     e.preventDefault();

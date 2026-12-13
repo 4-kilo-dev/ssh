@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link } from "@/lib/nav";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useNavBase } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { ReceiptText } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useDemo } from "@/lib/store";
@@ -11,14 +12,15 @@ import { PageHeading } from "./shared";
 
 export function CustomerPayments() {
   const { locale } = useDemo();
+  const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [serverPayments, setServerPayments] = useState<any[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [disputingId, setDisputingId] = useState<string | null>(null);
 
-  const loadPayments = () => {
-    setLoading(true);
+  const loadPayments = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     fetch("/api/payments")
       .then(async (res) => {
         if (res.status === 401) return { payments: [] };
@@ -29,13 +31,23 @@ export function CustomerPayments() {
       .then((data) => {
         setServerPayments(Array.isArray(data.payments) ? data.payments : []);
       })
-      .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Unable to load payments"))
-      .finally(() => setLoading(false));
-  };
+      .catch((err) => {
+        if (!silent) setErrorMsg(err instanceof Error ? err.message : "Unable to load payments");
+      })
+      .finally(() => {
+        if (!silent) setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
-    loadPayments();
-  }, []);
+    loadPayments(false);
+  }, [loadPayments]);
+
+  useRealtimeSubscription(
+    ["payments", "bookings", "inquiries"],
+    () => loadPayments(true),
+    { enabled: isWeb }
+  );
 
   const handleDispute = async (paymentId: string) => {
     const reason = window.prompt(

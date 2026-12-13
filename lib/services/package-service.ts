@@ -17,6 +17,7 @@ import {
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
 import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 
 const ALLOWED_PRICING_MODELS = new Set<PackagePricingModel>(["flat", "per_guest"]);
@@ -253,6 +254,12 @@ export async function updateVenuePackage(
     targetId: packageId,
     metadata: { fields: Object.keys(updates) },
   });
+
+  publishDataChanged({
+    domains: ["venues"],
+    venueId: pkg.venueId,
+    includePublic: true,
+  }).catch(() => {});
 
   return updated;
 }

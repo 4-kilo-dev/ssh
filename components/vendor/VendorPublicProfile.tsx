@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Link, useRouter } from "@/lib/nav";
+import { Link, useNavBase, useRouter } from "@/lib/nav";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
+import { ChatFaqChips, openPartnerFaqChat } from "@/components/ChatFaqChips";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatETB, formatNumber } from "@/lib/format";
@@ -32,7 +33,13 @@ interface ServerVendor {
 
 export function VendorProfile({ vendorId }: { vendorId: string }) {
   const { locale, savedVendors, toggleSaved } = useDemo();
+  const { status: sessionStatus } = useSession();
+  const isWeb = useNavBase() === "";
+  const router = useRouter();
   const [vendor, setVendor] = useState<ServerVendor | null>(null);
+  const [faqs, setFaqs] = useState<Array<{ id: string; question: string; answer: string }>>([]);
+  const [faqSendingId, setFaqSendingId] = useState<string | null>(null);
+  const [faqError, setFaqError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -40,6 +47,7 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
     let cancelled = false;
     setLoading(true);
     setNotFound(false);
+    setFaqs([]);
     fetch(`/api/vendors/${encodeURIComponent(vendorId)}`)
       .then(async (res) => {
         if (!res.ok) {
@@ -51,6 +59,7 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
       .then((data) => {
         if (!cancelled && data?.vendor) {
           setVendor(data.vendor);
+          setFaqs(Array.isArray(data.faqs) ? data.faqs : []);
         } else if (!cancelled && !data?.vendor) {
           setNotFound(true);
         }
@@ -99,6 +108,29 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
     vendor.startingPriceEtb && vendor.startingPriceEtb > 0
       ? formatETB(vendor.startingPriceEtb, locale)
       : vendor.priceRange || "Price on request";
+
+  async function handleVendorFaqTap(faq: { id: string; question: string }) {
+    if (!vendor || faqSendingId) return;
+    if (sessionStatus !== "authenticated") {
+      router.push(`/login?redirect=/vendors/${vendor.id}`);
+      return;
+    }
+
+    setFaqSendingId(faq.id);
+    setFaqError(null);
+    try {
+      const targetHref = await openPartnerFaqChat({
+        partnerType: "vendor",
+        partnerId: vendor.id,
+        faq,
+      });
+      router.push(targetHref);
+    } catch (err) {
+      setFaqError(err instanceof Error ? err.message : "Unable to start chat");
+    } finally {
+      setFaqSendingId(null);
+    }
+  }
 
   return (
     <div className="page-stack">
@@ -213,6 +245,31 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
               discuss scope, dates, and pricing, or proceed to payment once agreed.
             </p>
           )}
+          {isWeb && faqs.length > 0 && (
+            <div
+              style={{
+                borderTop: "1px solid var(--line)",
+                paddingTop: "12px",
+                marginTop: "12px",
+                marginBottom: "14px",
+                display: "grid",
+                gap: "8px",
+              }}
+            >
+              {faqError && (
+                <div className="error-message" style={{ fontSize: "12px", padding: "8px 10px" }}>
+                  {faqError}
+                </div>
+              )}
+              <ChatFaqChips
+                faqs={faqs}
+                label="Common Questions — tap for an instant reply in chat"
+                disabled={Boolean(faqSendingId)}
+                loadingId={faqSendingId}
+                onSelect={handleVendorFaqTap}
+              />
+            </div>
+          )}
           <div style={{ display: "grid", gap: "8px" }}>
             <Link className="btn btn-primary full-width" href={`/inquiries/new?vendor=${vendor.id}`}>
               {t("sendInquiry", locale)}
@@ -226,13 +283,16 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
 
 export function InquiryRequest() {
   const { locale } = useDemo();
-  const { account } = useSession();
+  const { account, status: sessionStatus } = useSession();
+  const isWeb = useNavBase() === "";
   const params = useSearchParams();
   const router = useRouter();
   const initialVendor = params.get("vendor") || "";
   const [vendors, setVendors] = useState<ServerVendor[]>([]);
   const [vendorsLoading, setVendorsLoading] = useState(true);
   const [selected, setSelected] = useState<string[]>(initialVendor ? [initialVendor] : []);
+  const [vendorFaqs, setVendorFaqs] = useState<Array<{ id: string; question: string; answer: string }>>([]);
+  const [faqSendingId, setFaqSendingId] = useState<string | null>(null);
   const [customer, setCustomer] = useState(account?.name || "");
   const [eventDate, setEventDate] = useState("");
   const [detail, setDetail] = useState("");
@@ -245,6 +305,27 @@ export function InquiryRequest() {
       setCustomer(account.name);
     }
   }, [account?.name, customer]);
+
+  useEffect(() => {
+    if (!isWeb || selected.length !== 1) {
+      setVendorFaqs([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/vendors/${encodeURIComponent(selected[0])}/faqs`)
+      .then((res) => (res.ok ? res.json() : { faqs: [] }))
+      .then((data) => {
+        if (!cancelled) {
+          setVendorFaqs(Array.isArray(data.faqs) ? data.faqs : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setVendorFaqs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isWeb, selected]);
 
   useEffect(() => {
     let cancelled = false;
@@ -268,6 +349,33 @@ export function InquiryRequest() {
     setSelected((current) =>
       current.includes(vendorId) ? current.filter((id) => id !== vendorId) : [...current, vendorId]
     );
+  }
+
+  async function handleQuickFaq(faq: { id: string; question: string }) {
+    if (selected.length !== 1 || faqSendingId) return;
+    const targetVendorId = selected[0];
+    if (sessionStatus !== "authenticated") {
+      router.push(`/login?redirect=/inquiries/new?vendor=${encodeURIComponent(targetVendorId)}`);
+      return;
+    }
+
+    setFaqSendingId(faq.id);
+    setStatus("idle");
+    setMessage("");
+    try {
+      const targetHref = await openPartnerFaqChat({
+        partnerType: "vendor",
+        partnerId: targetVendorId,
+        faq,
+        eventDate: eventDate || null,
+      });
+      router.push(targetHref);
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to send inquiry");
+    } finally {
+      setFaqSendingId(null);
+    }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -407,6 +515,17 @@ export function InquiryRequest() {
               </p>
             )}
           </fieldset>
+          {isWeb && selected.length === 1 && vendorFaqs.length > 0 && (
+            <div style={{ marginBottom: "12px" }}>
+              <ChatFaqChips
+                faqs={vendorFaqs}
+                label="Quick Questions — tap for an instant reply in chat"
+                disabled={Boolean(faqSendingId) || status === "loading"}
+                loadingId={faqSendingId}
+                onSelect={handleQuickFaq}
+              />
+            </div>
+          )}
           <label className="label" htmlFor="inquiry-detail">
             {t("requestDetails", locale)} <span aria-hidden="true">*</span>
           </label>

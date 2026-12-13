@@ -14,6 +14,7 @@ import { halls, venues, type Hall, type HallSetting } from "../db/schema";
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
 import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 import {
   deleteFromS3,
@@ -141,6 +142,12 @@ export async function createHall(
     metadata: { name: created.name, capacity: created.capacity, pricePerDayEtb },
   });
 
+  publishDataChanged({
+    domains: ["venues", "availability"],
+    venueId: input.venueId,
+    includePublic: true,
+  }).catch(() => {});
+
   return normalizeHallPhotos(created);
 }
 
@@ -265,6 +272,12 @@ export async function updateHall(
     metadata: { fields: Object.keys(updates) },
   });
 
+  publishDataChanged({
+    domains: ["venues", "availability"],
+    venueId: venue.id,
+    includePublic: true,
+  }).catch(() => {});
+
   return normalizeHallPhotos(updated);
 }
 
@@ -332,6 +345,12 @@ export async function addHallPhoto(
     metadata: { photoUrl: normalizedPhotoUrl },
   });
 
+  publishDataChanged({
+    domains: ["venues"],
+    venueId,
+    includePublic: true,
+  }).catch(() => {});
+
   return normalizeHallPhotos(updated);
 }
 
@@ -371,6 +390,12 @@ export async function removeHallPhoto(
     targetId: hallId,
     metadata: { photoUrl: normalizedTarget },
   });
+
+  publishDataChanged({
+    domains: ["venues"],
+    venueId,
+    includePublic: true,
+  }).catch(() => {});
 
   return normalizeHallPhotos(updated);
 }

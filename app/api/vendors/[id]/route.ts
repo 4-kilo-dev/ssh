@@ -6,6 +6,7 @@ import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { partnerCreditWallets } from "@/lib/db/schema";
 import { getEffectivePartnerSubscription } from "@/lib/services/subscription-guard";
+import { listPartnerFaqs } from "@/lib/services/faq-service";
 import { getVendorById, updateVendor } from "@/lib/services/vendor-service";
 
 export async function GET(
@@ -70,7 +71,9 @@ export async function GET(
       ? vendor
       : { ...vendor, phone: null, email: null };
 
-    return NextResponse.json({ vendor: safeVendor });
+    const faqs = await listPartnerFaqs("vendor", id);
+
+    return NextResponse.json({ vendor: safeVendor, faqs });
   } catch (err: any) {
     console.error("[/api/vendors/[id]]", err);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });

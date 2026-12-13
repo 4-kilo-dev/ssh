@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link } from "@/lib/nav";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useNavBase } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { ArrowRight, Bell, Check, Heart, MapPin } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
@@ -21,13 +22,14 @@ interface NotificationRow {
 
 export function CustomerSavedVendors() {
   const { locale, setSavedState } = useDemo();
+  const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [venueItems, setVenueItems] = useState<any[]>([]);
   const [vendorItems, setVendorItems] = useState<any[]>([]);
   const [query, setQuery] = useState("");
 
-  const loadSaved = async () => {
-    setLoading(true);
+  const loadSaved = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch("/api/saved");
       if (res.ok) {
@@ -42,14 +44,17 @@ export function CustomerSavedVendors() {
     } catch {
       // Ignore
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [setSavedState]);
 
   useEffect(() => {
-    loadSaved();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    loadSaved(false);
+  }, [loadSaved]);
+
+  useRealtimeSubscription(["saved", "venues", "vendors"], () => {
+    loadSaved(true);
+  }, { enabled: isWeb });
 
   const removeSaved = async (type: "venue" | "vendor", id: string) => {
     const res = await fetch("/api/saved", {
@@ -192,29 +197,35 @@ export function CustomerSavedVendors() {
 
 export function CustomerNotifications() {
   const { locale } = useDemo();
+  const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [unread, setUnread] = useState(0);
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadNotifications = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     fetch("/api/notifications?limit=50")
       .then((res) => (res.ok ? res.json() : { notifications: [], unread: 0 }))
       .then((data) => {
-        if (!cancelled) {
-          setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
-          setUnread(typeof data.unread === "number" ? data.unread : 0);
-        }
+        setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+        setUnread(typeof data.unread === "number" ? data.unread : 0);
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!silent) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    loadNotifications(false);
+  }, [loadNotifications]);
+
+  useRealtimeSubscription(
+    ["notifications", "bookings", "payments", "inquiries", "tickets"],
+    () => loadNotifications(true),
+    { enabled: isWeb }
+  );
 
   const markAllRead = async () => {
     const res = await fetch("/api/notifications/read", {

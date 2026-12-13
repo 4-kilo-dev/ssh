@@ -174,6 +174,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       .select({
         conversationId: inquiryMessages.conversationId,
         senderId: inquiryMessages.senderId,
+        isAutoReply: inquiryMessages.isAutoReply,
         readAt: inquiryMessages.readAt,
         createdAt: inquiryMessages.createdAt,
       })
@@ -197,7 +198,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
         unreadInquiriesCount += 1;
       }
       const firstCust = list.find((m) => m.senderId === conv.customerId);
-      const firstMgr = list.find((m) => m.senderId !== conv.customerId);
+      const firstMgr = list.find((m) => m.senderId !== conv.customerId && !m.isAutoReply);
       if (firstCust && firstMgr && firstMgr.createdAt.getTime() >= firstCust.createdAt.getTime()) {
         responseHours.push((firstMgr.createdAt.getTime() - firstCust.createdAt.getTime()) / 3600000);
       }

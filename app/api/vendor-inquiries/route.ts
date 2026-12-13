@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const { vendorId, eventDate, detail, attachmentUrl } = body ?? {};
+    const { vendorId, eventDate, detail, attachmentUrl, faqId } = body ?? {};
 
     if (!vendorId || typeof vendorId !== "string") {
       return NextResponse.json({ error: "vendorId is required" }, { status: 400 });
@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
       eventDate: typeof eventDate === "string" ? eventDate : null,
       detail,
       attachmentUrl: typeof attachmentUrl === "string" ? attachmentUrl : null,
+      faqId: typeof faqId === "string" ? faqId : null,
     });
 
     return NextResponse.json({ inquiry }, { status: 201 });

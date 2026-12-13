@@ -1,6 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -20,16 +21,40 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { VenueSettlementPanel } from "@/components/VenueSettlementPanel";
 import { PartnerSubscriptionLockGate } from "@/components/PartnerSubscriptionLockGate";
 import { ManagerKpiDashboard } from "@/components/manager/ManagerKpiDashboard";
 import { ManagerOverviewTab } from "@/components/manager/ManagerOverviewTab";
-import { ManagerHallsTab } from "@/components/manager/ManagerHallsTab";
-import { ManagerPackagesTab } from "@/components/manager/ManagerPackagesTab";
-import { ManagerPhotosTab } from "@/components/manager/ManagerPhotosTab";
-import { ManagerCalendarTab } from "@/components/manager/ManagerCalendarTab";
-import { ManagerInquiriesTab } from "@/components/manager/ManagerInquiriesTab";
-import { ManagerStaffTab } from "@/components/manager/ManagerStaffTab";
+
+const VenueSettlementPanel = dynamic(
+  () => import("@/components/VenueSettlementPanel").then((m) => m.VenueSettlementPanel),
+  { ssr: false }
+);
+const ManagerHallsTab = dynamic(
+  () => import("@/components/manager/ManagerHallsTab").then((m) => m.ManagerHallsTab),
+  { ssr: false }
+);
+const ManagerPackagesTab = dynamic(
+  () => import("@/components/manager/ManagerPackagesTab").then((m) => m.ManagerPackagesTab),
+  { ssr: false }
+);
+const ManagerPhotosTab = dynamic(
+  () => import("@/components/manager/ManagerPhotosTab").then((m) => m.ManagerPhotosTab),
+  { ssr: false }
+);
+const ManagerCalendarTab = dynamic(
+  () => import("@/components/manager/ManagerCalendarTab").then((m) => m.ManagerCalendarTab),
+  { ssr: false }
+);
+const ManagerInquiriesTab = dynamic(
+  () => import("@/components/manager/ManagerInquiriesTab").then((m) => m.ManagerInquiriesTab),
+  { ssr: false }
+);
+const ManagerStaffTab = dynamic(
+  () => import("@/components/manager/ManagerStaffTab").then((m) => m.ManagerStaffTab),
+  { ssr: false }
+);
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
+import { useChatSocket } from "@/lib/useChatSocket";
 import type {
   Account,
   ActiveSlotBlock,
@@ -139,6 +164,19 @@ function ManagerVenueContent() {
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [selectedInquiry, setSelectedInquiry] = useState<InquiryItem | null>(null);
   const [inquiryMessages, setInquiryMessages] = useState<InquiryMessageItem[]>([]);
+  const [loadingInquiryMessages, setLoadingInquiryMessages] = useState(false);
+  const activeInquiryIdRef = useRef<string | null>(null);
+  const inquiryFetchAbortRef = useRef<AbortController | null>(null);
+  const inquiryThreadCacheRef = useRef<
+    Map<
+      string,
+      {
+        messages: InquiryMessageItem[];
+        linkedPayments: any[];
+        hasConfirmed: boolean;
+      }
+    >
+  >(new Map());
   const [inquiryLinkedPayments, setInquiryLinkedPayments] = useState<any[]>([]);
   const [inquiryHasConfirmed, setInquiryHasConfirmed] = useState(false);
   const [inquiryAttachmentUrl, setInquiryAttachmentUrl] = useState<string | null>(null);
@@ -267,20 +305,40 @@ function ManagerVenueContent() {
     if (venue) loadMonthAvailability(monthCursor);
   }, [monthCursor, venue?.id]);
 
-  const loadInquiryMessages = async (convId: string) => {
+  const loadInquiryMessages = async (convId: string, silent = false) => {
+    activeInquiryIdRef.current = convId;
+    inquiryFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    inquiryFetchAbortRef.current = controller;
+    if (!silent && !inquiryThreadCacheRef.current.has(convId)) {
+      setLoadingInquiryMessages(true);
+    }
     try {
-      const res = await fetch(`/api/inquiries/${convId}`);
+      const res = await fetch(`/api/inquiries/${convId}`, { signal: controller.signal });
       if (res.ok) {
         const data = await res.json();
-        setInquiryMessages(data.messages || []);
-        setInquiryLinkedPayments(Array.isArray(data.linkedPayments) ? data.linkedPayments : []);
+        if (controller.signal.aborted || activeInquiryIdRef.current !== convId) return;
+        const messages = data.messages || [];
+        const linkedPayments = Array.isArray(data.linkedPayments) ? data.linkedPayments : [];
         const confirmed = Array.isArray(data.linkedBookings)
           ? data.linkedBookings.some((b: any) => b.status === "confirmed")
           : false;
+        inquiryThreadCacheRef.current.set(convId, {
+          messages,
+          linkedPayments,
+          hasConfirmed: confirmed,
+        });
+        setInquiryMessages(messages);
+        setInquiryLinkedPayments(linkedPayments);
         setInquiryHasConfirmed(confirmed);
       }
     } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
       console.error(err);
+    } finally {
+      if (!controller.signal.aborted && activeInquiryIdRef.current === convId) {
+        setLoadingInquiryMessages(false);
+      }
     }
   };
 
@@ -339,48 +397,19 @@ function ManagerVenueContent() {
         }
 
         if (myVenue) {
+          loadedSectionsRef.current.clear();
           setVenue(myVenue);
           setEditManagementMode(myVenue.managementMode || "co_managed");
           setEditStartingPrice(String(myVenue.startingPriceEtb ?? 0));
           setEditDepositType(myVenue.depositType === "fixed" ? "fixed" : "percentage");
           setEditDepositValue(String(myVenue.depositValue ?? 25));
+          setHalls([]);
+          setPackages([]);
+          setBookings([]);
+          setInquiries([]);
+          setSelectedInquiry(null);
+          setInquiryMessages([]);
 
-          const [staffRes, hallsRes, pkgsRes, bookingsRes, inqRes] = await Promise.all([
-            fetch(`/api/venues/${myVenue.id}/staff`),
-            fetch(`/api/venues/${myVenue.id}/halls`),
-            fetch(`/api/venues/${myVenue.id}/packages?includeInactive=true`),
-            fetch(`/api/bookings?venueId=${encodeURIComponent(myVenue.id)}`),
-            fetch(`/api/inquiries?venueId=${encodeURIComponent(myVenue.id)}`),
-          ]);
-
-          if (staffRes.ok) {
-            const staffData = await staffRes.json();
-            setStaffList(staffData.staff || []);
-          }
-          if (hallsRes.ok) {
-            const hallsData = await hallsRes.json();
-            setHalls(hallsData.halls || []);
-          }
-          if (pkgsRes.ok) {
-            const pkgsData = await pkgsRes.json();
-            setPackages(pkgsData.packages || []);
-          }
-          if (bookingsRes.ok) {
-            const bookingsData = await bookingsRes.json();
-            setBookings(Array.isArray(bookingsData) ? bookingsData : []);
-          }
-          if (inqRes.ok) {
-            const inqData = await inqRes.json();
-            const list = Array.isArray(inqData) ? inqData : [];
-            setInquiries(list);
-            if (list.length > 0) {
-              setSelectedInquiry(list[0]);
-              loadInquiryMessages(list[0].id);
-            } else {
-              setSelectedInquiry(null);
-              setInquiryMessages([]);
-            }
-          }
           await loadKpis(myVenue.id);
         } else {
           setVenue(null);
@@ -400,9 +429,69 @@ function ManagerVenueContent() {
     }
   };
 
+  const loadedSectionsRef = useRef<Set<string>>(new Set());
+
+  const loadStaffSection = async (venueId: string) => {
+    const res = await fetch(`/api/venues/${venueId}/staff`);
+    if (res.ok) {
+      const data = await res.json();
+      setStaffList(data.staff || []);
+    }
+  };
+
+  const loadHallsSection = async (venueId: string) => {
+    const res = await fetch(`/api/venues/${venueId}/halls`);
+    if (res.ok) {
+      const data = await res.json();
+      setHalls(data.halls || []);
+    }
+  };
+
+  const loadPackagesSection = async (venueId: string) => {
+    const res = await fetch(`/api/venues/${venueId}/packages?includeInactive=true`);
+    if (res.ok) {
+      const data = await res.json();
+      setPackages(data.packages || []);
+    }
+  };
+
   useEffect(() => {
     refreshData();
   }, []);
+
+  useEffect(() => {
+    const vid = venue?.id;
+    if (!vid) return;
+    const loaded = loadedSectionsRef.current;
+
+    const needsHalls =
+      activeTab === "halls" || activeTab === "photos" || activeTab === "calendar" || activeTab === "all";
+    const needsPackages = activeTab === "packages" || activeTab === "all";
+    const needsBookings = activeTab === "calendar" || activeTab === "all";
+    const needsInquiries = activeTab === "inquiries" || activeTab === "all";
+    const needsStaff = activeTab === "staff" || activeTab === "all";
+
+    if (needsHalls && !loaded.has("halls")) {
+      loaded.add("halls");
+      void loadHallsSection(vid);
+    }
+    if (needsPackages && !loaded.has("packages")) {
+      loaded.add("packages");
+      void loadPackagesSection(vid);
+    }
+    if (needsBookings && !loaded.has("bookings")) {
+      loaded.add("bookings");
+      void loadBookings(vid);
+    }
+    if (needsInquiries && !loaded.has("inquiries")) {
+      loaded.add("inquiries");
+      void loadInquiries(vid);
+    }
+    if (needsStaff && !loaded.has("staff")) {
+      loaded.add("staff");
+      void loadStaffSection(vid);
+    }
+  }, [venue?.id, activeTab]);
 
   const switchVenue = async (venueId: string) => {
     if (typeof window !== "undefined") {
@@ -1004,8 +1093,22 @@ function ManagerVenueContent() {
   };
 
   const handleSelectInquiry = (inq: InquiryItem) => {
+    activeInquiryIdRef.current = inq.id;
     setSelectedInquiry(inq);
-    loadInquiryMessages(inq.id);
+    const cached = inquiryThreadCacheRef.current.get(inq.id);
+    if (cached) {
+      setInquiryMessages(cached.messages);
+      setInquiryLinkedPayments(cached.linkedPayments);
+      setInquiryHasConfirmed(cached.hasConfirmed);
+      setLoadingInquiryMessages(false);
+      void loadInquiryMessages(inq.id, true);
+    } else {
+      setInquiryMessages([]);
+      setInquiryLinkedPayments([]);
+      setInquiryHasConfirmed(false);
+      setLoadingInquiryMessages(true);
+      void loadInquiryMessages(inq.id, false);
+    }
   };
 
   const handleUploadInquiryAttachment = async (file: File) => {
@@ -1079,6 +1182,7 @@ function ManagerVenueContent() {
       setInquiryAttachmentUrl(null);
       setInquiryQuotedTotal("");
       setInquiryQuotedDeposit("");
+      sendTyping(false);
       if (data.moderationWarning) {
         setInquiryModerationBanner(data.moderationWarning);
       }
@@ -1120,6 +1224,39 @@ function ManagerVenueContent() {
   ];
 
   const showSection = (tab: ManagerTabKey) => activeTab === "all" || activeTab === tab;
+
+  useRealtimeSubscription(
+    ["venues", "availability", "bookings", "payments", "credits", "inquiries"],
+    () => {
+      if (!venue?.id) return;
+      const loaded = loadedSectionsRef.current;
+      if (loaded.has("bookings") || activeTab === "calendar" || activeTab === "all") {
+        loadBookings(venue.id);
+        loadMonthAvailability(monthCursor);
+        const targetHall = selectedHall || halls[0] || null;
+        if (targetHall) {
+          loadHallSchedule(targetHall.id, scheduleDate);
+        }
+      }
+      if (loaded.has("inquiries") || activeTab === "inquiries" || activeTab === "all") {
+        loadInquiries(venue.id);
+        if (selectedInquiry?.id) {
+          loadInquiryMessages(selectedInquiry.id);
+        }
+      }
+    },
+    { enabled: Boolean(venue?.id) }
+  );
+
+  const { otherPartyTyping, sendTyping } = useChatSocket({
+    enabled: Boolean(venue?.id) && (activeTab === "inquiries" || activeTab === "all"),
+    threadKind: selectedInquiry ? "venue" : undefined,
+    threadId: selectedInquiry?.id ?? null,
+    onRefresh: () => {
+      if (venue?.id) loadInquiries(venue.id);
+      if (selectedInquiry?.id) loadInquiryMessages(selectedInquiry.id);
+    },
+  });
 
   return (
     <div className="page-stack manager-workspace-page">
@@ -1542,6 +1679,8 @@ function ManagerVenueContent() {
 
           {showSection("inquiries") && (
             <ManagerInquiriesTab
+              venueId={venue.id}
+              venueName={venue.name}
               inquiries={inquiries}
               selectedInquiry={selectedInquiry}
               inquiryMessages={inquiryMessages}
@@ -1563,6 +1702,9 @@ function ManagerVenueContent() {
               onVerifyPayment={handleVerifyInquiryPayment}
               busyPaymentId={inquiryBusyPaymentId}
               moderationBanner={inquiryModerationBanner}
+              otherPartyTyping={otherPartyTyping}
+              onTypingChange={sendTyping}
+              loadingMessages={loadingInquiryMessages}
             />
           )}
 

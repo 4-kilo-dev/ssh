@@ -18,13 +18,21 @@ export type DbHandle = {
   close: () => Promise<void>;
 };
 
+/** Returns pg.Pool sizing tailored to serverless vs long-lived environments. */
+export function getPoolOptions(isServerless = Boolean(process.env.VERCEL)) {
+  return {
+    max: isServerless ? 4 : 20,
+    idleTimeoutMillis: isServerless ? 10_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: isServerless,
+  };
+}
+
 /** Create a fresh pool + Drizzle instance for a given connection string. */
 export function createDb(connectionString: string): DbHandle {
   const pool = new Pool({
     connectionString,
-    max: 20,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
+    ...getPoolOptions(),
   });
   const db = drizzle(pool, { schema });
   return { db, pool, close: () => pool.end() };

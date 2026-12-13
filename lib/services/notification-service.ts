@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { accounts, notifications, type NotificationRow } from "../db/schema";
+import { publishDataChanged } from "../realtime/notify";
 
 export interface CreateNotificationInput {
   accountId: string;
@@ -41,6 +42,13 @@ export async function createNotification(input: CreateNotificationInput): Promis
         href: input.href ?? null,
       })
       .returning();
+
+    if (created) {
+      publishDataChanged({
+        domains: ["notifications"],
+        recipientAccountIds: [input.accountId],
+      }).catch(() => {});
+    }
 
     return created ?? null;
   } catch (err) {
@@ -89,6 +97,11 @@ export async function markNotificationsRead(accountId: string, ids?: string[]) {
     .select({ id: notifications.id })
     .from(notifications)
     .where(and(eq(notifications.accountId, accountId), isNull(notifications.readAt)));
+
+  publishDataChanged({
+    domains: ["notifications"],
+    recipientAccountIds: [accountId],
+  }).catch(() => {});
 
   return { unread: remaining.length };
 }

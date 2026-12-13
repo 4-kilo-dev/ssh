@@ -11,6 +11,7 @@ import {
 } from "../../db/schema";
 import { checkVenueAccess, isPlatformOpsRole } from "../venue-staff-service";
 import { logAuditEvent } from "../audit-service";
+import { publishDataChanged } from "../../realtime/notify";
 import { notifyVenueStaff } from "@/lib/telegram-bot";
 import { getBaseAppUrl } from "./helpers";
 import { resolveVenueSettlementConfig } from "./commission";
@@ -170,6 +171,12 @@ export async function disburseVenuePayout(
       actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${updated.venueId}`,
     }).catch(() => {});
   }
+
+  publishDataChanged({
+    domains: ["payments", "admin", "notifications"],
+    venueId: updated.venueId,
+    includeAdmins: true,
+  }).catch(() => {});
 
   return updated;
 }

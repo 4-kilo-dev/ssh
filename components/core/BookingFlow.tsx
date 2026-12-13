@@ -246,45 +246,53 @@ export function BookingRequestForm() {
       return;
     }
 
-    const startTime =
+    const slotLabel =
       timeSlot === "morning"
-        ? `${eventDate}T08:00:00+03:00`
+        ? "Morning (08:00 – 13:00)"
         : timeSlot === "evening"
-        ? `${eventDate}T15:00:00+03:00`
-        : `${eventDate}T09:00:00+03:00`;
-    const endTime =
-      timeSlot === "morning"
-        ? `${eventDate}T13:00:00+03:00`
-        : `${eventDate}T22:00:00+03:00`;
+        ? "Evening (15:00 – 22:00)"
+        : "Full Day (09:00 – 22:00)";
+
+    const summaryLines = [
+      "Booking Request Details:",
+      `• Venue: ${venue.name} (${venue.area})`,
+      `• Full name: ${customerName.trim()}`,
+      `• Event date: ${eventDate}`,
+      `• Hall / Space: ${chosenHall!.name}`,
+      `• Time Slot: ${slotLabel}`,
+      `• Guests: ${guestCount}`,
+      `• Package: ${chosenPackage.name}`,
+      `• Estimated Amount: ${formatETB(estimatedTotal, locale)}`,
+      `• Deposit Due: ${formatETB(estimatedDeposit, locale)}`,
+    ];
+    if (notes.trim()) {
+      summaryLines.push(`• Notes: ${notes.trim()}`);
+    }
 
     setStatus("loading");
     setMessage("");
     try {
-      const bRes = await fetch("/api/bookings", {
+      const res = await fetch("/api/inquiries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           venueId: venue.id,
-          hallIds: [chosenHall!.id],
-          startTime,
-          endTime,
-          guestCount,
-          packageId: chosenPackage.id ?? null,
-          notes: notes.trim() ? `${chosenPackage.name}: ${notes.trim()}` : chosenPackage.name,
+          subject: `Booking request — ${venue.name} (${eventDate})`,
+          initialMessage: summaryLines.join("\n"),
         }),
       });
-      const data = await bRes.json().catch(() => ({}));
-      if (!bRes.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
         throw new Error(
-          bRes.status >= 500
-            ? "Unable to submit booking right now. Please try again."
-            : data.error || "Unable to submit booking request"
+          res.status >= 500
+            ? "Unable to send booking request right now. Please try again."
+            : data.error || "Unable to send booking request"
         );
       }
 
       setStatus("success");
       setMessage(t("bookingSubmitted", locale));
-      router.push(`/bookings/submitted?booking=${data.id}`);
+      router.push(`/my-inquiries/${data.id}`);
     } catch (err) {
       setStatus("error");
       setMessage(

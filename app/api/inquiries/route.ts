@@ -15,7 +15,7 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { venueId, subject, initialMessage, attachmentUrl } = body;
+    const { venueId, subject, initialMessage, attachmentUrl, faqId } = body;
 
     if (!venueId || !initialMessage) {
       return NextResponse.json(
@@ -30,6 +30,7 @@ export async function POST(req: Request) {
       subject,
       initialMessage,
       attachmentUrl: attachmentUrl ?? null,
+      faqId: typeof faqId === "string" ? faqId : null,
     });
 
     return NextResponse.json(conv, { status: 201 });
@@ -46,8 +47,10 @@ export async function GET(req: Request) {
 
   try {
     const venueId = new URL(req.url).searchParams.get("venueId") ?? undefined;
-    const convs = await listConversationsForAccount(auth.account.id, venueId);
-    return NextResponse.json(await attachConversationDetails(convs, auth.account.id));
+    const convs = await listConversationsForAccount(auth.account.id, venueId, auth.account);
+    return NextResponse.json(
+      await attachConversationDetails(convs, auth.account.id, { viewerRole: auth.account.role })
+    );
   } catch (err: any) {
     console.error("[/api/inquiries]", err);
     return NextResponse.json({ error: "Failed to list inquiries" }, { status: 500 });

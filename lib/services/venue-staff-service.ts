@@ -614,18 +614,14 @@ export async function issueStaffInviteToken(
 export async function listVenuesForAccount(accountId: string): Promise<Venue[]> {
   const db = getDb();
 
-  // 1. Venues where account is primary managerId
-  const ownedVenues = await db
-    .select()
-    .from(venues)
-    .where(eq(venues.managerId, accountId));
-
-  // 2. Venues where account is an active member in venue_members
-  const memberVenues = await db
-    .select(getTableColumns(venues))
-    .from(venueMembers)
-    .innerJoin(venues, eq(venueMembers.venueId, venues.id))
-    .where(and(eq(venueMembers.accountId, accountId), eq(venueMembers.isActive, true)));
+  const [ownedVenues, memberVenues] = await Promise.all([
+    db.select().from(venues).where(eq(venues.managerId, accountId)),
+    db
+      .select(getTableColumns(venues))
+      .from(venueMembers)
+      .innerJoin(venues, eq(venueMembers.venueId, venues.id))
+      .where(and(eq(venueMembers.accountId, accountId), eq(venueMembers.isActive, true))),
+  ]);
 
   // Combine and deduplicate by venue ID
   const map = new Map<string, Venue>();

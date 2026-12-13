@@ -29,6 +29,7 @@ import {
   resolvePartnerMonetizationConfig,
 } from "../credit-service";
 import { createNotification } from "../notification-service";
+import { publishChatRealtimeEvent, publishDataChanged } from "../../realtime/notify";
 import { listPartnerReceivingAccounts } from "../receiving-account-service";
 import { assertPartnerSubscriptionUnlocked } from "../subscription-guard";
 import { checkVenueAccess, isPlatformOpsRole, listVenuesForAccount } from "../venue-staff-service";
@@ -269,6 +270,13 @@ export async function submitPaymentTransaction(
       actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${venue.id}&tab=settlements`,
     }).catch(() => {});
 
+    publishDataChanged({
+      domains: ["payments", "bookings", "notifications", "admin"],
+      venueId: venue.id,
+      recipientAccountIds: [input.callerId],
+      includeAdmins: true,
+    }).catch(() => {});
+
     return { payment };
   }
 
@@ -428,6 +436,13 @@ export async function submitPaymentTransaction(
       actionUrl: `${getBaseAppUrl()}/vendor/inquiries/${inquiry.id}`,
     }).catch(() => {});
 
+    publishDataChanged({
+      domains: ["payments", "inquiries", "notifications", "admin"],
+      vendorId: vendor.id,
+      recipientAccountIds: [input.callerId, vendor.ownerId],
+      includeAdmins: true,
+    }).catch(() => {});
+
     return { payment };
   }
 
@@ -493,6 +508,14 @@ export async function submitPaymentTransaction(
         amountEtb,
       },
     });
+
+    publishDataChanged({
+      domains: ["payments", "admin"],
+      venueId: input.partnerType === "venue" ? input.partnerId : undefined,
+      vendorId: input.partnerType === "vendor" ? input.partnerId : undefined,
+      recipientAccountIds: [input.callerId],
+      includeAdmins: true,
+    }).catch(() => {});
 
     return { payment };
   }
@@ -563,6 +586,14 @@ export async function submitPaymentTransaction(
       },
     });
 
+    publishDataChanged({
+      domains: ["payments", "credits", "admin"],
+      venueId: input.partnerType === "venue" ? input.partnerId : undefined,
+      vendorId: input.partnerType === "vendor" ? input.partnerId : undefined,
+      recipientAccountIds: [input.callerId],
+      includeAdmins: true,
+    }).catch(() => {});
+
     return { payment };
   }
 
@@ -619,6 +650,14 @@ export async function submitPaymentTransaction(
         amountEtb,
       },
     });
+
+    publishDataChanged({
+      domains: ["payments", "admin"],
+      venueId: input.partnerType === "venue" ? input.partnerId : undefined,
+      vendorId: input.partnerType === "vendor" ? input.partnerId : undefined,
+      recipientAccountIds: [input.callerId],
+      includeAdmins: true,
+    }).catch(() => {});
 
     return { payment };
   }
@@ -1178,6 +1217,16 @@ export async function verifyPaymentTransaction(
     });
   }
 
+  if (payment.vendorInquiryId) {
+    publishChatRealtimeEvent({
+      type: "payment.updated",
+      threadKind: "vendor",
+      threadId: payment.vendorInquiryId,
+      senderId: input.callerId,
+      recipientAccountIds: outcome.customerId ? [outcome.customerId] : undefined,
+    }).catch(() => {});
+  }
+
   if (isOpsOverride && partnerOwnerAccountId) {
     const href =
       payment.partnerType === "venue"
@@ -1225,6 +1274,18 @@ export async function verifyPaymentTransaction(
           : "/vendor",
     });
   }
+
+  publishDataChanged({
+    domains: ["payments", "bookings", "inquiries", "credits", "notifications", "admin"],
+    venueId: payment.venueId ?? (payment.partnerType === "venue" ? payment.partnerId ?? undefined : undefined),
+    vendorId: payment.partnerType === "vendor" ? payment.partnerId ?? undefined : undefined,
+    recipientAccountIds: [
+      ...(payment.payerAccountId ? [payment.payerAccountId] : []),
+      ...(outcome.customerId ? [outcome.customerId] : []),
+    ],
+    includeAdmins: true,
+    includePublic: Boolean(outcome.bookingIdConfirmed || outcome.topupRelisted),
+  }).catch(() => {});
 
   return outcome.approved;
 }
@@ -1289,6 +1350,14 @@ export async function disputePaymentTransaction(input: {
       href: "/admin?tab=settlements",
     });
   }
+
+  publishDataChanged({
+    domains: ["payments", "notifications", "admin"],
+    venueId: payment.venueId ?? (payment.partnerType === "venue" ? payment.partnerId ?? undefined : undefined),
+    vendorId: payment.partnerType === "vendor" ? payment.partnerId ?? undefined : undefined,
+    recipientAccountIds: payment.payerAccountId ? [payment.payerAccountId] : undefined,
+    includeAdmins: true,
+  }).catch(() => {});
 
   return updated;
 }

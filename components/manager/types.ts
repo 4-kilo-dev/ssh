@@ -121,7 +121,20 @@ export interface InquiryMessageItem {
   quotedDepositEtb?: number | null;
   moderationFlagged?: boolean;
   moderationWarningCode?: string | null;
+  isAutoReply?: boolean;
   createdAt: string;
+}
+
+export interface PartnerFaqItem {
+  id: string;
+  partnerType: "venue" | "vendor";
+  partnerId: string;
+  question: string;
+  answer: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface TimelineSlot {

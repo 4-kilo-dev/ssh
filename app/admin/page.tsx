@@ -1,15 +1,36 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AdminSettlementsTab } from "@/components/AdminSettlementsTab";
 import { AdminFrame } from "@/components/admin/AdminFrame";
 import { AdminOverviewTab } from "@/components/admin/AdminOverviewTab";
-import { AdminOnboardTab } from "@/components/admin/AdminOnboardTab";
-import { AdminOpsStaffTab } from "@/components/admin/AdminOpsStaffTab";
-import { AdminTicketsTab } from "@/components/admin/AdminTicketsTab";
-import { AdminAuditTab } from "@/components/admin/AdminAuditTab";
-import { AdminVendorsTab } from "@/components/admin/AdminVendorsTab";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
+
+const AdminSettlementsTab = dynamic(
+  () => import("@/components/AdminSettlementsTab").then((m) => m.AdminSettlementsTab),
+  { ssr: false }
+);
+const AdminOnboardTab = dynamic(
+  () => import("@/components/admin/AdminOnboardTab").then((m) => m.AdminOnboardTab),
+  { ssr: false }
+);
+const AdminOpsStaffTab = dynamic(
+  () => import("@/components/admin/AdminOpsStaffTab").then((m) => m.AdminOpsStaffTab),
+  { ssr: false }
+);
+const AdminTicketsTab = dynamic(
+  () => import("@/components/admin/AdminTicketsTab").then((m) => m.AdminTicketsTab),
+  { ssr: false }
+);
+const AdminAuditTab = dynamic(
+  () => import("@/components/admin/AdminAuditTab").then((m) => m.AdminAuditTab),
+  { ssr: false }
+);
+const AdminVendorsTab = dynamic(
+  () => import("@/components/admin/AdminVendorsTab").then((m) => m.AdminVendorsTab),
+  { ssr: false }
+);
 import type {
   Account,
   AuditLogItem,
@@ -215,18 +236,29 @@ function SuperAdminContent() {
     }
   };
 
+  const loadedTabsRef = useRef<Set<TabKey>>(new Set());
+
   useEffect(() => {
-    if (account && (account.role === "super_admin" || account.role === "ops_admin")) {
+    if (!account || (account.role !== "super_admin" && account.role !== "ops_admin")) return;
+    if (!loadedTabsRef.current.has("overview")) {
+      loadedTabsRef.current.add("overview");
       loadOverview();
       loadVenuesDirectory();
-      if (account.role === "super_admin") {
-        loadAuditLogs();
-        loadTickets();
-        loadOpsStaff();
-      }
+    }
+    if (activeTab === "audit" && account.role === "super_admin" && !loadedTabsRef.current.has("audit")) {
+      loadedTabsRef.current.add("audit");
+      loadAuditLogs();
+    }
+    if (activeTab === "tickets" && !loadedTabsRef.current.has("tickets")) {
+      loadedTabsRef.current.add("tickets");
+      loadTickets();
+    }
+    if (activeTab === "ops" && account.role === "super_admin" && !loadedTabsRef.current.has("ops")) {
+      loadedTabsRef.current.add("ops");
+      loadOpsStaff();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account]);
+  }, [account, activeTab]);
 
   const switchTab = (tab: TabKey) => {
     setActiveTab(tab);
@@ -236,12 +268,25 @@ function SuperAdminContent() {
   const refreshAll = () => {
     loadOverview();
     loadVenuesDirectory();
-    if (isSuperAdmin) {
+    if (isSuperAdmin && (activeTab === "audit" || loadedTabsRef.current.has("audit"))) {
       loadAuditLogs();
+    }
+    if (activeTab === "tickets" || loadedTabsRef.current.has("tickets")) {
       loadTickets();
+    }
+    if (isSuperAdmin && (activeTab === "ops" || loadedTabsRef.current.has("ops"))) {
       loadOpsStaff();
     }
   };
+
+  useRealtimeSubscription(
+    ["admin", "venues", "vendors", "payments", "credits", "tickets", "bookings"],
+    () => {
+      if (!isPlatformOps) return;
+      refreshAll();
+    },
+    { enabled: isPlatformOps, debounceMs: 250 }
+  );
 
   const handleProvisionOpsStaff = async (e: React.FormEvent) => {
     e.preventDefault();
