@@ -165,33 +165,6 @@ export function ManagerOverviewTab({
           </div>
         )}
 
-        {/* Ownership Proof Pill */}
-        <div
-          style={{
-            marginTop: "18px",
-            padding: "10px 14px",
-            background: "var(--paper)",
-            borderRadius: "8px",
-            border: "1px solid var(--line)",
-            fontSize: "12px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "8px",
-          }}
-        >
-          <div>
-            <strong>Ownership Boundary Anchor:</strong> Venue ID:{" "}
-            <span style={{ fontFamily: "monospace" }}>{venue.id.slice(0, 8)}...</span> | Owning Manager:{" "}
-            <span style={{ fontFamily: "monospace" }}>
-              {venue.managerId ? `${venue.managerId.slice(0, 8)}...` : "Unassigned (Concierge Managed)"}
-            </span>
-          </div>
-          <span style={{ color: "var(--teal)", fontWeight: 700 }}>
-            {isConciergeOperator ? "✓ Concierge Access Active" : "✓ Verified Owner"}
-          </span>
-        </div>
       </div>
 
       {/* Right Column: Management Mode & Deposit Policy */}
