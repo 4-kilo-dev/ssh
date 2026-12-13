@@ -52,6 +52,7 @@ export function CreditCallQueueCard({
             return (
               <div
                 key={key}
+                className={`credit-call-queue-entry ${!item.isCreditListed || item.balanceEtb <= 0 ? "is-delisted" : "is-low-credit"}`}
                 style={{
                   padding: "12px",
                   borderRadius: "8px",

@@ -482,3 +482,25 @@
 :root[data-theme="dark"] [style*="background: #e8f5ee"] * {
   color: #b9efca !important;
 }
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted {
+  background: #3b2425 !important;
+  border-color: #754344 !important;
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child,
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child strong,
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child span:not(.pill),
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child div {
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit {
+  background: #3b301b !important;
+  border-color: #705d32 !important;
+  color: #ffe0a0 !important;
+}
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child,
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child strong,
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child span:not(.pill),
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child div {
+  color: #ffe0a0 !important;
+}
