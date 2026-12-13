@@ -70,6 +70,17 @@ function ManagerVenueContent() {
   const [kpis, setKpis] = useState<VenueKpisData | null>(null);
   const [kpisLoading, setKpisLoading] = useState(false);
 
+  useEffect(() => {
+    if (!statusMessage) return;
+
+    const timeout = window.setTimeout(
+      () => setStatusMessage(null),
+      statusMessage.type === "success" ? 3200 : 8000,
+    );
+
+    return () => window.clearTimeout(timeout);
+  }, [statusMessage]);
+
   // Create venue state
   const [venueName, setVenueName] = useState("");
   const [venueArea, setVenueArea] = useState("Bole");

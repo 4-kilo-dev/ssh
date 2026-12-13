@@ -33,6 +33,17 @@ function SuperAdminContent() {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
+  useEffect(() => {
+    if (!statusMessage) return;
+
+    const timeout = window.setTimeout(
+      () => setStatusMessage(null),
+      statusMessage.type === "success" ? 3200 : 8000,
+    );
+
+    return () => window.clearTimeout(timeout);
+  }, [statusMessage]);
+
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [superAdminMetrics, setSuperAdminMetrics] = useState<SuperAdminMetrics | null>(null);
   const [opsMetrics, setOpsMetrics] = useState<OpsMetrics | null>(null);
