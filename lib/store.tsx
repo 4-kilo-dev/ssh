@@ -178,6 +178,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       customers: [
         { id: account.id, name: account.name, phone: account.phone || "" },
       ],
+      catalogReady: true,
       venues: venues.map(mapServerVenue),
       ...(vendors
         ? {
