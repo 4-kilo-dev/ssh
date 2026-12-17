@@ -241,6 +241,27 @@
 .tg-shell .venue-card .venue-card-cta { border-radius: 12px; }
 .tg-shell .tg-toolbar { border: 0; border-radius: 16px; background: #edf4f0; box-shadow: none; }
 
+/* Shared customer visual language: translucent chrome, calm spacing, and one
+   teal accent with a clear heading/body contrast. */
+.tg-shell {
+  --customer-accent: #0d756b;
+  --customer-heading: #173b37;
+  --customer-copy: #687b75;
+}
+.tg-shell .tg-topbar {
+  background: rgba(250, 252, 249, .78);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  backdrop-filter: blur(16px) saturate(125%);
+  box-shadow: 0 8px 24px rgba(27, 54, 45, .06);
+}
+.tg-shell .page-stack { gap: 24px; }
+.tg-shell :is(.page-heading h1, .tg-home-title, .tg-section-head h2) { color: var(--customer-heading); letter-spacing: -.055em; }
+.tg-shell .muted { color: var(--customer-copy); }
+.tg-shell .btn-primary:hover { background: var(--customer-accent); transform: translateY(-2px); box-shadow: 0 12px 22px rgba(13, 117, 107, .2); }
+.tg-shell .btn-secondary:hover,
+.tg-shell .tg-icon-btn:hover,
+.tg-shell .tg-chip:hover { transform: translateY(-2px); }
+
 @media (max-width: 430px) {
   .tg-shell .tg-home-hero-image { height: 205px; }
   .tg-shell .tg-home-actions { grid-template-columns: 1fr; }

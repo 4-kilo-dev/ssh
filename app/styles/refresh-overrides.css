@@ -602,6 +602,39 @@ body { font-size: 15px; line-height: 1.5; }
   .site-wide-refresh .my-event-actions { grid-template-columns: 1fr; }
 }
 
+/* Modernity pass: one calm accent, deliberate type scale, and tactile hover
+   feedback on customer discovery surfaces. */
+.site-wide-refresh {
+  --customer-accent: #0d756b;
+  --customer-accent-dark: #173b37;
+  --customer-heading: #173b37;
+  --customer-copy: #687b75;
+}
+.site-wide-refresh .site-header {
+  background: rgba(250, 252, 249, .78);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  backdrop-filter: blur(16px) saturate(125%);
+  box-shadow: 0 8px 24px rgba(27, 54, 45, .06);
+}
+.site-wide-refresh :is(.page-heading h1, .home-copy h1, .section-heading h2, .card-title-row h2) {
+  color: var(--customer-heading);
+  letter-spacing: -.055em;
+}
+.site-wide-refresh :is(.page-heading p, .home-lead, .muted) { color: var(--customer-copy); }
+.site-wide-refresh .page-stack { gap: 30px; }
+.site-wide-refresh .section-heading { margin-bottom: 22px; }
+.site-wide-refresh :is(.btn-primary, .view-toggle button[aria-pressed="true"]) { background: var(--customer-accent-dark); border-color: var(--customer-accent-dark); }
+.site-wide-refresh :is(.btn-primary, .btn-secondary, .text-link, .card-save-btn, .view-toggle button) { transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease; }
+.site-wide-refresh .btn-primary:hover { background: var(--customer-accent); transform: translateY(-2px); box-shadow: 0 12px 22px rgba(13, 117, 107, .2); }
+.site-wide-refresh .btn-secondary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(27, 54, 45, .08); }
+.site-wide-refresh .text-link:hover { color: var(--customer-accent); transform: translateX(2px); }
+.site-wide-refresh .card-save-btn:hover { transform: scale(1.08); box-shadow: 0 8px 18px rgba(27, 54, 45, .14); }
+.site-wide-refresh .venue-card:hover .venue-image,
+.site-wide-refresh .vendor-market-card:hover .vendor-market-photo img { transform: scale(1.055); }
+@media (prefers-reduced-motion: reduce) {
+  .site-wide-refresh :is(.btn-primary, .btn-secondary, .text-link, .card-save-btn, .view-toggle button, .venue-image, .vendor-market-photo img) { transition: none; }
+}
+
 /* Customer discovery refresh: image-led cards with a calmer, more premium rhythm. */
 .site-wide-refresh .venue-card,
 .site-wide-refresh .vendor-market-card {
