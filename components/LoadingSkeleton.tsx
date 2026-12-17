@@ -23,3 +23,18 @@ export function LoadingSkeleton({
     </section>
   );
 }
+
+export function VenueListSkeleton({ label = "Loading venues…" }: { label?: string }) {
+  return (
+    <section className="venue-loading-grid" role="status" aria-live="polite" aria-label={label}>
+      {Array.from({ length: 3 }, (_, index) => (
+        <div className="venue-loading-card" key={index} aria-hidden="true">
+          <span className="venue-loading-image" />
+          <span className="venue-loading-line venue-loading-line-title" />
+          <span className="venue-loading-line venue-loading-line-copy" />
+          <span className="venue-loading-line venue-loading-line-meta" />
+        </div>
+      ))}
+    </section>
+  );
+}

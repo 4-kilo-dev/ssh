@@ -19,6 +19,7 @@ import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { ListState } from "@/components/StatePatterns";
+import { VenueListSkeleton } from "@/components/LoadingSkeleton";
 import { amenityLabel, venueTypeLabel } from "@/lib/venues";
 import { useVenueFiltersV2, type SortKey } from "@/lib/venue-filters-v2";
 import { tv2, type V2CopyKey } from "@/lib/venue-filters-v2-copy";
@@ -183,7 +184,7 @@ export function VenueBrowser() {
             {activeCount > 0 ? ` (${formatNumber(activeCount, locale)})` : ""}
           </button>
           <span className="small-note">
-            {formatNumber(results.length, locale)} {t("venues", locale)}
+            {loading ? t("listLoading", locale) : <>{formatNumber(results.length, locale)} {t("venues", locale)}</>}
           </span>
         </div>
         <section className="results-section" aria-labelledby="venue-results-title">
@@ -191,8 +192,7 @@ export function VenueBrowser() {
             <div>
               <p className="eyebrow">{t("results", locale)}</p>
               <h2 id="venue-results-title">
-                {formatNumber(results.length, locale)}{" "}
-                <span className="muted">{t("venues", locale)}</span>
+                {loading ? t("listLoading", locale) : <>{formatNumber(results.length, locale)} <span className="muted">{t("venues", locale)}</span></>}
               </h2>
             </div>
             <div className="v2-toolbar-controls">
@@ -239,6 +239,7 @@ export function VenueBrowser() {
             loading={loading}
             noResults={activeCount > 0}
             emptyKey="emptyVenues"
+            loadingContent={<VenueListSkeleton label={t("listLoading", locale)} />}
           >
             <div className={view === "grid" ? "venue-grid" : "venue-list"}>
               {results.map((venue, index) => (

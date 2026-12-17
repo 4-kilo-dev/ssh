@@ -113,6 +113,18 @@ img { display: block; max-width: 100%; }
 .skeleton-loading-subtitle::after,
 .skeleton-loading-row::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent); animation: app-loading-shimmer 1.8s ease-in-out infinite; }
 
+.venue-loading-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.venue-loading-card { position: relative; overflow: hidden; min-height: 360px; padding: 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); box-shadow: 0 12px 30px color-mix(in srgb, var(--ink) 5%, transparent); }
+.venue-loading-image,
+.venue-loading-line { position: relative; display: block; overflow: hidden; background: color-mix(in srgb, var(--line) 62%, var(--surface)); }
+.venue-loading-image { height: 190px; margin: -16px -16px 24px; }
+.venue-loading-line { height: 14px; margin-bottom: 14px; border-radius: 6px; }
+.venue-loading-line-title { width: 72%; height: 20px; }
+.venue-loading-line-copy { width: 92%; }
+.venue-loading-line-meta { width: 56%; }
+.venue-loading-image::after,
+.venue-loading-line::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent); animation: app-loading-shimmer 1.8s ease-in-out infinite; }
+
 @keyframes app-loading-brand-fade { 0% { opacity: 0; transform: translateY(8px); } 100% { opacity: 1; transform: translateY(0); } }
 @keyframes app-loading-shimmer { 100% { transform: translateX(100%); } }
 
@@ -121,13 +133,18 @@ img { display: block; max-width: 100%; }
   .app-loading-consumer { padding: 20px 16px; }
   .app-loading-card-grid { grid-template-columns: 1fr 1fr; }
   .app-loading-card-feature { grid-column: span 2; }
+  .venue-loading-grid { grid-template-columns: 1fr; }
+  .venue-loading-card { min-height: 300px; }
+  .venue-loading-image { height: 160px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .app-loading-brand,
   .app-loading-line::after,
   .app-loading-card::after,
-  .app-loading-search::after { animation: none; }
+  .app-loading-search::after,
+  .venue-loading-image::after,
+  .venue-loading-line::after { animation: none; }
 }
 .container { width: min(1240px, calc(100% - 40px)); margin-inline: auto; }
 .fluid-container { width: 100%; max-width: 100%; padding-inline: clamp(16px, 2.5vw, 40px); box-sizing: border-box; }
