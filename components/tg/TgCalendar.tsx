@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { VenueCalendarSlotProps } from "@/components/CoreFlow";
 import { useDemo } from "@/lib/store";
-import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { formatDate, formatMonthYear, intlLocale } from "@/lib/format";
-import { StatusBadge } from "@/components/StatusBadge";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const dateKey = (year: number, month: number, day: number) => `${year}-${pad(month + 1)}-${pad(day)}`;
@@ -22,56 +20,17 @@ function firstDayOfWeek(locale: string): number {
   }
 }
 
-export function TgCalendar({ selectedDate, onSelectDate, heldDates, venueId }: VenueCalendarSlotProps) {
+export function TgCalendar({ selectedDate, onSelectDate, heldDates }: VenueCalendarSlotProps) {
   const { locale } = useDemo();
-  const { status: sessionStatus } = useSession();
   const today = new Date();
   const todayKey = today.toISOString().slice(0, 10);
   const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() });
-  const [myBookings, setMyBookings] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (sessionStatus !== "authenticated") {
-      setMyBookings([]);
-      return;
-    }
-    let cancelled = false;
-    fetch("/api/bookings")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        if (!cancelled && Array.isArray(data)) {
-          setMyBookings(data.filter((b: any) => b.venueId === venueId));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionStatus, venueId]);
 
   const monthStart = new Date(cursor.year, cursor.month, 1);
   const daysInMonth = new Date(cursor.year, cursor.month + 1, 0).getDate();
   const weekStart = firstDayOfWeek(intlLocale(locale));
   const lead = (new Date(cursor.year, cursor.month, 1).getDay() - weekStart + 7) % 7;
 
-  const monthKey = `${cursor.year}-${pad(cursor.month + 1)}`;
-  const monthHeld = heldDates
-    .filter((d) => d.startsWith(monthKey))
-    .map((d) => ({ id: `held-${d}`, eventDate: d, status: "Reserved" as const, isMine: false }));
-  const mineInMonth = myBookings
-    .filter((b) => (b.startTime || "").startsWith(monthKey))
-    .map((b) => ({
-      id: b.id as string,
-      eventDate: (b.startTime || "").slice(0, 10),
-      status: (b.status === "confirmed" ? "Confirmed" : b.status === "cancelled" ? "Canceled" : "Requested") as
-        | "Confirmed"
-        | "Canceled"
-        | "Requested",
-      isMine: true,
-    }));
-
-  const agenda = [...mineInMonth, ...monthHeld.filter((h) => !mineInMonth.some((m) => m.eventDate === h.eventDate))]
-    .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
 
   const weekdays = Array.from({ length: 7 }, (_, index) =>
     new Intl.DateTimeFormat(intlLocale(locale), { weekday: "narrow" })
@@ -121,15 +80,5 @@ export function TgCalendar({ selectedDate, onSelectDate, heldDates, venueId }: V
       <span className="legend-dot open" />{t("dateOpen", locale)} <span className="legend-dot held" />{t("reserved", locale)}
     </p>
 
-    <h3 className="tg-agenda-title">{t("calendarAgenda", locale)}</h3>
-    {agenda.length === 0
-      ? <p className="muted">{t("noBookings", locale)}</p>
-      : <ul className="tg-agenda">
-          {agenda.map((booking) => <li className="tg-agenda-item" key={booking.id}>
-            <span className="tg-agenda-date">{formatDate(booking.eventDate, locale)}</span>
-            <StatusBadge status={booking.status} locale={locale} />
-            {booking.isMine && <span className="tag">{t("tgYourRequest", locale)}</span>}
-          </li>)}
-        </ul>}
   </div>;
 }

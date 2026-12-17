@@ -139,14 +139,6 @@
 .tg-calendar-day:hover:not(:disabled) { border-color: var(--teal); }
 .tg-calendar-day[aria-pressed="true"] { border-color: var(--teal); background: var(--teal); color: #fff; }
 .tg-calendar-day:disabled { background: #fff0ef; color: #963e39; text-decoration: line-through; cursor: not-allowed; opacity: .8; }
-.tg-agenda-title { margin: 10px 0 0; font-size: 14px; }
-.tg-agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.tg-agenda-item {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfa;
-}
-.tg-agenda-date { font-size: 13px; font-weight: 700; }
-
 /* ── Sticky primary action ───────────────────────────────── */
 .tg-sticky-spacer { height: 68px; }
 .tg-sticky-action {
@@ -180,7 +172,7 @@
 .tg-topbar{background:rgba(250,252,249,.95);border-bottom-color:#dce7e1;box-shadow:0 5px 18px rgba(27,54,45,.035)}
 .tg-bottomnav{background:rgba(250,252,249,.98);border-top-color:#dce7e1}
 .tg-navitem[aria-current="page"]{background:#e6f1ee;color:#084b46}
-.tg-home-hero,.tg-agenda-item,.tg-chip{border-color:#dce7e1;box-shadow:0 8px 24px rgba(27,54,45,.035)}
+.tg-home-hero,.tg-chip{border-color:#dce7e1;box-shadow:0 8px 24px rgba(27,54,45,.035)}
 .tg-home-hero{border-radius:18px}
 .tg-chip.is-active,.tg-chip[aria-pressed="true"]{background:#e6f1ee;border-color:#0d5d56;color:#084b46}
 .tg-sticky-action{background:rgba(246,248,245,.96);border-top-color:#dce7e1}
@@ -295,7 +287,6 @@
 :root[data-theme="dark"] .tg-shell .venue-card,
 :root[data-theme="dark"] .tg-shell .vendor-market-card,
 :root[data-theme="dark"] .tg-shell .tg-toolbar,
-:root[data-theme="dark"] .tg-shell .tg-agenda-item{background:#102b25;border-color:#31544b;box-shadow:0 8px 24px rgba(0,0,0,.2)}
 :root[data-theme="dark"] .tg-shell .venue-card,
 :root[data-theme="dark"] .tg-shell .vendor-market-card{background:linear-gradient(145deg,#12322c 0%,#0d241f 100%)}
 :root[data-theme="dark"] .tg-shell .field,
