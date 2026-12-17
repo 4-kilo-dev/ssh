@@ -42,10 +42,16 @@ export function VenueCardV2({ venue }: { venue: Venue }) {
       <p className="v2-card-meta"><MapPin size={14} aria-hidden="true" />{venue.area}</p>
       <p className="muted line-clamp-2">{venue.description}</p>
       <div className="tag-list v2-card-tags">{tags.map((tag, index) => <span className="tag" key={`${tag}-${index}`}>{tag}</span>)}</div>
-      <div className="venue-facts">
-        <span><Users size={15} aria-hidden="true" />{tv2("upTo", locale)} {formatNumber(venue.capacity, locale)} {t("guests", locale)}</span>
-        <span>{t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong></span>
-      </div>
+      {(Number.isFinite(venue.capacity) && venue.capacity > 0) || (Number.isFinite(venue.price) && venue.price > 0) ? (
+        <div className="venue-facts">
+          {Number.isFinite(venue.capacity) && venue.capacity > 0 && (
+            <span><Users size={15} aria-hidden="true" />{tv2("upTo", locale)} {formatNumber(venue.capacity, locale)} {t("guests", locale)}</span>
+          )}
+          {Number.isFinite(venue.price) && venue.price > 0 && (
+            <span>{t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong></span>
+          )}
+        </div>
+      ) : null}
       <Link className="btn btn-primary full-width" href={`/venues/${venue.id}`}>{tv2("checkAvailability", locale)}</Link>
     </div>
   </article>;

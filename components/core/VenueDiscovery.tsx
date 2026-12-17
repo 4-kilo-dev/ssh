@@ -84,21 +84,21 @@ export function VenueCard({ venue }: { venue: Venue }) {
           </div>
         )}
         <p className="muted line-clamp-3">{venue.description}</p>
-        <div className="venue-facts">
-          <span>
-            <Users size={15} aria-hidden="true" />
-            {formatNumber(venue.capacity, locale)} {t("guests", locale)}
-          </span>
-          <span>
-            {venue.price > 0 ? (
-              <>
-                {t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong>
-              </>
-            ) : (
-              <strong>Price on request</strong>
+        {(Number.isFinite(venue.capacity) && venue.capacity > 0) || (Number.isFinite(venue.price) && venue.price > 0) ? (
+          <div className="venue-facts">
+            {Number.isFinite(venue.capacity) && venue.capacity > 0 && (
+              <span>
+                <Users size={15} aria-hidden="true" />
+                {formatNumber(venue.capacity, locale)} {t("guests", locale)}
+              </span>
             )}
-          </span>
-        </div>
+            {Number.isFinite(venue.price) && venue.price > 0 && (
+              <span>
+                {t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong>
+              </span>
+            )}
+          </div>
+        ) : null}
         {venue.amenities.filter((amenity) => amenity.trim()).length > 0 && (
           <div className="tag-list">
             {venue.amenities

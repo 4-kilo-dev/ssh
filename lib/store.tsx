@@ -63,6 +63,10 @@ const legacyStorageKey = "addis-venue-live-v1";
 const localeStorageKey = "addis-gathering-locale";
 
 function mapServerVenue(venue: any): Venue {
+  const rawCapacity = Number(venue.maxCapacity ?? venue.capacity);
+  const rawPrice = Number(venue.minPriceEtb ?? venue.startingPriceEtb ?? venue.price);
+  const capacity = Number.isFinite(rawCapacity) && rawCapacity > 0 ? rawCapacity : 0;
+  const price = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 0;
   const packages = Array.isArray(venue.packages)
     ? venue.packages.map((pkg: any) => ({
         id: pkg.id,
@@ -83,8 +87,8 @@ function mapServerVenue(venue: any): Venue {
     name: venue.name,
     area: venue.area,
     type: venue.type,
-    capacity: venue.maxCapacity || 0,
-    price: Number(venue.minPriceEtb ?? venue.startingPriceEtb ?? 0),
+    capacity,
+    price,
     description: venue.description || "",
     amenities: venue.amenities || [],
     packages,

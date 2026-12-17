@@ -70,7 +70,11 @@ export function LandingPage({ initialVenues = [] }: { initialVenues?: any[] }) {
       <div className="section-heading"><div><p className="eyebrow">{t("featured", locale)}</p><h2 id="featured-title">{t("latestVenues", locale)}</h2></div><Link className="text-link" href="/venues">{t("viewAllVenues", locale)} <ArrowRight size={15} aria-hidden="true" /></Link></div>
       <div className="featured-grid">{displayVenues.slice(0, 3).map((venue, index) => {
         const imgSrc = venueImage(venue);
-        return <article className="featured-card" key={`${venue.id}-${index}`}><Link href={`/venues/${venue.id}`} className="featured-photo"><Image src={imgSrc} alt={`${venue.area} event venue`} fill sizes="(max-width: 768px) 100vw, 33vw" unoptimized={imgSrc.startsWith("data:")} /><span className="photo-chip"><MapPin size={13} aria-hidden="true" />{venue.area}</span></Link><div className="featured-copy"><span className="eyebrow">{t(({ "Wedding hall": "venueWeddingHall", "Garden venue": "venueGarden", "Conference space": "venueConference", "Hotel ballroom": "venueBallroom" } as Record<string, string>)[venue.type] || "venue", locale)}</span><h3><Link href={`/venues/${venue.id}`}>{venue.name}</Link></h3><p>{formatNumber(venue.capacity, locale)} {t("guests", locale)} <span aria-hidden="true">·</span> {t("startingAt", locale)} {formatETB(venue.price, locale)}</p></div></article>;
+        const facts = [
+          venue.capacity > 0 ? `${formatNumber(venue.capacity, locale)} ${t("guests", locale)}` : null,
+          venue.price > 0 ? `${t("startingAt", locale)} ${formatETB(venue.price, locale)}` : null,
+        ].filter((fact): fact is string => Boolean(fact));
+        return <article className="featured-card" key={`${venue.id}-${index}`}><Link href={`/venues/${venue.id}`} className="featured-photo"><Image src={imgSrc} alt={`${venue.area} event venue`} fill sizes="(max-width: 768px) 100vw, 33vw" unoptimized={imgSrc.startsWith("data:")} /><span className="photo-chip"><MapPin size={13} aria-hidden="true" />{venue.area}</span></Link><div className="featured-copy"><span className="eyebrow">{t(({ "Wedding hall": "venueWeddingHall", "Garden venue": "venueGarden", "Conference space": "venueConference", "Hotel ballroom": "venueBallroom" } as Record<string, string>)[venue.type] || "venue", locale)}</span><h3><Link href={`/venues/${venue.id}`}>{venue.name}</Link></h3>{facts.length > 0 && <p>{facts.join(" · ")}</p>}</div></article>;
       })}</div>
     </section>
     <section className="home-how" aria-labelledby="how-title">
