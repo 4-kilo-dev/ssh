@@ -510,6 +510,57 @@ body { font-size: 15px; line-height: 1.5; }
 }
 @media (prefers-reduced-motion: reduce) { .mobile-filter-sheet { animation: none; } }
 
+/* Compact customer header: keep brand, controls, and menu in separate lanes on
+   narrow screens instead of letting desktop controls collide. */
+@media (max-width: 760px) {
+  .site-header .header-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+    min-height: 64px;
+    padding-block: 8px;
+  }
+  .site-header .brand-lockup { min-width: 0; gap: 8px; }
+  .site-header .brand-lockup > span:last-child { min-width: 0; overflow: hidden; }
+  .site-header .brand-lockup strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .site-header .brand-lockup small { display: none; }
+  .site-header .header-actions { min-width: 0; gap: 3px; justify-content: flex-end; }
+  .site-header .header-user-cluster { gap: 3px; }
+  .site-header .language-symbol { display: none; }
+  .site-header .locale-select { width: 52px; max-width: 52px; padding-inline: 1px; font-size: 11px; }
+  .site-header .header-icon-btn,
+  .site-header .header-profile-pill,
+  .site-header .header-signout-btn,
+  .site-header .theme-toggle,
+  .site-header .mobile-nav-toggle { width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 0; justify-content: center; }
+  .site-header .header-profile-pill,
+  .site-header .header-signout-btn { font-size: 0; gap: 0; }
+  .site-header .header-profile-pill svg,
+  .site-header .header-signout-btn svg { width: 18px; height: 18px; }
+  .site-header .mobile-nav-toggle { font-size: 0 !important; }
+  .site-header .mobile-nav-toggle svg { width: 21px; height: 21px; }
+}
+@media (max-width: 420px) {
+  .site-header .header-inner { grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; }
+  .site-header .brand-mark { width: 28px; height: 28px; }
+  .site-header .brand-lockup strong { font-size: 14px; }
+  .site-header .locale-select { width: 44px; max-width: 44px; font-size: 10px; }
+  .site-header .header-icon-btn,
+  .site-header .header-profile-pill,
+  .site-header .header-signout-btn,
+  .site-header .theme-toggle,
+  .site-header .mobile-nav-toggle { width: 35px; min-width: 35px; height: 35px; min-height: 35px; }
+}
+
+@media (max-width: 560px) {
+  .site-wide-refresh .home-copy h1 { max-width: 12ch; font-size: clamp(31px, 9vw, 40px); line-height: 1.06; }
+  .site-wide-refresh .home-lead { font-size: 16px; line-height: 1.45; }
+  .site-wide-refresh .venue-discovery-search { min-height: 58px; padding: 7px 10px; }
+  .site-wide-refresh .venue-discovery-search .field { min-height: 44px; font-size: 16px; }
+  .site-wide-refresh .results-toolbar { align-items: center; }
+  .site-wide-refresh .v2-toolbar-controls { gap: 8px; }
+}
+
 /* Customer discovery refresh: image-led cards with a calmer, more premium rhythm. */
 .site-wide-refresh .venue-card,
 .site-wide-refresh .vendor-market-card {
