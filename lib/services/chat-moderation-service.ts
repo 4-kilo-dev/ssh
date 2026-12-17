@@ -16,8 +16,11 @@ import {
   type PartnerType,
 } from "../db/schema";
 import { logAuditEvent } from "./audit-service";
+import { createNotification } from "./notification-service";
 import { isPlatformOpsRole } from "./venue-staff-service";
 import { CATALOG_CACHE_TAGS, revalidateCatalogTag, withCatalogCache } from "@/lib/cache-tags";
+import { runAfterResponse } from "@/lib/server/after-task";
+import { notifyAccountViaTelegram } from "@/lib/telegram-bot";
 
 async function getCachedActiveModerationRules(): Promise<ChatModerationRule[]> {
   const rows = await withCatalogCache(
@@ -181,6 +184,14 @@ const BUILTIN_PATTERNS: Array<{
         stripped
       ) ||
       /(?:ደውልልኝ|ደውሉልኝ|ቴሌግራም|ዋትስአፕ|ስልክ ቁጥር|ከመተግበሪያው ውጪ)/.test(stripped),
+  },
+  {
+    reason: "Off-platform payment account or transfer keyword detected",
+    test: (stripped) =>
+      /\b(?:cbe|telebirr|tele birr|cbe birr|cbebirr|amole|mpesa|m-pesa|chapa|bank account|account number|acct|iban|awash|dashen|abyssinia|wegagen|hibret|enat|oromia bank|zemen|berhan|bunna)\b/i.test(
+        stripped
+      ) ||
+      /(?:ቴሌብር|ቴሌ ብር|ንግድ ባንክ|የባንክ ቁጥር|አካውንት|አካውንት ቁጥር|ሂሳብ ቁጥር)/.test(stripped),
   },
 ];
 
@@ -349,6 +360,48 @@ export async function recordModerationFlag(input: {
       status: "open",
     })
     .returning();
+
+  await runAfterResponse(async () => {
+    const admins = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(
+          inArray(accounts.role, ["super_admin", "ops_admin"]),
+          eq(accounts.isActive, true)
+        )
+      );
+
+    if (admins.length === 0) return;
+
+    const baseAppUrl = (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(
+      /\/+$/,
+      ""
+    );
+    const title = "Anti-Leakage Flagged Message";
+    const summaryReason = input.matchedReasons[0] || "Leakage pattern detected";
+    const preview = input.messagePreview.slice(0, 100);
+    const body = `[${input.senderRole} • ${input.partnerType}] ${summaryReason}: "${preview}"`;
+    const href = "/admin?tab=settlements";
+
+    await Promise.allSettled(
+      admins.flatMap((admin) => [
+        createNotification({
+          accountId: admin.id,
+          kind: "moderation_flag",
+          title,
+          body,
+          href,
+        }),
+        notifyAccountViaTelegram(admin.id, {
+          title,
+          body,
+          actionText: "Inspect Flagged Chat",
+          actionUrl: `${baseAppUrl}${href}`,
+        }),
+      ])
+    );
+  });
 
   return flag;
 }

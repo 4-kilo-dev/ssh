@@ -16,6 +16,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   accounts,
+  bookings,
   halls,
   inquiryConversations,
   inquiryMessages,
@@ -200,9 +201,12 @@ export async function attachConversationDetails(
 
   const db = getDb();
 
-  const [venueMap, customerMap, viewer, rawManagedVenueIds] = await Promise.all([
-    loadVenueSummaries(unique(list.map((c) => c.venueId))),
-    loadPeople(unique(list.map((c) => c.customerId)), false),
+  const convVenueIds = unique(list.map((c) => c.venueId));
+  const convCustomerIds = unique(list.map((c) => c.customerId));
+
+  const [venueMap, customerMap, viewer, rawManagedVenueIds, relatedBookingRows] = await Promise.all([
+    loadVenueSummaries(convVenueIds),
+    loadPeople(convCustomerIds, false),
     options?.viewerRole
       ? Promise.resolve({ id: viewerId, role: options.viewerRole })
       : db
@@ -216,6 +220,23 @@ export async function attachConversationDetails(
       : options?.viewerRole === "user"
       ? Promise.resolve([] as string[])
       : listVenuesForAccount(viewerId).then((vs) => vs.map((v) => v.id)),
+    convVenueIds.length > 0 && convCustomerIds.length > 0
+      ? db
+          .select({
+            venueId: bookings.venueId,
+            customerId: bookings.customerId,
+            status: bookings.status,
+            endTime: bookings.endTime,
+            inquiryConversationId: bookings.inquiryConversationId,
+          })
+          .from(bookings)
+          .where(
+            and(
+              inArray(bookings.venueId, convVenueIds),
+              inArray(bookings.customerId, convCustomerIds)
+            )
+          )
+      : Promise.resolve([]),
   ]);
 
   const managedVenueIds = new Set(rawManagedVenueIds);
@@ -302,12 +323,33 @@ export async function attachConversationDetails(
     for (const r of unreadStaffRows) unreadMap.set(r.conversationId, Number(r.count));
   }
 
+  const nowMs = Date.now();
   return list.map((c) => {
     const isParticipant = c.customerId === viewerId || managedVenueIds.has(c.venueId);
+    const pairBookings = relatedBookingRows.filter(
+      (b) => b.venueId === c.venueId && b.customerId === c.customerId
+    );
+    const linked = pairBookings.filter((b) => b.inquiryConversationId === c.id);
+    const scoped =
+      linked.length > 0
+        ? linked
+        : c.bookingDecision === "declined"
+          ? []
+          : pairBookings.filter((b) => b.inquiryConversationId === null);
+    const hasActiveConfirmed = scoped.some(
+      (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= nowMs
+    );
+    const eventCompleted =
+      !hasActiveConfirmed &&
+      scoped.some(
+        (b) => b.status === "confirmed" && new Date(b.endTime).getTime() < nowMs
+      );
+
     return {
       ...c,
       venue: venueMap.get(c.venueId) ?? null,
       customer: customerMap.get(c.customerId) ?? null,
+      eventCompleted,
       ...(isParticipant
         ? {
             lastMessage: lastMessageMap.get(c.id) ?? null,

@@ -71,15 +71,31 @@ export async function GET(
       markConversationRead({ conversationId: id, readerId: auth.account.id }),
     ]);
 
-    const linkedPayments = linkedBookings.length
+    const linkedToThread = linkedBookings.filter((b) => b.inquiryConversationId === id);
+    const scopedBookings =
+      linkedToThread.length > 0
+        ? linkedToThread
+        : conversation.bookingDecision === "declined"
+          ? []
+          : linkedBookings.filter((b) => b.inquiryConversationId === null);
+
+    const linkedPayments = scopedBookings.length
       ? await db
           .select()
           .from(paymentTransactions)
-          .where(inArray(paymentTransactions.bookingId, linkedBookings.map((b) => b.id)))
+          .where(inArray(paymentTransactions.bookingId, scopedBookings.map((b) => b.id)))
           .orderBy(desc(paymentTransactions.createdAt))
       : [];
 
-    const hasConfirmedBooking = linkedBookings.some((b) => b.status === "confirmed");
+    const nowMs = Date.now();
+    const hasConfirmedBooking = scopedBookings.some(
+      (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= nowMs
+    );
+    const eventCompleted =
+      !hasConfirmedBooking &&
+      scopedBookings.some(
+        (b) => b.status === "confirmed" && new Date(b.endTime).getTime() < nowMs
+      );
     const isStaffOrAdmin =
       auth.account.role === "super_admin" ||
       auth.account.role === "ops_admin" ||
@@ -88,10 +104,11 @@ export async function GET(
     return NextResponse.json({
       conversation: detailedList[0] ?? conversation,
       messages,
-      linkedBookings,
+      linkedBookings: scopedBookings,
       linkedPayments,
       receivingAccounts,
       faqs,
+      eventCompleted,
       priceFloor: {
         minPriceFloorPct: monetization.minPriceFloorPct,
         commissionType: monetization.commissionType,

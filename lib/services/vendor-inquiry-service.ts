@@ -22,7 +22,13 @@ import {
   resolvePartnerMonetizationConfig,
 } from "./credit-service";
 import { createNotification } from "./notification-service";
+import { todayInAddis } from "./venue-calendar-service";
 import { publishChatRealtimeEvent } from "../realtime/notify";
+
+function isVendorInquiryDealActive(row: Pick<VendorInquiry, "status" | "eventDate">): boolean {
+  if (row.status !== "confirmed") return false;
+  return !row.eventDate || row.eventDate >= todayInAddis();
+}
 import { getActivePartnerFaqForAutoReply, listPartnerFaqs } from "./faq-service";
 import { listPartnerReceivingAccounts } from "./receiving-account-service";
 import { getBaseAppUrl } from "./settlement/helpers";
@@ -637,7 +643,7 @@ export async function sendVendorInquiryMessage(input: {
       ? input.quotedDepositEtb
       : null;
 
-  const isDealConfirmedPaid = row.status === "confirmed";
+  const isDealConfirmedPaid = isVendorInquiryDealActive(row);
   const mod = await evaluateChatMessage({
     content: trimmed,
     isDealConfirmedPaid,
@@ -836,7 +842,7 @@ export async function updateVendorInquiry(input: {
   if (trimmedResponse) {
     const mod = await evaluateChatMessage({
       content: trimmedResponse,
-      isDealConfirmedPaid: row.status === "confirmed",
+      isDealConfirmedPaid: isVendorInquiryDealActive(row),
     });
     if (!mod.allowed) {
       throw new Error(`Message blocked by moderation policy: ${mod.matchedReasons.join("; ")}`);

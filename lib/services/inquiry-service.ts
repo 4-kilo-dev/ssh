@@ -52,20 +52,42 @@ async function canConciergeActOnVenueInquiries(
   return venue?.managementMode === "concierge_managed";
 }
 
-async function hasConfirmedVenueDeal(customerId: string, venueId: string): Promise<boolean> {
+async function hasActiveConfirmedDealForConversation(
+  conv: Pick<InquiryConversation, "id" | "customerId" | "venueId" | "bookingDecision">
+): Promise<boolean> {
+  if (conv.bookingDecision === "declined") {
+    return false;
+  }
+
   const db = getDb();
-  const [confirmed] = await db
-    .select({ id: bookings.id })
+  const rows = await db
+    .select({
+      status: bookings.status,
+      endTime: bookings.endTime,
+      inquiryConversationId: bookings.inquiryConversationId,
+    })
     .from(bookings)
     .where(
       and(
-        eq(bookings.customerId, customerId),
-        eq(bookings.venueId, venueId),
-        eq(bookings.status, "confirmed")
+        eq(bookings.customerId, conv.customerId),
+        eq(bookings.venueId, conv.venueId)
       )
-    )
-    .limit(1);
-  return Boolean(confirmed);
+    );
+
+  const now = Date.now();
+  const linkedToThread = rows.filter((b) => b.inquiryConversationId === conv.id);
+  if (linkedToThread.length > 0) {
+    return linkedToThread.some(
+      (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= now
+    );
+  }
+
+  return rows.some(
+    (b) =>
+      b.inquiryConversationId === null &&
+      b.status === "confirmed" &&
+      new Date(b.endTime).getTime() >= now
+  );
 }
 
 export interface CreateConversationInput {
@@ -128,10 +150,9 @@ export async function createConversation(
 
   await assertPartnerPubliclyBookable("venue", venue.id);
 
-  const isDealConfirmedPaid = await hasConfirmedVenueDeal(input.customerId, input.venueId);
   const mod = await evaluateChatMessage({
     content: trimmedMessage,
-    isDealConfirmedPaid,
+    isDealConfirmedPaid: false,
   });
 
   if (!mod.allowed) {
@@ -403,7 +424,7 @@ export async function sendMessage(
       ? input.quotedDepositEtb
       : null;
 
-  const isDealConfirmedPaid = await hasConfirmedVenueDeal(conv.customerId, conv.venueId);
+  const isDealConfirmedPaid = await hasActiveConfirmedDealForConversation(conv);
   const mod = await evaluateChatMessage({
     content: trimmed,
     isDealConfirmedPaid,

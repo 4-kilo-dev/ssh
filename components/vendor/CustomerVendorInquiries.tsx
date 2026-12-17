@@ -57,7 +57,11 @@ export function CustomerInquiries() {
         kind: "venue",
         title: c.venue?.name || c.subject || "Venue Inquiry",
         subtitle: c.subject || "Venue Chat",
-        status: c.status || "open",
+        status: c.eventCompleted
+          ? "completed"
+          : c.bookingDecision === "declined"
+            ? "declined"
+            : c.status || "open",
         updatedAt: c.updatedAt || c.createdAt,
         preview: c.lastMessage?.content || null,
       }));
@@ -461,15 +465,23 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
     : [];
   const pendingPayments = payments.filter((p) => p.status === "pending_verification");
 
-  const activeBooking = isVenue
+  const eventCompleted = Boolean(isVenue && threadData.eventCompleted);
+  const activeBooking = isVenue && !eventCompleted
     ? (Array.isArray(threadData.linkedBookings) ? threadData.linkedBookings : []).find(
         (b: any) => b.status !== "cancelled"
       ) ?? null
     : null;
 
   const isConfirmed = isVenue
-    ? Boolean(activeBooking?.status === "confirmed")
-    : threadData.inquiry?.status === "confirmed";
+    ? Boolean(
+        activeBooking?.status === "confirmed" &&
+          new Date(activeBooking.endTime).getTime() >= Date.now()
+      )
+    : Boolean(
+        threadData.inquiry?.status === "confirmed" &&
+          (!threadData.inquiry?.eventDate ||
+            threadData.inquiry.eventDate >= new Date().toISOString().slice(0, 10))
+      );
 
   const title = isVenue
     ? threadData.conversation.venue?.name || threadData.conversation.subject || "Venue Chat"
@@ -534,6 +546,13 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
               >
                 <CreditCard size={15} /> {holdingCheckout ? "Preparing..." : "Proceed to Payment"}
               </button>
+            ) : eventCompleted ? (
+              <Link
+                className="btn btn-primary"
+                href={`/venues/${threadData.conversation.venueId}#venue-inquiry-box`}
+              >
+                Start New Event Inquiry
+              </Link>
             ) : activeBooking ? (
               <button
                 type="button"
@@ -614,6 +633,32 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
           </div>
         )}
       </section>
+
+      {eventCompleted && isVenue && (
+        <div
+          className="card"
+          style={{
+            background: "var(--teal-soft)",
+            borderColor: "var(--teal)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "10px",
+          }}
+        >
+          <span style={{ fontSize: "13px", color: "var(--teal-dark)" }}>
+            <strong>Event completed.</strong> Planning another event with {title}? Start a fresh
+            inquiry thread so dates, quotes, and payment protection stay separate.
+          </span>
+          <Link
+            className="btn btn-secondary"
+            href={`/venues/${threadData.conversation.venueId}#venue-inquiry-box`}
+          >
+            New Event Inquiry
+          </Link>
+        </div>
+      )}
 
       {moderationBanner && !isConfirmed && (
         <div className="card" style={{ background: "#fffbeb", borderColor: "#f59e0b", display: "flex", gap: "8px", alignItems: "flex-start" }}>
