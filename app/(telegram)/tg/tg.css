@@ -24,17 +24,17 @@
 }
 .tg-topbar-inner { min-height: 54px; display: flex; align-items: center; gap: 10px; padding: 5px 12px; }
 .tg-topbar .brand-lockup strong { font-size: 15px; }
-.tg-topbar-actions { display: flex; align-items: center; gap: 2px; margin-inline-start: auto; }
+.tg-topbar-actions { display: flex; align-items: center; align-self: center; height: 40px; gap: 3px; margin-inline-start: auto; }
 .tg-icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: var(--tg-tap-target); min-height: var(--tg-tap-target);
+  width: 40px; min-width: 40px; height: 40px; min-height: 40px;
   border: 0; border-radius: 10px; background: transparent; color: #36504a;
   text-decoration: none; cursor: pointer;
 }
 .tg-icon-btn:hover { background: var(--teal-soft); }
 .tg-locale {
-  min-height: var(--tg-tap-target); max-width: 96px;
-  border: 0; background: transparent; color: var(--ink); font-size: 12px; padding: 7px 2px;
+  width: 76px; min-width: 76px; height: 40px; min-height: 40px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 12px; line-height: 1; padding: 0 2px;
 }
 
 /* ── Content ─────────────────────────────────────────────── */
@@ -326,7 +326,7 @@
 .tg-recovery-link:hover{text-decoration:underline}
 .tg-recovery-notice{padding:10px 12px;border:1px solid #86c8ae;border-radius:10px;background:#eaf8f0;color:#176b4d;font-size:13px}
 .tg-recovery-error{display:flex;align-items:center;gap:6px}
-.tg-topbar .theme-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:var(--tg-tap-target);min-height:var(--tg-tap-target);border:0;border-radius:10px;background:transparent;color:var(--ink);cursor:pointer}
+.tg-topbar .theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:40px;min-width:40px;height:40px;min-height:40px;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:var(--ink);cursor:pointer}
 .tg-topbar .theme-toggle:hover{background:var(--teal-soft)}
 .tg-shell .customer-inquiries-search{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--site-line);border-radius:15px;background:var(--surface)}
 .tg-shell .customer-inquiries-search .label{margin:0}
