@@ -512,6 +512,7 @@ body { font-size: 15px; line-height: 1.5; }
 
 /* Compact customer header: keep brand, controls, and menu in separate lanes on
    narrow screens instead of letting desktop controls collide. */
+.mobile-profile-link { display: none; }
 @media (max-width: 760px) {
   .site-header .header-inner {
     display: grid;
@@ -541,12 +542,8 @@ body { font-size: 15px; line-height: 1.5; }
   .site-header .mobile-nav-toggle svg { width: 21px; height: 21px; }
   .site-header .header-profile-pill,
   .site-header .header-signout-btn { display: none; }
-  .site-header .mobile-nav-account-actions { display: grid; gap: 4px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--site-line); }
-  .site-header .mobile-nav-account-actions a,
-  .site-header .mobile-nav-account-actions button { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 12px 10px; border: 0; border-bottom: 1px solid #edf2ef; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; font-weight: 650; text-decoration: none; text-align: left; cursor: pointer; }
-  .site-header .mobile-nav-account-actions a:hover,
-  .site-header .mobile-nav-account-actions button:hover { background: #f1f7f3; color: var(--teal-dark); }
-  .site-header .mobile-nav-account-actions button { width: 100%; }
+  .site-header .mobile-profile-link { display: flex; align-items: center; gap: 10px; }
+  .site-header .mobile-profile-link svg { flex: none; color: var(--teal); }
 }
 @media (max-width: 420px) {
   .site-header .header-inner { grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; }

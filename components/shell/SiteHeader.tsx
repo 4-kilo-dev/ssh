@@ -3,10 +3,9 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu, UserRound, X } from "lucide-react";
+import { Menu, UserRound, X } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
-import { apiSend } from "@/lib/api";
 import { HeaderAccountActions } from "./HeaderAccountActions";
 import { useSession } from "@/components/SessionProvider";
 import { getNavForRole, getRoleConfig, isNavActive } from "./shell-config";
@@ -15,22 +14,12 @@ const subtitleKey = "tagline";
 
 export function SiteHeader() {
   const { locale } = useDemo();
-  const { account, clear: clearSession } = useSession();
+  const { account } = useSession();
   const navItems = getNavForRole(account?.role);
   const brandHref =
     account?.role === "super_admin" || account?.role === "ops_admin" ? "/admin" : "/";
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  const handleMobileLogout = async () => {
-    try {
-      await apiSend("/api/auth/logout", "POST");
-    } finally {
-      clearSession();
-      setMobileOpen(false);
-      window.location.assign("/login");
-    }
-  };
 
   useEffect(() => {
     setMobileOpen(false);
@@ -93,27 +82,25 @@ export function SiteHeader() {
           </div>
 
           {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={isNavActive(pathname, item) ? "active" : undefined}
-            >
-              {t(item.labelKey, locale)}
-            </Link>
-          ))}
-
-          {account && (
-            <div className="mobile-nav-account-actions">
-              <Link href={getRoleConfig(account.role).profileHref} onClick={() => setMobileOpen(false)}>
-                <UserRound size={18} aria-hidden="true" />
-                <span>{t("profile", locale)}</span>
+            <React.Fragment key={item.href}>
+              <Link
+                href={item.href}
+                className={isNavActive(pathname, item) ? "active" : undefined}
+              >
+                {t(item.labelKey, locale)}
               </Link>
-              <button type="button" onClick={handleMobileLogout}>
-                <LogOut size={18} aria-hidden="true" />
-                <span>{t("signOut", locale)}</span>
-              </button>
-            </div>
-          )}
+              {account && item.href === "/my-bookings" && (
+                <Link
+                  href={getRoleConfig(account.role).profileHref}
+                  className="mobile-profile-link"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <UserRound size={18} aria-hidden="true" />
+                  <span>{t("profileSettingsTitle", locale)}</span>
+                </Link>
+              )}
+            </React.Fragment>
+          ))}
         </nav>
 
         <HeaderAccountActions />
