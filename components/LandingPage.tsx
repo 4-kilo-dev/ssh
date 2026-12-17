@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Link } from "@/lib/nav";
 import { ArrowRight, CalendarDays, Check, MapPin, Sparkles } from "lucide-react";
 import { useDemo } from "@/lib/store";
@@ -16,6 +16,8 @@ export function LandingPage({ initialVenues = [] }: { initialVenues?: any[] }) {
   const { locale, venues } = useDemo();
   const { account } = useSession();
   const router = useRouter();
+  const pathname = usePathname();
+  const isTelegramLanding = pathname.startsWith("/tg");
   const [heroImage, setHeroImage] = useState(LANDING_HERO_IMAGE);
 
   useEffect(() => {
@@ -36,10 +38,10 @@ export function LandingPage({ initialVenues = [] }: { initialVenues?: any[] }) {
           <Link className="btn btn-primary" href="/venues">{t("exploreVenues", locale)} <ArrowRight size={17} aria-hidden="true" /></Link>
           <Link className="btn btn-secondary" href="/bookings/new"><CalendarDays size={17} aria-hidden="true" />{t("bookVenue", locale)}</Link>
         </div>
-        <div className="hero-vendor-links">
+        {!isTelegramLanding && <div className="hero-vendor-links">
           <Link className="hero-vendor-link text-link" href="/vendors">{t("exploreVendors", locale)} <ArrowRight size={15} aria-hidden="true" /></Link>
           <Link className="hero-vendor-link text-link" href="/vendor/apply">Join as a vendor <ArrowRight size={15} aria-hidden="true" /></Link>
-        </div>
+        </div>}
         <div className="home-location"><MapPin size={15} aria-hidden="true" /><span>{t("addisAbaba", locale)}</span><span className="location-divider" /><span>{t("localOnly", locale)}</span></div>
         <ul className="home-proof" aria-label={t("homeProofLabel", locale)}>
           <li><Check size={15} aria-hidden="true" /><span>{t("homeProofOne", locale)}</span></li>
