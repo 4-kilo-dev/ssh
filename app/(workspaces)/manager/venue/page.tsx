@@ -322,7 +322,11 @@ function ManagerVenueContent() {
         const messages = data.messages || [];
         const linkedPayments = Array.isArray(data.linkedPayments) ? data.linkedPayments : [];
         const confirmed = Array.isArray(data.linkedBookings)
-          ? data.linkedBookings.some((b: any) => b.status === "confirmed")
+          ? data.linkedBookings.some(
+              (b: any) =>
+                b.status === "confirmed" &&
+                (!b.endTime || new Date(b.endTime).getTime() >= Date.now())
+            )
           : false;
         inquiryThreadCacheRef.current.set(convId, {
           messages,

@@ -104,10 +104,12 @@ export async function openPartnerFaqChat(input: {
     const existingList = existingRes.ok
       ? await existingRes.json().catch(() => [])
       : [];
-    const existingThreadId =
-      Array.isArray(existingList) && existingList[0]?.id
-        ? String(existingList[0].id)
-        : null;
+    const activeThread = Array.isArray(existingList)
+      ? existingList.find(
+          (c: any) => c?.id && c?.bookingDecision !== "declined" && !c?.eventCompleted
+        )
+      : null;
+    const existingThreadId = activeThread?.id ? String(activeThread.id) : null;
 
     if (existingThreadId) {
       const msgRes = await fetch(
