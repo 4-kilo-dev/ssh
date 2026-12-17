@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, UserRound, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { HeaderAccountActions } from "./HeaderAccountActions";
@@ -95,7 +95,6 @@ export function SiteHeader() {
                   className="mobile-profile-link"
                   onClick={() => setMobileOpen(false)}
                 >
-                  <UserRound size={18} aria-hidden="true" />
                   <span>{t("profileSettingsTitle", locale)}</span>
                 </Link>
               )}
