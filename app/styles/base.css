@@ -16,19 +16,26 @@ img { display: block; max-width: 100%; }
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding: clamp(28px, 6vw, 72px) clamp(20px, 7vw, 96px);
+  align-items: center;
+  gap: 32px;
+  padding: clamp(32px, 8vw, 96px) clamp(20px, 7vw, 96px);
   color: var(--ink);
   background:
     radial-gradient(circle at 82% 8%, color-mix(in srgb, var(--teal-soft) 75%, transparent), transparent 32%),
     var(--paper);
 }
 
-.app-loading-header {
+.app-loading-brand {
   display: flex;
   align-items: center;
   gap: 16px;
-  max-width: 560px;
+  color: var(--ink);
+  animation: app-loading-brand-fade 1.2s ease both;
+}
+
+.app-loading-brand strong {
+  font-size: clamp(20px, 3vw, 28px);
+  letter-spacing: -0.04em;
 }
 
 .app-loading-mark {
@@ -50,60 +57,31 @@ img { display: block; max-width: 100%; }
 }
 
 .app-loading-mark span:last-child { transform: translateY(7px); }
-.app-loading-kicker { margin: 0 0 3px; color: var(--teal); font-size: 11px; font-weight: 800; letter-spacing: .14em; }
-.app-loading-header h1 { margin: 0; font-size: clamp(22px, 3vw, 32px); line-height: 1.15; letter-spacing: -0.03em; }
-.app-loading-copy { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
-
-.app-loading-progress {
-  width: min(100%, 560px);
-  height: 5px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--line);
-}
-
-.app-loading-progress span {
-  display: block;
-  width: 38%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--teal);
-  animation: app-loading-progress 1.5s ease-in-out infinite;
-}
-
-.app-loading-layout {
-  display: grid;
-  grid-template-columns: minmax(180px, 230px) minmax(0, 1fr);
-  gap: 20px;
-  min-height: 310px;
-  margin-top: 10px;
-  padding: 18px;
+.app-loading-consumer {
+  width: min(100%, 920px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: clamp(22px, 4vw, 40px);
   border: 1px solid var(--line);
   border-radius: 22px;
   background: color-mix(in srgb, var(--surface) 72%, transparent);
   box-shadow: 0 18px 45px color-mix(in srgb, var(--ink) 7%, transparent);
 }
 
-.app-loading-sidebar,
-.app-loading-content { display: flex; flex-direction: column; gap: 18px; }
-.app-loading-sidebar { padding: 12px; border-right: 1px solid var(--line); }
-.app-loading-content { padding: 12px 4px 12px 6px; }
 .app-loading-line,
 .app-loading-card,
-.app-loading-table { position: relative; overflow: hidden; background: color-mix(in srgb, var(--line) 48%, var(--surface)); }
+.app-loading-search { position: relative; overflow: hidden; background: color-mix(in srgb, var(--line) 48%, var(--surface)); }
 .app-loading-line::after,
 .app-loading-card::after,
-.app-loading-table::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent); animation: app-loading-shimmer 1.8s ease-in-out infinite; }
-.app-loading-line { height: 12px; border-radius: 6px; }
-.app-loading-line-brand { width: 70%; height: 18px; margin: 4px 0 18px; }
-.app-loading-line-nav { width: 88%; }
-.app-loading-line-active { width: 100%; height: 38px; border-radius: 10px; background: color-mix(in srgb, var(--teal-soft) 86%, var(--surface)); }
-.app-loading-line-title { width: min(45%, 300px); height: 24px; margin-bottom: 4px; }
-.app-loading-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.app-loading-card { min-height: 104px; border-radius: 14px; }
-.app-loading-card-wide { grid-column: span 2; }
-.app-loading-table { min-height: 108px; display: flex; flex-direction: column; justify-content: space-evenly; gap: 12px; padding: 18px; border-radius: 14px; }
-.app-loading-line-table { width: 100%; }
+.app-loading-search::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent); animation: app-loading-shimmer 1.8s ease-in-out infinite; }
+.app-loading-line { height: 14px; border-radius: 6px; }
+.app-loading-line-title { width: min(58%, 460px); height: 30px; }
+.app-loading-line-copy { width: min(76%, 640px); }
+.app-loading-search { width: 100%; height: 62px; margin: 12px 0 8px; border-radius: 16px; }
+.app-loading-card-grid { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 16px; }
+.app-loading-card { min-height: 190px; border-radius: 18px; }
+.app-loading-card-feature { min-height: 250px; }
 
 .skeleton-loading-card {
   position: relative;
@@ -135,22 +113,21 @@ img { display: block; max-width: 100%; }
 .skeleton-loading-subtitle::after,
 .skeleton-loading-row::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent); animation: app-loading-shimmer 1.8s ease-in-out infinite; }
 
-@keyframes app-loading-progress { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(280%); } }
+@keyframes app-loading-brand-fade { 0% { opacity: 0; transform: translateY(8px); } 100% { opacity: 1; transform: translateY(0); } }
 @keyframes app-loading-shimmer { 100% { transform: translateX(100%); } }
 
 @media (max-width: 640px) {
   .app-loading-screen { padding: 28px 16px; }
-  .app-loading-layout { grid-template-columns: 1fr; min-height: 260px; padding: 12px; }
-  .app-loading-sidebar { display: none; }
-  .app-loading-grid { grid-template-columns: 1fr 1fr; }
-  .app-loading-card-wide { grid-column: span 2; }
+  .app-loading-consumer { padding: 20px 16px; }
+  .app-loading-card-grid { grid-template-columns: 1fr 1fr; }
+  .app-loading-card-feature { grid-column: span 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-loading-progress span,
+  .app-loading-brand,
   .app-loading-line::after,
   .app-loading-card::after,
-  .app-loading-table::after { animation: none; }
+  .app-loading-search::after { animation: none; }
 }
 .container { width: min(1240px, calc(100% - 40px)); margin-inline: auto; }
 .fluid-container { width: 100%; max-width: 100%; padding-inline: clamp(16px, 2.5vw, 40px); box-sizing: border-box; }
