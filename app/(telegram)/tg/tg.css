@@ -361,3 +361,38 @@
 :root[data-theme="dark"] .tg-shell .venue-card:hover,
 :root[data-theme="dark"] .tg-shell .vendor-market-card:hover { border:0; box-shadow:0 18px 38px rgba(0,0,0,.34); }
 :root[data-theme="dark"] .tg-shell .tg-chip { border:0; background:#173b33; }
+
+/* Keep My Event aligned with the customer web app's mobile rhythm. */
+.tg-shell .my-event-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 0;
+}
+.tg-shell .my-event-actions .btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  padding: 12px 13px;
+  justify-content: flex-start;
+  font-size: 14px;
+  line-height: 1.15;
+}
+.tg-shell .my-event-actions .btn svg:last-child { margin-inline-start: auto; }
+.tg-shell .kpi-band-stack { gap: 12px; }
+.tg-shell .kpi-grid-3 { gap: 10px; }
+.tg-shell .kpi-metric-card {
+  min-height: 0;
+  padding: 16px;
+  gap: 7px;
+  border-radius: 16px;
+}
+.tg-shell .kpi-metric-label { font-size: 10px; }
+.tg-shell .kpi-metric-value { font-size: clamp(25px, 7vw, 34px); line-height: 1.05; }
+.tg-shell .kpi-metric-sub { font-size: 13px; line-height: 1.35; }
+.tg-shell .my-event-feature { padding: 16px; gap: 14px; }
+.tg-shell .my-event-feature h2 { font-size: 21px; }
+.tg-shell .my-event-feature img { height: 170px; }
+@media (max-width: 380px) {
+  .tg-shell .my-event-actions { grid-template-columns: 1fr; }
+}
