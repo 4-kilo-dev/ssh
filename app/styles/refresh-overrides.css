@@ -559,6 +559,43 @@ body { font-size: 15px; line-height: 1.5; }
   .site-wide-refresh .venue-discovery-search .field { min-height: 44px; font-size: 16px; }
   .site-wide-refresh .results-toolbar { align-items: center; }
   .site-wide-refresh .v2-toolbar-controls { gap: 8px; }
+
+  /* My Event should read like a mobile command center, not four desktop
+     buttons and oversized reporting panels stacked down the page. */
+  .site-wide-refresh .my-event-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 0;
+  }
+  .site-wide-refresh .my-event-actions .btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 58px;
+    padding: 12px 13px;
+    justify-content: flex-start;
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .site-wide-refresh .my-event-actions .btn svg:last-child { margin-left: auto; }
+  .site-wide-refresh .kpi-band-stack { gap: 12px; }
+  .site-wide-refresh .kpi-grid-3 { gap: 10px; }
+  .site-wide-refresh .kpi-metric-card {
+    min-height: 0;
+    padding: 16px;
+    gap: 7px;
+    border-radius: 16px;
+  }
+  .site-wide-refresh .kpi-metric-label { font-size: 10px; }
+  .site-wide-refresh .kpi-metric-value { font-size: clamp(25px, 7vw, 34px); line-height: 1.05; }
+  .site-wide-refresh .kpi-metric-sub { font-size: 13px; line-height: 1.35; }
+  .site-wide-refresh .my-event-feature { padding: 16px; gap: 14px; }
+  .site-wide-refresh .my-event-feature h2 { font-size: 21px; }
+  .site-wide-refresh .my-event-feature img { height: 170px; }
+}
+
+@media (max-width: 380px) {
+  .site-wide-refresh .my-event-actions { grid-template-columns: 1fr; }
 }
 
 /* Customer discovery refresh: image-led cards with a calmer, more premium rhythm. */
