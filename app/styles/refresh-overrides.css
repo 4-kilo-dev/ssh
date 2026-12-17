@@ -509,3 +509,34 @@ body { font-size: 15px; line-height: 1.5; }
   .mobile-filter-sheet-foot .btn { width: 100%; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .mobile-filter-sheet { animation: none; } }
+
+/* Customer discovery refresh: image-led cards with a calmer, more premium rhythm. */
+.site-wide-refresh .venue-card,
+.site-wide-refresh .vendor-market-card {
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(27, 54, 45, .07);
+}
+.site-wide-refresh .venue-card:hover,
+.site-wide-refresh .vendor-market-card:hover {
+  border-color: transparent;
+  box-shadow: 0 18px 38px rgba(27, 54, 45, .13);
+}
+.site-wide-refresh .venue-image-link,
+.site-wide-refresh .vendor-market-photo { min-height: 220px; }
+.site-wide-refresh .venue-card-body,
+.site-wide-refresh .vendor-market-copy { padding: 18px; }
+.site-wide-refresh .venue-card .venue-card-cta,
+.site-wide-refresh .vendor-market-card .venue-card-cta { border-radius: 12px; }
+.site-wide-refresh .venue-discovery-search {
+  border-radius: 16px;
+  box-shadow: 0 10px 24px rgba(27, 54, 45, .08);
+}
+.site-wide-refresh .venue-discovery-search .field { min-height: 52px; }
+@media (max-width: 520px) {
+  .site-wide-refresh .venue-image-link,
+  .site-wide-refresh .vendor-market-photo { min-height: 200px; }
+  .site-wide-refresh .venue-card-body,
+  .site-wide-refresh .vendor-market-copy { padding: 15px; }
+}

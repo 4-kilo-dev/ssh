@@ -29,6 +29,11 @@
 :root[data-theme="dark"] .site-wide-refresh .tag { color: #b9d8ce; background: #1d3932; }
 :root[data-theme="dark"] .site-wide-refresh .responsive-table th { background: #1d3932; color: #b6cbc3; }
 :root[data-theme="dark"] .site-wide-refresh .responsive-table td { border-color: var(--line); }
+:root[data-theme="dark"] .site-wide-refresh .venue-card,
+:root[data-theme="dark"] .site-wide-refresh .vendor-market-card { background: linear-gradient(145deg, #142d27 0%, #0f241f 100%); border-color: var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.24); }
+:root[data-theme="dark"] .site-wide-refresh .venue-card:hover,
+:root[data-theme="dark"] .site-wide-refresh .vendor-market-card:hover { border-color: transparent; box-shadow: 0 18px 38px rgba(0,0,0,.34); }
+:root[data-theme="dark"] .site-wide-refresh .venue-discovery-search { box-shadow: 0 10px 24px rgba(0,0,0,.22); }
 :root[data-theme="dark"] .detail-hero,
 :root[data-theme="dark"] .venue-image-link { background: #203a34; }
 :root[data-theme="dark"] .map-placeholder { background: repeating-linear-gradient(135deg, #182923 0 15px, #1e332d 15px 30px); color: #b3c8bf; border-color: #49645b; }
