@@ -7,7 +7,7 @@ import { Link, useRouter } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
-import { getTelegramInitData, initTelegram, isTelegramMiniApp, setTelegramBackButton } from "@/lib/telegram";
+import { getTelegramInitData, getTelegramUser, initTelegram, isTelegramMiniApp, setTelegramBackButton } from "@/lib/telegram";
 import { TgBottomNav } from "@/components/tg/TgBottomNav";
 import { TgSignIn } from "@/components/tg/TgSignIn";
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
@@ -20,7 +20,7 @@ const rootTabs = ["/", "/venues", "/vendors", "/my-event", "/profile"];
  */
 export function TgShell({ children }: { children: React.ReactNode }) {
   const { locale, setLocale, hydrateFromServer, hydrateCatalogFromServer } = useDemo();
-  const { adopt: adoptSession } = useSession();
+  const { adopt: adoptSession, clear: clearSession } = useSession();
   const router = useRouter();
   const pathname = usePathname();
   const [telegramMode, setTelegramMode] = useState<boolean | null>(null);
@@ -68,7 +68,16 @@ export function TgShell({ children }: { children: React.ReactNode }) {
         });
       };
       fetch("/api/auth/me").then(async (response) => {
-        if (response.ok) return response.json();
+        if (response.ok) {
+          const current = await response.json();
+          const telegramUser = getTelegramUser();
+          if (current?.account && telegramUser && String(current.account.telegramId ?? "") !== String(telegramUser.id)) {
+            await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+            clearSession();
+            return { status: "unauthenticated" };
+          }
+          return current;
+        }
         const initData = getTelegramInitData();
         if (!initData) { setAuthState("unauthenticated"); return null; }
         const authResponse = await fetch("/api/auth/telegram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ initData }) });
@@ -123,7 +132,19 @@ export function TgShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </header>
-    <main className="tg-main" tabIndex={-1}>{telegramMode === null || authState === "loading" ? <p className="muted">Connecting to Addis Gathering…</p> : telegramMode && authState === "unauthenticated" ? <TgSignIn /> : children}</main>
+    <main className="tg-main" tabIndex={-1}>{telegramMode === null || authState === "loading" ? <p className="muted">Connecting to Addis Gathering…</p> : telegramMode && authState === "unauthenticated" ? <TgSignIn onAuthenticated={async () => {
+      const response = await fetch("/api/auth/me");
+      const account = response.ok ? await response.json() : null;
+      if (!account?.account || account.status !== "authenticated") throw new Error("Your Telegram session could not be loaded. Please try again.");
+      const authenticated = account.account;
+      adoptSession({ id: authenticated.id, name: authenticated.name, phone: authenticated.phone ?? "", role: authenticated.role, telegramId: authenticated.telegramId ?? null });
+      const [venueResponse, vendorResponse, bookingResponse] = await Promise.all([fetch("/api/venues"), fetch("/api/vendors?limit=100"), fetch("/api/bookings")]);
+      const venueData = venueResponse.ok ? await venueResponse.json() : { venues: [] };
+      const vendorData = vendorResponse.ok ? await vendorResponse.json() : { vendors: [] };
+      const bookings = bookingResponse.ok ? await bookingResponse.json() : [];
+      hydrateFromServer({ account: authenticated, venues: venueData.venues || [], vendors: vendorData.vendors || [], bookings: Array.isArray(bookings) ? bookings : [] });
+      setAuthState("authenticated");
+    }} /> : children}</main>
     {authState === "authenticated" && <TgBottomNav />}
   </div>;
 }

@@ -5,6 +5,7 @@ import { ShieldCheck } from "lucide-react";
 import { useRouter } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/components/SessionProvider";
 import { getTelegramDisplayName, getTelegramInitData, getTelegramUser, initTelegram, isTelegramMiniApp } from "@/lib/telegram";
 
 /**
@@ -13,9 +14,10 @@ import { getTelegramDisplayName, getTelegramInitData, getTelegramUser, initTeleg
  * Inside Telegram we offer one-tap sign-in using the Telegram account name,
  * which is verified server-side and linked to the database account.
  */
-export function TgSignIn() {
+export function TgSignIn({ onAuthenticated }: { onAuthenticated?: () => Promise<void> | void }) {
   const demo = useDemo();
   const { locale } = demo;
+  const { refresh } = useSession();
   const router = useRouter();
   const [inTelegram, setInTelegram] = useState(false);
   const [telegramName, setTelegramName] = useState<string | null>(null);
@@ -64,6 +66,8 @@ export function TgSignIn() {
         return;
       }
       if (data.status !== "ok") throw new Error("Authentication could not be completed");
+      await refresh();
+      await onAuthenticated?.();
       router.replace("/");
     } catch (reason: unknown) {
       setError(reason instanceof DOMException && reason.name === "AbortError"
