@@ -43,11 +43,6 @@ export function LandingPage({ initialVenues = [] }: { initialVenues?: any[] }) {
           <Link className="hero-vendor-link text-link" href="/vendor/apply">Join as a vendor <ArrowRight size={15} aria-hidden="true" /></Link>
         </div>}
         <div className="home-location"><MapPin size={15} aria-hidden="true" /><span>{t("addisAbaba", locale)}</span><span className="location-divider" /><span>{t("localOnly", locale)}</span></div>
-        <ul className="home-proof" aria-label={t("homeProofLabel", locale)}>
-          <li><Check size={15} aria-hidden="true" /><span>{t("homeProofOne", locale)}</span></li>
-          <li><Check size={15} aria-hidden="true" /><span>{t("homeProofTwo", locale)}</span></li>
-          <li><Check size={15} aria-hidden="true" /><span>{t("homeProofThree", locale)}</span></li>
-        </ul>
       </div>
       <div className="hero-image-wrap">
         <Image
@@ -62,6 +57,11 @@ export function LandingPage({ initialVenues = [] }: { initialVenues?: any[] }) {
         <div className="hero-image-caption"><span className="caption-kicker">{t("addisAbaba", locale)}</span><strong>{t("tagline", locale)}</strong></div>
       </div>
     </section>
+    <ul className="home-proof" aria-label={t("homeProofLabel", locale)}>
+      <li><Check size={15} aria-hidden="true" /><span>{t("homeProofOne", locale)}</span></li>
+      <li><Check size={15} aria-hidden="true" /><span>{t("homeProofTwo", locale)}</span></li>
+      <li><Check size={15} aria-hidden="true" /><span>{t("homeProofThree", locale)}</span></li>
+    </ul>
     <section className="home-browse-strip" aria-label={t("searchVenues", locale)}>
       <div><span className="eyebrow">{t("popularAreas", locale)}</span><strong>Bole · Kazanchis · Sar Bet · CMC</strong></div>
       <Link className="text-link" href="/venues">{t("viewAllVenues", locale)} <ArrowRight size={15} aria-hidden="true" /></Link>

@@ -790,9 +790,12 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
         )}
 
         <form onSubmit={handleSendMessage} style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--line)", paddingTop: "12px" }}>
+          <label className="label" htmlFor="inquiry-reply-message" style={{ width: "100%" }}>Message</label>
           <input
+            id="inquiry-reply-message"
             className="field"
             style={{ flex: 1, minWidth: "220px" }}
+            aria-label="Message about dates, packages, or pricing"
             value={replyContent}
             onChange={(e) => {
               setReplyContent(e.target.value);

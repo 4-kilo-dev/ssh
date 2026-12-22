@@ -30,7 +30,7 @@ export function VendorInquiries() {
   const { locale } = useDemo();
   const [loading, setLoading] = useState(true);
   const [inquiries, setInquiries] = useState<any[]>([]);
-  const [vendor, setVendor] = useState<{ id: string; name: string } | null>(null);
+  const [vendor, setVendor] = useState<{ id: string; name: string; priceRange?: string | null } | null>(null);
 
   const load = (silent = false) => {
     if (!silent) setLoading(true);
@@ -45,7 +45,7 @@ export function VendorInquiries() {
       .then(([inqData, vendorData]) => {
         setInquiries(Array.isArray(inqData.inquiries) ? inqData.inquiries : []);
         const owned = Array.isArray(vendorData.vendors) ? vendorData.vendors[0] : null;
-        setVendor(owned ? { id: owned.id, name: owned.name } : null);
+        setVendor(owned ? { id: owned.id, name: owned.name, priceRange: owned.priceRange } : null);
       })
       .catch(() => {})
       .finally(() => {
@@ -125,7 +125,7 @@ export function VendorInquiries() {
       )}
       {vendor?.id && (
         <div id="faq-auto-replies">
-          <PartnerFaqManager partnerType="vendor" partnerId={vendor.id} partnerName={vendor.name} />
+          <PartnerFaqManager partnerType="vendor" partnerId={vendor.id} partnerName={vendor.name} listingPriceRange={vendor.priceRange} />
         </div>
       )}
     </div>

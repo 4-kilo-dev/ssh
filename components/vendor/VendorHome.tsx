@@ -220,9 +220,10 @@ export function VendorHome() {
               {backendKpis && backendKpis.directoryRank.overallRank ? (
                 <>
                   Category: <strong>#{backendKpis.directoryRank.categoryRank}</strong> /{" "}
-                  {backendKpis.directoryRank.totalInCategory} · Overall:{" "}
+                  {backendKpis.directoryRank.totalInCategory} eligible listings · Overall:{" "}
                   <strong>#{backendKpis.directoryRank.overallRank}</strong> /{" "}
                   {backendKpis.directoryRank.totalVendors}
+                  <br />Directory order uses featured placement, featured score, verification, then listing creation date.
                   <br />
                   {backendKpis.visibility.verified ? "Verified Partner" : "Standard Verification"} ·{" "}
                   {backendKpis.visibility.boostStatus === "boosted"

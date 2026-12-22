@@ -203,6 +203,8 @@ export interface VenueKpisData {
   readiness: {
     completenessPct: number;
     missingItems: string[];
+    hallsMissingPhotos?: string[];
+    listingStatus?: string;
     verified: boolean;
     boostStatus: string;
     subscriptionStatus: string;

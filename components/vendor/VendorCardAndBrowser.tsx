@@ -49,7 +49,7 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
           type="button"
           className="card-save-btn"
           aria-pressed={isSaved}
-          aria-label={t(isSaved ? "removeSaved" : "saveVendor", locale)}
+          aria-label={`${isSaved ? "Remove saved vendor" : "Save vendor"} ${vendor.name}`}
           onClick={() => toggleSaved(vendor.id)}
         >
           <Heart size={17} fill={isSaved ? "currentColor" : "none"} aria-hidden="true" />

@@ -228,6 +228,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   if (!venue.description || !venue.description.trim()) missingItems.push("Venue description");
   if (!Array.isArray(venue.photos) || venue.photos.length === 0) missingItems.push("Photos");
   if (venueHalls.length === 0) missingItems.push("At least 1 hall");
+  const hallsMissingPhotos = venueHalls.filter((hall) => !hall.photos?.some((photo) => photo.trim())).map((hall) => hall.name);
+  if (hallsMissingPhotos.length) missingItems.push(`Hall photos: ${hallsMissingPhotos.join(", ")}`);
   if (venuePackagesList.filter((p) => p.isActive).length === 0) missingItems.push("Active package");
   if (
     venue.startingPriceEtb <= 0 &&
@@ -235,7 +237,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   ) {
     missingItems.push("Base pricing");
   }
-  const completenessPct = Math.round(((5 - missingItems.length) / 5) * 100);
+  const completenessPct = Math.round(((6 - missingItems.length) / 6) * 100);
 
   let financials = null;
   if (canViewFinancials) {
@@ -313,6 +315,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     readiness: {
       completenessPct,
       missingItems,
+      hallsMissingPhotos,
+      listingStatus: venue.listingStatus,
       verified: venue.verified,
       boostStatus: venue.boostStatus,
       subscriptionStatus: effectiveSub.effectiveStatus === "none" ? (subRows[0]?.status ?? "onboarding_grace") : effectiveSub.effectiveStatus,

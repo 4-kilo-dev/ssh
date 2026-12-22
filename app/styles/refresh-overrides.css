@@ -111,6 +111,14 @@
 .admin-status-counts { display: grid; gap: 12px; }
 @media (max-width: 900px) { .status-count-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 560px) {
+  .landing-page .home-hero { display: flex; flex-direction: column; align-items: stretch; }
+  .landing-page .home-copy { display: contents; }
+  .landing-page .home-copy > .eyebrow { order: 0; margin-bottom: 0; }
+  .landing-page .home-copy > h1 { order: 1; margin: 0; }
+  .landing-page .hero-image-wrap { order: 2; min-height: 200px; }
+  .landing-page .home-lead { order: 3; margin: 0; }
+  .landing-page .hero-actions { order: 4; }
+  .landing-page .hero-vendor-links, .landing-page .home-location { order: 5; }
   .status-count-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .status-count-card { align-items: flex-start; flex-direction: column; }
   .admin-status-group { align-items: flex-start; }

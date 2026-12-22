@@ -16,6 +16,11 @@ import {
 import type { InquiryItem, ManagerTabKey, VenueKpisData } from "./types";
 import { venueRequestStage } from "@/lib/venue-request-stage";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { useSession } from "@/components/SessionProvider";
+
+const subscriptionLabels: Record<string, string> = {
+  onboarding_grace: "Onboarding grace period", active: "Active", past_due: "Payment overdue", suspended: "Suspended",
+};
 
 interface ManagerKpiDashboardProps {
   kpis: VenueKpisData | null;
@@ -27,6 +32,7 @@ interface ManagerKpiDashboardProps {
 }
 
 export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inquiries, onOpenInquiry }: ManagerKpiDashboardProps) {
+  const { account } = useSession();
   if (loading && !kpis) {
     return <LoadingSkeleton label="Loading venue KPIs and operational telemetry…" rows={4} compact />;
   }
@@ -45,6 +51,8 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
 
   return (
     <div className="kpi-band-stack">
+      <p className="small-note">Signed-in role · {account?.role?.replaceAll("_", " ") || "Unknown"} · Venue context · {kpis.memberRole} · Financial totals {canViewFinancials ? "visible" : "restricted"}</p>
+      <p className="small-note">Publication status · {readiness.listingStatus?.replaceAll("_", " ") || "Unknown"} · {readiness.verified ? "Verified" : "Verification pending"}</p>
       {/* Band 1: Financials & Settlements (Hidden for receptionists) */}
       {canViewFinancials && financials && (activeTab === "settlements" || activeTab === "all") ? (
         <div>
@@ -131,7 +139,7 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 600, color: "#445c55" }}>
             <Lock size={14} style={{ color: "var(--teal)" }} />
-            Receptionist View — Financial &amp; payout totals are restricted to Venue Managers and Owners.
+            Financial and payout totals are restricted in this venue context.
           </span>
           <span className="pill" style={{ fontSize: "11px", background: "var(--teal-soft)", color: "var(--teal-dark)" }}>
             Role: {kpis.memberRole}
@@ -275,10 +283,10 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
               <span style={{ fontWeight: 600 }}>
                 <Sparkles size={12} style={{ display: "inline", marginRight: "5px", color: "var(--teal)" }} />
-                Public Listing Health ({readiness.subscriptionStatus})
+                Content completeness · {subscriptionLabels[readiness.subscriptionStatus] || "Other subscription status"}
               </span>
               <span style={{ fontWeight: 700, color: readiness.completenessPct === 100 ? "var(--teal)" : "#b45309" }}>
-                {readiness.completenessPct}% Ready
+                {readiness.completenessPct}% complete
               </span>
             </div>
             <div className="utilization-bar-track">

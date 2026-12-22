@@ -22,12 +22,14 @@ interface PartnerFaqManagerProps {
   partnerType: "venue" | "vendor";
   partnerId: string;
   partnerName?: string;
+  listingPriceRange?: string | null;
 }
 
 export function PartnerFaqManager({
   partnerType,
   partnerId,
   partnerName,
+  listingPriceRange,
 }: PartnerFaqManagerProps) {
   const basePath =
     partnerType === "venue"
@@ -73,6 +75,9 @@ export function PartnerFaqManager({
   }, [loadFaqs]);
 
   const activeCount = faqs.filter((f) => f.isActive).length;
+  const amounts = (text: string) => (text.match(/\d[\d,]*/g) ?? []).map((n) => n.replaceAll(",", ""));
+  const listingAmounts = amounts(listingPriceRange || "");
+  const priceFaqs = listingAmounts.length ? faqs.filter((f) => f.isActive && /ETB|birr/i.test(f.answer) && amounts(f.answer).some((n) => !listingAmounts.includes(n))) : [];
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -312,6 +317,11 @@ export function PartnerFaqManager({
         </button>
       </div>
 
+      {priceFaqs.length > 0 && <div className="small-note" role="status">
+        Review pricing for this listing ({listingPriceRange}). These active FAQs contain different numbers and may describe another package.
+        <ul>{priceFaqs.map((faq) => <li key={faq.id}>{faq.question} — {faq.answer}</li>)}</ul>
+        Include the package name, duration and equipment when describing a price.
+      </div>}
       {feedback && (
         <div
           role={feedback.type === "error" ? "alert" : "status"}
@@ -395,6 +405,7 @@ export function PartnerFaqManager({
               placeholder="Write the exact answer customers will receive immediately in chat..."
               required
             />
+            {partnerType === "vendor" && <p className="small-note">For prices, include the package name, duration and included equipment.</p>}
           </div>
 
           <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>
