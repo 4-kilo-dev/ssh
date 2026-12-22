@@ -174,10 +174,11 @@ export async function listAllTickets(options: ListAllTicketsOptions): Promise<Su
   const query = db.select().from(supportTickets).orderBy(desc(supportTickets.createdAt));
 
   if (conditions.length > 0) {
-    return await query.where(and(...conditions)).limit(options.limit ?? 200);
+    const filtered = query.where(and(...conditions));
+    return options.limit ? await filtered.limit(options.limit) : await filtered;
   }
 
-  return await query.limit(options.limit ?? 200);
+  return options.limit ? await query.limit(options.limit) : await query;
 }
 
 /**

@@ -92,7 +92,11 @@ function SuperAdminContent() {
 
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [ticketStatusFilter, setTicketStatusFilter] = useState<string>("all");
-  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [ticketsLoading, setTicketsLoading] = useState(true);
+  const [ticketsError, setTicketsError] = useState(false);
+  const [previewLogs, setPreviewLogs] = useState<AuditLogItem[]>([]);
+  const [previewLogsLoading, setPreviewLogsLoading] = useState(true);
+  const [previewLogsError, setPreviewLogsError] = useState(false);
   const [editingNotes, setEditingNotes] = useState<Record<string, string>>({});
   const [updatingTicketId, setUpdatingTicketId] = useState<string | null>(null);
 
@@ -219,20 +223,37 @@ function SuperAdminContent() {
     }
   };
 
-  const loadTickets = async (status = ticketStatusFilter) => {
+  const loadTickets = async () => {
     setTicketsLoading(true);
+    setTicketsError(false);
     try {
-      const params = new URLSearchParams();
-      if (status !== "all") params.set("status", status);
-      const res = await fetch(`/api/support/tickets?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setTickets(data.tickets || []);
-      }
+      const res = await fetch("/api/support/tickets", { cache: "no-store" });
+      if (!res.ok) throw new Error("Ticket request failed");
+      const data = await res.json();
+      if (!Array.isArray(data.tickets)) throw new Error("Invalid ticket response");
+      setTickets(data.tickets);
     } catch (err) {
+      setTicketsError(true);
       console.error("Failed to load tickets:", err);
     } finally {
       setTicketsLoading(false);
+    }
+  };
+
+  const loadPreviewLogs = async () => {
+    setPreviewLogsLoading(true);
+    setPreviewLogsError(false);
+    try {
+      const res = await fetch("/api/admin/audit-logs?limit=4", { cache: "no-store" });
+      if (!res.ok) throw new Error("Activity request failed");
+      const data = await res.json();
+      if (!Array.isArray(data.auditLogs)) throw new Error("Invalid activity response");
+      setPreviewLogs(data.auditLogs);
+    } catch (err) {
+      setPreviewLogsError(true);
+      console.error("Failed to load activity preview:", err);
+    } finally {
+      setPreviewLogsLoading(false);
     }
   };
 
@@ -244,14 +265,12 @@ function SuperAdminContent() {
       loadedTabsRef.current.add("overview");
       loadOverview();
       loadVenuesDirectory();
+      loadTickets();
+      if (account.role === "super_admin") loadPreviewLogs();
     }
     if (activeTab === "audit" && account.role === "super_admin" && !loadedTabsRef.current.has("audit")) {
       loadedTabsRef.current.add("audit");
       loadAuditLogs();
-    }
-    if (activeTab === "tickets" && !loadedTabsRef.current.has("tickets")) {
-      loadedTabsRef.current.add("tickets");
-      loadTickets();
     }
     if (activeTab === "ops" && account.role === "super_admin" && !loadedTabsRef.current.has("ops")) {
       loadedTabsRef.current.add("ops");
@@ -268,11 +287,10 @@ function SuperAdminContent() {
   const refreshAll = () => {
     loadOverview();
     loadVenuesDirectory();
+    loadTickets();
+    if (isSuperAdmin) loadPreviewLogs();
     if (isSuperAdmin && (activeTab === "audit" || loadedTabsRef.current.has("audit"))) {
       loadAuditLogs();
-    }
-    if (activeTab === "tickets" || loadedTabsRef.current.has("tickets")) {
-      loadTickets();
     }
     if (isSuperAdmin && (activeTab === "ops" || loadedTabsRef.current.has("ops"))) {
       loadOpsStaff();
@@ -367,6 +385,7 @@ function SuperAdminContent() {
         loadTickets();
         loadOverview();
         loadAuditLogs();
+        if (isSuperAdmin) loadPreviewLogs();
       } else {
         setStatusMessage({ type: "error", text: data.error || "Failed to update ticket" });
       }
@@ -457,7 +476,7 @@ function SuperAdminContent() {
       setMobileSidebarOpen={setMobileSidebarOpen}
       overview={overview}
       opsStaff={opsStaff}
-      isRefreshing={overviewLoading || auditLoading || ticketsLoading || venuesLoading}
+      isRefreshing={overviewLoading || auditLoading || ticketsLoading || venuesLoading || (isSuperAdmin && previewLogsLoading)}
       onRefreshAll={refreshAll}
       onLogout={handleLogout}
       statusMessage={statusMessage}
@@ -474,8 +493,10 @@ function SuperAdminContent() {
           venuesLoading={venuesLoading}
           tickets={tickets}
           ticketsLoading={ticketsLoading}
-          auditLogs={auditLogs}
-          auditLoading={auditLoading}
+          ticketsError={ticketsError}
+          auditLogs={previewLogs}
+          auditLoading={previewLogsLoading}
+          auditError={previewLogsError}
           updatingTicketId={updatingTicketId}
           switchTab={switchTab}
           onUpdateTicket={handleUpdateTicket}
@@ -550,8 +571,9 @@ function SuperAdminContent() {
 
       {activeTab === "tickets" && (
         <AdminTicketsTab
-          tickets={tickets}
+          tickets={ticketStatusFilter === "all" ? tickets : tickets.filter((ticket) => ticket.status === ticketStatusFilter)}
           ticketsLoading={ticketsLoading}
+          ticketsError={ticketsError}
           ticketStatusFilter={ticketStatusFilter}
           openTicketsCount={overview?.ticketsByStatus?.open ?? 0}
           inProgressTicketsCount={overview?.ticketsByStatus?.in_progress ?? 0}
@@ -560,7 +582,6 @@ function SuperAdminContent() {
           updatingTicketId={updatingTicketId}
           onSelectFilter={(id) => {
             setTicketStatusFilter(id);
-            loadTickets(id);
           }}
           onUpdateTicket={handleUpdateTicket}
         />

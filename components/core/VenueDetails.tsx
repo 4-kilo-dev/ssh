@@ -636,6 +636,7 @@ export function VenueDetails({
                             Book this hall
                           </button>
                         </div>
+                        <p className="small-note">Requesting this hall opens a conversation. {t("dateRule", locale)}</p>
                       </div>
                     </article>
                   );

@@ -13,7 +13,8 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import type { ManagerTabKey, VenueKpisData } from "./types";
+import type { InquiryItem, ManagerTabKey, VenueKpisData } from "./types";
+import { venueRequestStage } from "@/lib/venue-request-stage";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 interface ManagerKpiDashboardProps {
@@ -21,9 +22,11 @@ interface ManagerKpiDashboardProps {
   loading: boolean;
   onSelectTab: (tab: ManagerTabKey) => void;
   activeTab: ManagerTabKey;
+  inquiries: InquiryItem[];
+  onOpenInquiry: (inquiry: InquiryItem) => void;
 }
 
-export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab }: ManagerKpiDashboardProps) {
+export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inquiries, onOpenInquiry }: ManagerKpiDashboardProps) {
   if (loading && !kpis) {
     return <LoadingSkeleton label="Loading venue KPIs and operational telemetry…" rows={4} compact />;
   }
@@ -175,15 +178,23 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab }: M
             </div>
 
             <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
-              <span className="kpi-metric-label">Pending Requests</span>
+              <span className="kpi-metric-label">Pending requests &amp; inquiries</span>
               <strong className="kpi-metric-value" style={{ fontSize: "1.35rem" }}>
                 {capacity.pendingRequestsCount}
               </strong>
               <span className="kpi-metric-sub" style={{ color: capacity.expiringHoldsCount > 0 ? "#b45309" : undefined }}>
                 {capacity.expiringHoldsCount} expiring &le; 24h
               </span>
+              <button type="button" className="text-link" onClick={() => onSelectTab("inquiries")}>Review inquiries &rarr;</button>
             </div>
           </div>
+          {inquiries.filter((inq) => capacity.pendingInquiryIds?.includes(inq.id)).slice(0, 3).map((inq) => (
+            <div key={inq.id} className="kpi-metric-card">
+              <strong>{inq.subject || "Venue inquiry"}</strong>
+              <span>{venueRequestStage(inq.bookingDecision, capacity.pendingInquiryBookings?.[inq.id], inq.hasQuote).label} · {venueRequestStage(inq.bookingDecision, capacity.pendingInquiryBookings?.[inq.id], inq.hasQuote).next}</span>
+              <button type="button" className="text-link" onClick={() => onOpenInquiry(inq)}>Open conversation &rarr;</button>
+            </div>
+          ))}
 
           {capacity.hallUtilization.length > 0 && (
             <div style={{ display: "grid", gap: "8px" }}>

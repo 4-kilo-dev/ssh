@@ -7,6 +7,7 @@ import type { SupportTicketItem } from "./types";
 interface AdminTicketsTabProps {
   tickets: SupportTicketItem[];
   ticketsLoading: boolean;
+  ticketsError: boolean;
   ticketStatusFilter: string;
   openTicketsCount: number;
   inProgressTicketsCount: number;
@@ -20,6 +21,7 @@ interface AdminTicketsTabProps {
 export function AdminTicketsTab({
   tickets,
   ticketsLoading,
+  ticketsError,
   ticketStatusFilter,
   openTicketsCount,
   inProgressTicketsCount,
@@ -74,6 +76,8 @@ export function AdminTicketsTab({
         <div style={{ padding: "3rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
           Loading support tickets...
         </div>
+      ) : ticketsError ? (
+        <p role="alert">Unable to load support tickets. Refresh data to try again.</p>
       ) : tickets.length === 0 ? (
         <div
           style={{

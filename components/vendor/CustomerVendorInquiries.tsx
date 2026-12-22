@@ -22,6 +22,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Heading, localCategory } from "./shared";
 import { inquiryHref, parseInquiryThreadId, venueInquiryThreadId } from "@/lib/inquiry-links";
+import { venueRequestStage } from "@/lib/venue-request-stage";
 
 interface CombinedThreadSummary {
   threadId: string;
@@ -502,6 +503,10 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const amountPaid = isVenue
     ? Number(activeBooking?.amountPaidEtb || 0)
     : Number(threadData.inquiry?.amountPaidEtb || 0);
+  const requestStage = isVenue ? venueRequestStage(
+    threadData.conversation.bookingDecision, activeBooking,
+    threadMessages.some((message) => Number(message.quotedTotalEtb) > 0)
+  ) : null;
   const directContact = isVenue
     ? threadData.venueContact
     : threadData.inquiry?.vendorPhone || threadData.inquiry?.vendorEmail
@@ -527,6 +532,7 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
           <div>
             <p className="eyebrow">{isVenue ? "Venue Conversation" : "Vendor Conversation"}</p>
             <h1 style={{ margin: 0 }}>{title}</h1>
+            {requestStage && <p className="small-note"><strong>{requestStage.label}</strong> · {requestStage.next}</p>}
             {!isVenue && threadData.inquiry?.eventDate && (
               <p className="small-note" style={{ margin: "4px 0 0" }}>
                 <CalendarDays size={13} style={{ display: "inline", marginRight: "4px" }} />

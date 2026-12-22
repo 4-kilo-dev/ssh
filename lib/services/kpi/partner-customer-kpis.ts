@@ -22,6 +22,7 @@ import {
 import { getEffectivePartnerSubscription } from "../subscription-guard";
 import { checkVenueAccess } from "../venue-staff-service";
 import { listVendors, listVendorsByOwner } from "../vendor-service";
+import { countPendingVenueRequests, pendingVenueConversations } from "../../venue-request-stage";
 
 export async function getVenueKpisForManager(venueId: string, callerId: string) {
   const access = await checkVenueAccess(venueId, callerId, "receptionist", true);
@@ -59,6 +60,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       .select({
         id: inquiryConversations.id,
         customerId: inquiryConversations.customerId,
+        bookingDecision: inquiryConversations.bookingDecision,
       })
       .from(inquiryConversations)
       .where(eq(inquiryConversations.venueId, venueId)),
@@ -157,7 +159,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   const upcomingEvents30dCount = activeBookings.filter(
     (b) => b.startTime.getTime() >= now.getTime() && b.startTime.getTime() <= thirtyDaysOut.getTime()
   ).length;
-  const pendingRequestsCount = venueBookings.filter((b) => b.status === "requested").length;
+  const pendingRequestsCount = countPendingVenueRequests(venueConvs, venueBookings);
   const expiringHoldsCount = venueBookings.filter(
     (b) =>
       b.status === "requested" &&
@@ -296,6 +298,10 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       upcomingEvents7dCount,
       upcomingEvents30dCount,
       pendingRequestsCount,
+      pendingInquiryIds: pendingVenueConversations(venueConvs, venueBookings).map((c) => c.id),
+      pendingInquiryBookings: Object.fromEntries(venueBookings
+        .filter((b) => b.inquiryConversationId && b.status === "requested")
+        .map((b) => [b.inquiryConversationId!, { status: b.status, holdStage: b.holdStage }])),
       expiringHoldsCount,
     },
     funnel: {

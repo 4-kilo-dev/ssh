@@ -11,6 +11,8 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { venueImage } from "@/lib/images";
 import { PageHeading } from "./shared";
+import { inquiryHref, venueInquiryThreadId } from "@/lib/inquiry-links";
+import { venueRequestStage } from "@/lib/venue-request-stage";
 
 interface CustomerEventKpis {
   countdown: {
@@ -68,18 +70,24 @@ export function MyEventDashboard() {
   const [loading, setLoading] = useState(true);
   const [kpis, setKpis] = useState<CustomerEventKpis>(emptyKpis);
   const [bookings, setBookings] = useState<any[]>([]);
+  const [inquiries, setInquiries] = useState<any[]>([]);
 
   const loadDashboard = useCallback((silent = false) => {
     if (!silent) setLoading(true);
     Promise.all([
       fetch("/api/my-event/kpis"),
       fetch("/api/bookings"),
+      fetch("/api/inquiries"),
     ])
-      .then(async ([kpiRes, bRes]) => {
+      .then(async ([kpiRes, bRes, iRes]) => {
         const kpiData = kpiRes.ok ? await kpiRes.json() : null;
         const bData = bRes.ok ? await bRes.json() : [];
         if (kpiData?.kpis) setKpis(kpiData.kpis);
         setBookings(Array.isArray(bData) ? bData : []);
+        if (iRes.ok) {
+          const data = await iRes.json();
+          setInquiries(Array.isArray(data) ? data : []);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -118,6 +126,16 @@ export function MyEventDashboard() {
   return (
     <div className="page-stack">
       <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
+      {inquiries.filter((inq) => inq.bookingDecision !== "declined" && !bookings.some((b) => b.inquiryConversationId === inq.id && b.status === "confirmed")).map((inq) => {
+        const booking = bookings.find((b) => b.inquiryConversationId === inq.id && b.status !== "cancelled");
+        const stage = venueRequestStage(inq.bookingDecision, booking, inq.hasQuote === true);
+        return <section className="card" key={inq.id} style={{ padding: "16px" }}>
+          <p className="eyebrow">Venue request</p>
+          <h2>{inq.venue?.name || inq.subject || "Venue inquiry"}</h2>
+          <p><strong>{stage.label}</strong> · {stage.next}</p>
+          <Link className="btn btn-secondary" href={inquiryHref(venueInquiryThreadId(inq.id))}>Open conversation <ArrowRight size={15} /></Link>
+        </section>;
+      })}
 
       <div className="my-event-actions" aria-label="Event planning actions">
         <Link className="btn btn-primary" href="/my-bookings">

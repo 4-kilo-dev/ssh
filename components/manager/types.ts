@@ -113,6 +113,7 @@ export interface InquiryItem {
   eventEndTime?: string | null;
   guestCount?: number;
   bookingDecision?: "pending" | "accepted" | "declined" | string;
+  hasQuote?: boolean;
   declineReason?: string | null;
   customer?: { id: string; name: string; phone?: string } | null;
   createdAt: string;
@@ -189,6 +190,8 @@ export interface VenueKpisData {
     upcomingEvents7dCount: number;
     upcomingEvents30dCount: number;
     pendingRequestsCount: number;
+    pendingInquiryIds?: string[];
+    pendingInquiryBookings?: Record<string, { status: string; holdStage?: string | null }>;
     expiringHoldsCount: number;
   };
   funnel: {

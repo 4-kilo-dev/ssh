@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { AdminPhoneResetCard, AdminResetLinkButton } from "./AdminResetLinkButton";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { activeSupportTickets, previewState } from "./preview-state";
 import type {
   Account,
   AuditLogItem,
@@ -45,8 +46,10 @@ interface AdminOverviewTabProps {
   venuesLoading: boolean;
   tickets: SupportTicketItem[];
   ticketsLoading: boolean;
+  ticketsError: boolean;
   auditLogs: AuditLogItem[];
   auditLoading: boolean;
+  auditError: boolean;
   updatingTicketId: string | null;
   switchTab: (tab: TabKey) => void;
   onUpdateTicket: (ticketId: string, newStatus: "open" | "in_progress" | "resolved") => void;
@@ -62,14 +65,20 @@ export function AdminOverviewTab({
   venuesLoading,
   tickets,
   ticketsLoading,
+  ticketsError,
   auditLogs,
   auditLoading,
+  auditError,
   updatingTicketId,
   switchTab,
   onUpdateTicket,
 }: AdminOverviewTabProps) {
   const openTicketsCount = overview?.ticketsByStatus?.open ?? 0;
   const inProgressTicketsCount = overview?.ticketsByStatus?.in_progress ?? 0;
+  const activeTickets = activeSupportTickets(tickets);
+  const queueState = previewState(ticketsLoading, ticketsError, activeTickets.length);
+  const activityState = previewState(auditLoading, auditError, auditLogs.length);
+  const queueMismatch = queueState === "empty" && openTicketsCount + inProgressTicketsCount > 0;
 
   const gmvDeltaPct =
     superAdminMetrics && superAdminMetrics.gmvPrev30dEtb > 0
@@ -130,7 +139,7 @@ export function AdminOverviewTab({
             <Building2 size={16} style={{ color: "var(--teal)" }} />
           </div>
           <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1 }}>
-            {overview?.venuesCount ?? 0}
+            {overview?.venuesCount ?? "—"}
           </div>
           <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
             Registered partners
@@ -153,7 +162,7 @@ export function AdminOverviewTab({
             <DoorOpen size={16} style={{ color: "var(--teal)" }} />
           </div>
           <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1 }}>
-            {overview?.hallsCount ?? 0}
+            {overview?.hallsCount ?? "—"}
           </div>
           <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>Active spaces</div>
         </div>
@@ -174,7 +183,7 @@ export function AdminOverviewTab({
             <Calendar size={16} style={{ color: "var(--teal)" }} />
           </div>
           <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1 }}>
-            {overview?.bookingsCount ?? 0}
+            {overview?.bookingsCount ?? "—"}
           </div>
           <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
             <span>Req: {overview?.bookingsByStatus?.requested ?? 0}</span> •{" "}
@@ -203,7 +212,7 @@ export function AdminOverviewTab({
             <Ticket size={16} style={{ color: "var(--teal)" }} />
           </div>
           <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1 }}>
-            {overview?.ticketsCount ?? 0}
+            {overview?.ticketsCount ?? "—"}
           </div>
           <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
             <span style={{ color: "#b45309", fontWeight: 600 }}>Open: {openTicketsCount}</span> •{" "}
@@ -229,7 +238,7 @@ export function AdminOverviewTab({
               <FileText size={16} style={{ color: "var(--teal)" }} />
             </div>
             <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--ink)", lineHeight: 1 }}>
-              {overview?.auditLogsCount ?? 0}
+              {overview?.auditLogsCount ?? "—"}
             </div>
             <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "6px" }}>
               Recorded actions
@@ -892,11 +901,13 @@ export function AdminOverviewTab({
               Ticket counts: <strong>{openTicketsCount}</strong> open · <strong>{inProgressTicketsCount}</strong> in
               progress. Full support ticket triage is managed by Super Admin.
             </div>
-          ) : ticketsLoading ? (
+          ) : queueState === "loading" ? (
             <div style={{ padding: "2rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
               Loading active tickets...
             </div>
-          ) : tickets.length === 0 ? (
+          ) : queueState === "failed" || queueMismatch ? (
+            <p role="alert">Unable to load the support queue. Refresh data to try again.</p>
+          ) : queueState === "empty" ? (
             <div
               style={{
                 padding: "2.5rem 1rem",
@@ -914,7 +925,7 @@ export function AdminOverviewTab({
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {tickets.slice(0, 3).map((t) => (
+              {activeTickets.slice(0, 3).map((t) => (
                 <div
                   key={t.id}
                   style={{
@@ -1052,11 +1063,13 @@ export function AdminOverviewTab({
                 </button>
               </div>
 
-              {auditLoading ? (
+              {activityState === "loading" ? (
                 <div style={{ padding: "1rem", textAlign: "center", color: "var(--muted)", fontSize: "12px" }}>
                   Loading activity...
                 </div>
-              ) : auditLogs.length === 0 ? (
+              ) : activityState === "failed" ? (
+                <p role="alert">Unable to load recent activity. Refresh data to try again.</p>
+              ) : activityState === "empty" ? (
                 <div style={{ padding: "1.5rem", textAlign: "center", color: "var(--muted)", fontSize: "12px" }}>
                   No activity recorded yet.
                 </div>

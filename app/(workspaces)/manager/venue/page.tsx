@@ -473,7 +473,7 @@ function ManagerVenueContent() {
       activeTab === "halls" || activeTab === "photos" || activeTab === "calendar" || activeTab === "all";
     const needsPackages = activeTab === "packages" || activeTab === "all";
     const needsBookings = activeTab === "calendar" || activeTab === "all";
-    const needsInquiries = activeTab === "inquiries" || activeTab === "all";
+    const needsInquiries = activeTab === "overview" || activeTab === "inquiries" || activeTab === "all";
     const needsStaff = activeTab === "staff" || activeTab === "all";
 
     if (needsHalls && !loaded.has("halls")) {
@@ -1542,7 +1542,8 @@ function ManagerVenueContent() {
 
           {/* Venue KPI Telemetry Dashboard */}
           {activeTab === "overview" && (
-            <ManagerKpiDashboard kpis={kpis} loading={kpisLoading} onSelectTab={switchTab} activeTab={activeTab} />
+            <ManagerKpiDashboard kpis={kpis} loading={kpisLoading} onSelectTab={switchTab} activeTab={activeTab}
+              inquiries={inquiries} onOpenInquiry={(inq) => { switchTab("inquiries"); handleSelectInquiry(inq); }} />
           )}
 
           <PartnerSubscriptionLockGate partnerType="venue" partnerId={venue.id}>

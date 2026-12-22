@@ -494,6 +494,7 @@ export function BookingRequestForm() {
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
+            <p className="muted">{t("dateRule", locale)}</p>
           </form>
         </FormState>
         <aside className="card booking-summary">

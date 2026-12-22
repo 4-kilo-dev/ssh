@@ -241,7 +241,7 @@ export function ManagerInquiriesTab({
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap", padding: "10px 12px", borderRadius: "8px", background: "var(--surface)", border: "1px solid var(--line)" }}>
                     <div>
                       <strong style={{ fontSize: "12px" }}>Respond to this booking request</strong>
-                      <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>Accept to continue planning, or decline if you cannot host it.</div>
+                      <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>Review the request and send a quote. Accepting lets the customer continue to checkout. A temporary hold begins at checkout.</div>
                     </div>
                     <div style={{ display: "flex", gap: "8px" }}>
                       <button type="button" className="btn btn-primary" disabled={decidingInquiry} onClick={() => onDecideInquiry("accepted")} style={{ padding: "7px 12px", fontSize: "12px" }}>

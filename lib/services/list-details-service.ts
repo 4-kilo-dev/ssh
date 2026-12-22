@@ -12,7 +12,7 @@
  * conversations the viewer participates in (super_admin sees metadata only).
  */
 
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   accounts,
@@ -324,6 +324,10 @@ export async function attachConversationDetails(
   }
 
   const nowMs = Date.now();
+  const quotedRows = participantIds.length ? await db.selectDistinct({ conversationId: inquiryMessages.conversationId })
+    .from(inquiryMessages)
+    .where(and(inArray(inquiryMessages.conversationId, participantIds), gt(inquiryMessages.quotedTotalEtb, 0))) : [];
+  const quotedIds = new Set(quotedRows.map((row) => row.conversationId));
   return list.map((c) => {
     const isParticipant = c.customerId === viewerId || managedVenueIds.has(c.venueId);
     const pairBookings = relatedBookingRows.filter(
@@ -350,6 +354,7 @@ export async function attachConversationDetails(
       venue: venueMap.get(c.venueId) ?? null,
       customer: customerMap.get(c.customerId) ?? null,
       eventCompleted,
+      ...(isParticipant ? { hasQuote: quotedIds.has(c.id) } : {}),
       ...(isParticipant
         ? {
             lastMessage: lastMessageMap.get(c.id) ?? null,
