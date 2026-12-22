@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useRouter } from "@/lib/nav";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Check, MapPin } from "lucide-react";
@@ -13,6 +13,7 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { venueImage } from "@/lib/images";
 import { PageHeading } from "./shared";
+import { inquiryHref, parseInquiryThreadId, venueInquiryReceiptHref } from "@/lib/inquiry-links";
 import { type PublicAvailabilityDay, readHallFree } from "./VenueDetails";
 
 interface ServerHall {
@@ -31,6 +32,15 @@ interface ServerPackage {
   priceEtb: number;
   description?: string | null;
   pricingModel?: "flat" | "per_guest";
+}
+
+function newSubmissionId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export function BookingRequestForm() {
@@ -57,6 +67,8 @@ export function BookingRequestForm() {
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const submission = useRef<{ fingerprint: string; id: string } | null>(null);
+  const submitting = useRef(false);
 
   useEffect(() => {
     if (account?.name && !customerName) {
@@ -222,7 +234,7 @@ export function BookingRequestForm() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!venue) return;
+    if (!venue || submitting.current) return;
     const next: Record<string, string> = {};
     if (!customerName.trim()) next.customer = t("enterName", locale);
     if (!eventDate) next.date = t("dateRequired", locale);
@@ -263,17 +275,25 @@ export function BookingRequestForm() {
       summaryLines.push(`• Notes: ${notes.trim()}`);
     }
 
+    const request = {
+      venueId: venue.id,
+      subject: `Booking request — ${venue.name} (${eventDate})`,
+      initialMessage: summaryLines.join("\n"),
+      eventDate,
+      guestCount,
+    };
+    const fingerprint = JSON.stringify(request);
+    if (submission.current?.fingerprint !== fingerprint) {
+      submission.current = { fingerprint, id: newSubmissionId() };
+    }
+    submitting.current = true;
     setStatus("loading");
     setMessage("");
     try {
       const res = await fetch("/api/inquiries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          venueId: venue.id,
-          subject: `Booking request — ${venue.name} (${eventDate})`,
-          initialMessage: summaryLines.join("\n"),
-        }),
+        body: JSON.stringify({ ...request, submissionId: submission.current.id }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -284,10 +304,11 @@ export function BookingRequestForm() {
         );
       }
 
+      if (typeof data.id !== "string" || !data.id) throw new Error("The request receipt could not be loaded. Check My inquiries before submitting again.");
       setStatus("success");
-      setMessage(t("bookingSubmitted", locale));
-      router.push(`/my-inquiries/${data.id}`);
+      router.replace(venueInquiryReceiptHref(data.id));
     } catch (err) {
+      submitting.current = false;
       setStatus("error");
       setMessage(
         err instanceof TypeError
@@ -518,7 +539,62 @@ export function BookingRequestForm() {
   );
 }
 
+function VenueInquiryReceipt({ threadId }: { threadId: string }) {
+  const { locale } = useDemo();
+  const { id, kind } = parseInquiryThreadId(threadId);
+  const [receipt, setReceipt] = useState<{
+    venue?: { name?: string }
+    subject?: string | null
+    eventDate?: string | null
+    guestCount?: number
+  } | null>(null);
+  const [unavailable, setUnavailable] = useState(kind !== "venue" || !id);
+
+  useEffect(() => {
+    if (kind !== "venue" || !id) { setUnavailable(true); return; }
+    const controller = new AbortController();
+    fetch(`/api/inquiries/${encodeURIComponent(id)}`, { signal: controller.signal, cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data?.conversation) setReceipt(data.conversation);
+        else setUnavailable(true);
+      })
+      .catch(() => { if (!controller.signal.aborted) setUnavailable(true); });
+    return () => controller.abort();
+  }, [id, kind]);
+
+  return <div className="page-stack narrow-form">
+    {!unavailable && <div className="success-hero">
+      <span className="success-mark"><Check size={25} aria-hidden="true" /></span>
+      <p className="eyebrow">Booking request receipt</p>
+      <h1>Booking request sent</h1>
+      <p>Your request was sent to the venue. Follow the conversation for a response.</p>
+    </div>}
+    <section className="card booking-summary">
+      {unavailable ? <h1>Receipt unavailable</h1> : <h2>Request receipt</h2>}
+      {id && <p>Reference: {id}</p>}
+      {receipt && <dl>
+        <div><dt>{t("venue", locale)}</dt><dd>{receipt.venue?.name || receipt.subject || "Venue"}</dd></div>
+        {receipt.eventDate && <div><dt>{t("date", locale)}</dt><dd>{formatDate(receipt.eventDate, locale)}</dd></div>}
+        {typeof receipt.guestCount === "number" && receipt.guestCount > 0 && <div><dt>{t("guests", locale)}</dt><dd>{formatNumber(receipt.guestCount, locale)}</dd></div>}
+      </dl>}
+      {unavailable && <p className="muted" role="status">Receipt details could not be loaded. Check My inquiries for your request before submitting again.</p>}
+      <div className="form-actions">
+        {kind === "venue" && id && !unavailable && <Link className="btn btn-primary" href={inquiryHref(threadId)}>Open Chat <ArrowRight size={16} aria-hidden="true" /></Link>}
+        <Link className="btn btn-secondary" href="/my-inquiries">My inquiries</Link>
+      </div>
+    </section>
+  </div>;
+}
+
 export function BookingSubmitted() {
+  const params = useSearchParams();
+  const inquiry = params.get("inquiry");
+  return inquiry ? <VenueInquiryReceipt key={inquiry} threadId={inquiry} /> : <BookingPaymentSubmitted />;
+}
+
+function BookingPaymentSubmitted() {
   const { locale } = useDemo();
   const params = useSearchParams();
   const router = useRouter();

@@ -15,13 +15,16 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { venueId, subject, initialMessage, attachmentUrl, faqId, eventDate, eventStartTime, eventEndTime, guestCount } = body;
+    const { venueId, subject, initialMessage, attachmentUrl, faqId, eventDate, eventStartTime, eventEndTime, guestCount, submissionId } = body;
 
     if (!venueId || !initialMessage) {
       return NextResponse.json(
         { error: "venueId and initialMessage are required" },
         { status: 400 }
       );
+    }
+    if (submissionId !== undefined && (typeof submissionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId))) {
+      return NextResponse.json({ error: "Invalid submission reference" }, { status: 400 });
     }
 
     const conv = await createConversation({
@@ -35,6 +38,7 @@ export async function POST(req: Request) {
       eventStartTime: typeof eventStartTime === "string" ? eventStartTime : null,
       eventEndTime: typeof eventEndTime === "string" ? eventEndTime : null,
       guestCount: Number.isFinite(Number(guestCount)) ? Number(guestCount) : 0,
+      submissionId,
     });
 
     return NextResponse.json(conv, { status: 201 });

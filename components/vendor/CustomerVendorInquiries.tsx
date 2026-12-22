@@ -21,6 +21,7 @@ import { t } from "@/lib/i18n";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Heading, localCategory } from "./shared";
+import { inquiryHref, parseInquiryThreadId, venueInquiryThreadId } from "@/lib/inquiry-links";
 
 interface CombinedThreadSummary {
   threadId: string;
@@ -53,7 +54,7 @@ export function CustomerInquiries() {
       const vendorData = vendorRes.ok ? await vendorRes.json() : { inquiries: [] };
 
       const vList: CombinedThreadSummary[] = (Array.isArray(venueData) ? venueData : []).map((c: any) => ({
-        threadId: `venue-${c.id}`,
+        threadId: venueInquiryThreadId(c.id),
         kind: "venue",
         title: c.venue?.name || c.subject || "Venue Inquiry",
         subtitle: c.subject || "Venue Chat",
@@ -166,7 +167,7 @@ export function CustomerInquiries() {
               </div>
               <div className="inquiry-row-side" style={{ display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-end" }}>
                 <StatusBadge status={item.status} locale={locale} />
-                <Link className="btn btn-primary" href={`/my-inquiries/${item.threadId}`}>
+                <Link className="btn btn-primary" href={inquiryHref(item.threadId)}>
                   Open Chat
                 </Link>
               </div>
@@ -183,8 +184,8 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
   const { locale } = useDemo();
   const isWeb = useNavBase() === "";
   const router = useRouter();
-  const isVenue = inquiryId.startsWith("venue-");
-  const rawId = isVenue ? inquiryId.slice(6) : inquiryId;
+  const { kind, id: rawId } = parseInquiryThreadId(inquiryId);
+  const isVenue = kind === "venue";
 
   const [loading, setLoading] = useState(true);
   const [threadData, setThreadData] = useState<any | null>(null);
@@ -229,6 +230,15 @@ export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
         ? `/api/inquiries/${encodeURIComponent(rawId)}`
         : `/api/vendor-inquiries/${encodeURIComponent(rawId)}`;
       const res = await fetch(endpoint);
+      if (!isVenue && res.status === 404 && !silent) {
+        // Older booking confirmations used the raw venue ID. Resolve those
+        // links once and replace them with the same URL shown in history.
+        const venueResponse = await fetch(`/api/inquiries/${encodeURIComponent(rawId)}`);
+        if (venueResponse.ok) {
+          router.replace(inquiryHref(venueInquiryThreadId(rawId)));
+          return;
+        }
+      }
       if (!res.ok) {
         if (!silent) setThreadData(null);
         return;

@@ -91,6 +91,7 @@ async function hasActiveConfirmedDealForConversation(
 }
 
 export interface CreateConversationInput {
+  submissionId?: string;
   venueId: string;
   customerId: string;
   subject?: string;
@@ -178,6 +179,7 @@ export async function createConversation(
     const [createdConv] = await tx
       .insert(inquiryConversations)
       .values({
+        ...(input.submissionId ? { id: input.submissionId } : {}),
         venueId: input.venueId,
         customerId: input.customerId,
         managerId: venue.managerId ?? null,
@@ -189,7 +191,17 @@ export async function createConversation(
         createdAt: now,
         updatedAt: autoReplied ? new Date(now.getTime() + 1) : now,
       })
+      .onConflictDoNothing({ target: inquiryConversations.id })
       .returning();
+
+    if (!createdConv) {
+      const [existing] = await tx.select().from(inquiryConversations)
+        .where(eq(inquiryConversations.id, input.submissionId!)).limit(1);
+      if (!existing || existing.customerId !== input.customerId || existing.venueId !== input.venueId) {
+        throw new Error("Submission reference could not be reused");
+      }
+      return { conv: existing, initialMsg: null };
+    }
 
     const [createdMsg] = await tx
       .insert(inquiryMessages)
@@ -218,6 +230,10 @@ export async function createConversation(
 
     return { conv: createdConv, initialMsg: createdMsg };
   });
+
+  // A retry of the same submission returns the original conversation without
+  // creating another message or sending another notification.
+  if (!initialMsg) return conv;
 
   if (mod.flagged) {
     await recordModerationFlag({
