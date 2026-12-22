@@ -548,7 +548,7 @@ body { font-size: 15px; line-height: 1.5; }
   .site-header .header-inner { grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; }
   .site-header .brand-mark { width: 28px; height: 28px; }
   .site-header .brand-lockup strong { font-size: 14px; }
-  .site-header .locale-select { width: 44px; max-width: 44px; font-size: 10px; }
+  .site-header .locale-select { width: 70px; max-width: 70px; font-size: 11px; }
   .site-header .header-icon-btn,
   .site-header .header-profile-pill,
   .site-header .header-signout-btn,

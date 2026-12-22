@@ -11,6 +11,7 @@ import {
 import { SiteHeader } from "./SiteHeader";
 import { VendorSidebar } from "@/components/vendor/VendorSidebar";
 import { ManagerSidebar } from "./ManagerSidebar";
+import { WorkspaceNavigation } from "./WorkspaceNavigation";
 
 export type WorkspaceVariant = "manager" | "vendor";
 
@@ -60,7 +61,10 @@ export function WorkspaceShell({
         className={`main-content site-wide-refresh ${cfg.mainClass}`}
         tabIndex={-1}
       >
-        {variant === "vendor" ? <div className="vendor-dashboard-layout"><VendorSidebar /><div className="vendor-dashboard-content">{children}</div></div> : <div className="vendor-dashboard-layout manager-dashboard-layout"><ManagerSidebar /><div className="vendor-dashboard-content">{children}</div></div>}
+        <div className={`vendor-dashboard-layout ${variant === "manager" ? "manager-dashboard-layout" : ""}`}>
+          <WorkspaceNavigation>{variant === "vendor" ? <VendorSidebar /> : <ManagerSidebar />}</WorkspaceNavigation>
+          <div className="vendor-dashboard-content">{children}</div>
+        </div>
       </main>
     </div>
   );

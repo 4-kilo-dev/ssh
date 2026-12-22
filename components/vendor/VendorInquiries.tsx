@@ -73,16 +73,6 @@ export function VendorInquiries() {
         description="Chat with event hosts, send formal price quotes, and Confirm Paid on customer transfers."
       />
 
-      {vendor?.id && (
-        <div id="faq-auto-replies">
-          <PartnerFaqManager
-            partnerType="vendor"
-            partnerId={vendor.id}
-            partnerName={vendor.name}
-          />
-        </div>
-      )}
-
       {inquiries.length === 0 ? (
         <section className="card" style={{ padding: "32px", textAlign: "center" }}>
           <MessageSquare size={28} style={{ margin: "0 auto 8px", opacity: 0.4 }} />
@@ -131,6 +121,11 @@ export function VendorInquiries() {
               </p>
             </article>
           ))}
+        </div>
+      )}
+      {vendor?.id && (
+        <div id="faq-auto-replies">
+          <PartnerFaqManager partnerType="vendor" partnerId={vendor.id} partnerName={vendor.name} />
         </div>
       )}
     </div>

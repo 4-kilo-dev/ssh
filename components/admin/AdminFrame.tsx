@@ -69,6 +69,24 @@ export function AdminFrame({
   onClearStatus,
   children,
 }: AdminFrameProps) {
+  const menuTrigger = React.useRef<HTMLButtonElement>(null);
+  const sidebar = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    sidebar.current?.querySelector<HTMLElement>("button, a")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+      if (event.key === "Tab") {
+        const items = Array.from(sidebar.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? []);
+        if (!items.length) return;
+        if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)?.focus(); }
+        else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); (previous || menuTrigger.current)?.focus(); };
+  }, [mobileSidebarOpen, setMobileSidebarOpen]);
   if (!loading && (!account || !isPlatformOps)) {
     return (
       <div style={{ maxWidth: 640, margin: "4rem auto", padding: "0 1.5rem" }}>
@@ -169,7 +187,8 @@ export function AdminFrame({
 
   return (
     <div className="admin-shell">
-      <aside className={`admin-frame-sidebar ${mobileSidebarOpen ? "is-open" : ""}`}>
+      <aside ref={sidebar} className={`admin-frame-sidebar ${mobileSidebarOpen ? "is-open" : ""}`}>
+        <button type="button" className="admin-mobile-close btn btn-secondary" onClick={() => setMobileSidebarOpen(false)}>Close menu</button>
         <div className="admin-frame-sidebar-header">
           <Link
             href="/admin"
@@ -327,8 +346,10 @@ export function AdminFrame({
       <header className="admin-frame-topbar">
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <button
+            ref={menuTrigger}
             type="button"
             className="mobile-nav-toggle btn btn-secondary"
+            aria-expanded={mobileSidebarOpen}
             onClick={() => setMobileSidebarOpen((v) => !v)}
             style={{ padding: "5px 8px" }}
             aria-label="Toggle navigation"
