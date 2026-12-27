@@ -42,12 +42,10 @@ export async function GET(
     const wallet = walletRows[0];
     const isCreditDelisted = Boolean(wallet && (!wallet.isCreditListed || wallet.balanceEtb <= 0));
 
-    let callerAccountId: string | null = null;
     let isAuthorizedStaff = false;
     if (getSessionTokenFromRequest(req)) {
       const auth = await authenticateSession(req);
       if (auth.account) {
-        callerAccountId = auth.account.id;
         isAuthorizedStaff =
           vendor.ownerId === auth.account.id ||
           auth.account.role === "super_admin" ||
@@ -65,15 +63,9 @@ export async function GET(
       return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
     }
 
-    const canSeeContact = isAuthorizedStaff || Boolean(callerAccountId);
-
-    const safeVendor = canSeeContact
-      ? vendor
-      : { ...vendor, phone: null, email: null };
-
     const faqs = await listPartnerFaqs("vendor", id);
 
-    return NextResponse.json({ vendor: safeVendor, faqs });
+    return NextResponse.json({ vendor, faqs });
   } catch (err: any) {
     console.error("[/api/vendors/[id]]", err);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
