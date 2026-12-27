@@ -8,7 +8,14 @@ import {
 } from "@/lib/auth/otp-delivery";
 import { resetRateLimits } from "@/lib/auth/rate-limit";
 import { createSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
-import { auditLogs, vendors, vendorInquiries, vendorInquiryMessages } from "@/lib/db/schema";
+import {
+  accounts,
+  auditLogs,
+  passwordResetTokens,
+  vendors,
+  vendorInquiries,
+  vendorInquiryMessages,
+} from "@/lib/db/schema";
 import { createAccountWithPassword, createAccount } from "@/lib/services/account-service";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { GET as meRoute } from "@/app/api/auth/me/route";
@@ -59,8 +66,8 @@ describe("Phase 2 — Forgot Password, Telegram OTP, Admin Reset Links, Change P
     await testDb.cleanup();
   });
 
-  beforeEach(() => {
-    resetRateLimits();
+  beforeEach(async () => {
+    await resetRateLimits();
   });
 
   afterEach(() => {
@@ -300,6 +307,69 @@ describe("Phase 2 — Forgot Password, Telegram OTP, Admin Reset Links, Change P
     );
     expect(lockedRes.status).toBe(400);
     expect((await lockedRes.json()).error).toMatch(/locked/i);
+  });
+
+  it("keeps the 5-attempt OTP cap when wrong guesses arrive in parallel", async () => {
+    const sent: OtpDeliveryInput[] = [];
+    setOtpDeliveryAdapterForTests({
+      async sendPasswordResetOtp(input) {
+        sent.push(input);
+        return { delivered: true, channel: "telegram_bot" };
+      },
+    });
+    await createAccountWithPassword({
+      name: "Parallel Guess User",
+      phone: "+251911770009",
+      role: "user",
+      telegramId: "900009",
+      password: "UserPassword123!",
+    });
+    await forgotPasswordRoute(
+      new Request("http://localhost/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.9.1" },
+        body: JSON.stringify({ phone: "+251911770009" }),
+      })
+    );
+    const realCode = sent[0].code;
+    const wrong = realCode === "000000" ? "111111" : "000000";
+
+    // 20 concurrent wrong guesses from different IPs.
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        resetPasswordRoute(
+          new Request("http://localhost/api/auth/reset-password", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-forwarded-for": `10.0.10.${i + 1}` },
+            body: JSON.stringify({ phone: "+251911770009", code: wrong, newPassword: "Nope12345678!" }),
+          })
+        )
+      )
+    );
+
+    const [owner] = await testDb.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(eq(accounts.phone, "+251911770009"))
+      .limit(1);
+    const [row] = await testDb.db
+      .select()
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.accountId, owner.id))
+      .orderBy(desc(passwordResetTokens.createdAt))
+      .limit(1);
+    expect(row.attemptCount).toBeLessThanOrEqual(row.maxAttempts);
+    expect(row.invalidatedAt).not.toBeNull();
+
+    // The real code no longer works once the cap is reached.
+    const realRes = await resetPasswordRoute(
+      new Request("http://localhost/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.9.99" },
+        body: JSON.stringify({ phone: "+251911770009", code: realCode, newPassword: "Nope12345678!" }),
+      })
+    );
+    expect(realRes.status).toBe(400);
   });
 
   it("issues Admin-assisted 15-min reset links with strict RBAC, consumes once, and preserves ops/super admin chat visibility", async () => {

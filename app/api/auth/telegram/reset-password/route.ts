@@ -10,7 +10,7 @@ const TG_RESET_LIMIT = 10;
 export async function POST(req: Request) {
   try {
     const ip = getClientIp(req);
-    const rate = checkRateLimit(`tg-reset:${ip}`, TG_RESET_LIMIT, TG_RESET_WINDOW_MS);
+    const rate = await checkRateLimit(`tg-reset:${ip}`, TG_RESET_LIMIT, TG_RESET_WINDOW_MS);
     if (!rate.allowed) {
       return NextResponse.json(
         { status: "error", error: "Too many attempts. Please try again later." },

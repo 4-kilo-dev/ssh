@@ -161,7 +161,11 @@ export async function GET(req: Request) {
       if (msg.includes("Receipt file not found")) {
         return NextResponse.json({ error: "Receipt file not found" }, { status: 404 });
       }
-      if (msg.includes("S3 storage is not configured") && process.env.VERCEL !== "1") {
+      if (
+        msg.includes("S3 storage is not configured") &&
+        process.env.VERCEL !== "1" &&
+        process.env.NODE_ENV !== "production"
+      ) {
         const localPath = path.resolve(process.cwd(), ".local-uploads", key);
         if (!existsSync(localPath)) {
           return NextResponse.json({ error: "Receipt file not found" }, { status: 404 });
@@ -183,7 +187,7 @@ export async function GET(req: Request) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load receipt";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[/api/uploads/receipt/file]", err);
+    return NextResponse.json({ error: "Failed to load receipt" }, { status: 500 });
   }
 }

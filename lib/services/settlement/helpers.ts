@@ -46,11 +46,12 @@ export function getBaseAppUrl(): string {
 }
 
 export function getWebhookSecret(): string {
-  return (
-    process.env.PAYMENT_WEBHOOK_SECRET ||
-    process.env.AUTH_SECRET ||
-    "yabota-dev-webhook-secret"
-  );
+  const configured = process.env.PAYMENT_WEBHOOK_SECRET || process.env.AUTH_SECRET;
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("PAYMENT_WEBHOOK_SECRET must be configured in production");
+  }
+  return "yabota-dev-webhook-secret";
 }
 
 export function validateNonNegativeInt(value: unknown, field: string): number {

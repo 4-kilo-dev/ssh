@@ -40,9 +40,11 @@ async function assertPartnerExistsAndCanManage(
   if (partnerType === "venue") {
     const [v] = await db.select({ id: venues.id }).from(venues).where(eq(venues.id, partnerId)).limit(1);
     if (!v) throw new Error("Venue not found");
-    const access = await checkVenueAccess(partnerId, callerId, "manager");
+    // Receiving accounts decide where customers send money, so changing them needs
+    // owner-tier access, matching venue payout accounts (settlement/payout-accounts.ts).
+    const access = await checkVenueAccess(partnerId, callerId, "owner");
     if (!access.authorized) {
-      throw new Error("Unauthorized: only venue owners, managers, or concierge staff can manage receiving accounts");
+      throw new Error("Unauthorized: only venue owners or concierge staff can manage receiving accounts");
     }
   } else {
     const [v] = await db.select().from(vendors).where(eq(vendors.id, partnerId)).limit(1);
@@ -182,6 +184,8 @@ export async function createPartnerReceivingAccount(
       receivingAccountId: created.id,
       provider: created.provider,
       bankName: created.bankName,
+      accountHolderName: created.accountHolderName,
+      accountNumber: created.accountNumber,
       isPrimary: created.isPrimary,
     },
   });
@@ -269,12 +273,25 @@ export async function updatePartnerReceivingAccount(
     return row;
   });
 
+  const detailFields = ["provider", "bankName", "accountHolderName", "accountNumber"] as const;
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  for (const field of detailFields) {
+    if (patch[field] !== undefined && patch[field] !== existing[field]) {
+      changes[field] = { from: existing[field], to: updated[field] };
+    }
+  }
+
   await logAuditEvent({
     actorId: input.callerId,
     action: "partner.receiving_account_updated",
     targetType: existing.partnerType,
     targetId: existing.partnerId,
-    metadata: { receivingAccountId: updated.id, isActive: updated.isActive },
+    metadata: {
+      receivingAccountId: updated.id,
+      isActive: updated.isActive,
+      isPrimary: updated.isPrimary,
+      changes,
+    },
   });
 
   return updated;
@@ -301,6 +318,11 @@ export async function deletePartnerReceivingAccount(accountId: string, callerId:
     action: "partner.receiving_account_deleted",
     targetType: existing.partnerType,
     targetId: existing.partnerId,
-    metadata: { receivingAccountId: accountId },
+    metadata: {
+      receivingAccountId: accountId,
+      provider: existing.provider,
+      accountHolderName: existing.accountHolderName,
+      accountNumber: existing.accountNumber,
+    },
   });
 }

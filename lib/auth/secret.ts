@@ -27,20 +27,19 @@ export function signTokenPayload(raw: string): string {
 }
 
 /**
- * Verifies an HMAC signature in constant time using `timingSafeEqual`.
- * Accepts both 64-hex (256-bit) signatures and legacy 16-hex (64-bit) dev signatures.
+ * Verifies a 64-hex HMAC-SHA256 signature in constant time using `timingSafeEqual`.
+ * Truncated 16-hex (64-bit) legacy signatures are no longer accepted.
  */
 export function verifyTokenSignature(raw: string, receivedSig: string): boolean {
   if (
     typeof receivedSig !== "string" ||
     !/^[0-9a-f]+$/i.test(receivedSig) ||
-    (receivedSig.length !== 64 && receivedSig.length !== 16)
+    receivedSig.length !== 64
   ) {
     return false;
   }
 
-  const fullHex = signTokenPayload(raw);
-  const expectedHex = receivedSig.length === 16 ? fullHex.slice(0, 16) : fullHex;
+  const expectedHex = signTokenPayload(raw);
 
   const expectedBuf = Buffer.from(expectedHex, "hex");
   const receivedBuf = Buffer.from(receivedSig.toLowerCase(), "hex");

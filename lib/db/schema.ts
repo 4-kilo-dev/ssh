@@ -1380,3 +1380,14 @@ export const partnerFaqs = pgTable(
 
 export type PartnerFaq = typeof partnerFaqs.$inferSelect;
 export type NewPartnerFaq = typeof partnerFaqs.$inferInsert;
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull().default(1),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("rate_limits_expires_at_idx").on(table.expiresAt)]
+);

@@ -13,7 +13,7 @@ const TG_PASS_LIMIT = 20;
 export async function POST(req: Request) {
   try {
     const ip = getClientIp(req);
-    const rate = checkRateLimit(`tg-pass:${ip}`, TG_PASS_LIMIT, TG_PASS_WINDOW_MS);
+    const rate = await checkRateLimit(`tg-pass:${ip}`, TG_PASS_LIMIT, TG_PASS_WINDOW_MS);
     if (!rate.allowed) {
       return NextResponse.json(
         { status: "error", error: "Too many attempts. Please try again later." },

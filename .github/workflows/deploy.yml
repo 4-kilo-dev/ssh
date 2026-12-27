@@ -9,6 +9,20 @@ jobs:
   test-and-build:
     name: Test & Typecheck
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: addisvenue
+          POSTGRES_PASSWORD: addisvenue
+          POSTGRES_DB: addisvenue_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U addisvenue -d addisvenue_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,6 +43,17 @@ jobs:
 
       - name: Run Typecheck
         run: pnpm typecheck
+
+      - name: Check ws-relay syntax
+        run: node --check ws-relay/server.mjs
+
+      - name: Run Vitest suite
+        env:
+          TEST_DATABASE_URL: postgres://addisvenue:addisvenue@localhost:5432/addisvenue_test
+          DATABASE_URL: postgres://addisvenue:addisvenue@localhost:5432/addisvenue_test
+          AUTH_SECRET: ci-test-auth-secret-32-chars-minimum
+          NODE_ENV: test
+        run: pnpm test
 
   deploy:
     name: Deploy to Production
@@ -99,10 +124,8 @@ jobs:
               }
               fs.writeFileSync(envPath, merged.join("\n") + "\n", { mode: 0o600 });
             '
-            rm -f /home/venue/addisvenue/TgPageRouter.tsx
             rm -rf /home/venue/addisvenue/.next/types
             /home/venue/deploy.sh
-            cd /home/venue/addisvenue && npx drizzle-kit migrate && pnpm db:seed
             node -e '
               const fs = require("fs");
               const { spawnSync } = require("child_process");
@@ -125,7 +148,7 @@ jobs:
               console.log("S3 env check:", { endpoint: Boolean(parsed.S3_ENDPOINT), accessKey: Boolean(parsed.S3_ACCESS_KEY), secretKey: Boolean(parsed.S3_SECRET_KEY), bucket: parsed.S3_BUCKET_NAME || null });
             '
             HEALTH_URL=$(grep -o 'http://[^ "'"'"']*health[^ "'"'"']*' /home/venue/deploy.sh | head -n 1)
-            HEALTH_URL=${HEALTH_URL:-http://localhost:3000/api/health}
+            HEALTH_URL=${HEALTH_URL:-http://127.0.0.1:3001/api/health}
             echo "Health URL: $HEALTH_URL"
             ok=0
             for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -138,4 +161,40 @@ jobs:
               echo "--- deploy.sh health lines ---"; grep -n -i -E "health|port|curl" /home/venue/deploy.sh || true
               echo "--- pm2 logs ---"; pm2 logs addisvenue --nostream --lines 40 || true
               exit 1
+            fi
+
+            echo "--- ws-relay sync & health check ---"
+            if [ -d /home/venue/ws-relay ] && [ -d /home/venue/addisvenue/ws-relay ]; then
+              RELAY_CHANGED=0
+              for f in server.mjs package.json Dockerfile; do
+                if [ -f "/home/venue/addisvenue/ws-relay/$f" ] && ! cmp -s "/home/venue/addisvenue/ws-relay/$f" "/home/venue/ws-relay/$f"; then
+                  echo "Syncing ws-relay/$f"
+                  cp "/home/venue/addisvenue/ws-relay/$f" "/home/venue/ws-relay/$f"
+                  RELAY_CHANGED=1
+                fi
+              done
+              RELAY_RUNNING=$(docker inspect -f '{{.State.Running}}' yabota-ws-relay 2>/dev/null || echo "false")
+              if [ "$RELAY_CHANGED" = "1" ] || [ "$RELAY_RUNNING" != "true" ]; then
+                echo "Rebuilding/restarting yabota-ws-relay only (--no-deps)..."
+                (cd /home/venue/ws-relay && docker compose up -d --build --no-deps ws-relay)
+              else
+                echo "ws-relay files unchanged and container running."
+              fi
+              ws_ok=0
+              for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                WS_BODY=$(curl -fsS --max-time 3 http://127.0.0.1:4001/health 2>/dev/null || true)
+                if echo "$WS_BODY" | grep -q '"pgConnected":true'; then
+                  echo "ws-relay healthy: $WS_BODY"
+                  ws_ok=1
+                  break
+                fi
+                sleep 3
+              done
+              if [ "$ws_ok" != "1" ]; then
+                echo "ws-relay health check failed!"
+                docker logs --tail 30 yabota-ws-relay 2>&1 || true
+                exit 1
+              fi
+            else
+              echo "Skipping ws-relay sync: /home/venue/ws-relay or source directory not found"
             fi

@@ -2,7 +2,7 @@
  * Booking Service — Phase 5 + Prepaid Credit & Two-Stage Hold
  */
 
-import { and, desc, eq, inArray, lte, notInArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import {
   accounts,
@@ -145,8 +145,12 @@ export async function releaseExpiredCheckoutHolds(): Promise<number> {
   const toCancelIds = expiredIds.filter((id) => !protectedSet.has(id));
   if (toCancelIds.length === 0) return 0;
 
+  let cancelledIds: string[] = [];
+
   await db.transaction(async (tx) => {
-    await tx
+    // Re-check every condition in the UPDATE itself: a payment may have been
+    // submitted (or the hold extended) between the reads above and this write.
+    const cancelled = await tx
       .update(bookings)
       .set({
         status: "cancelled",
@@ -154,12 +158,27 @@ export async function releaseExpiredCheckoutHolds(): Promise<number> {
         cancellationReason: "Checkout hold expired before payment submission",
         updatedAt: now,
       })
-      .where(inArray(bookings.id, toCancelIds));
+      .where(
+        and(
+          inArray(bookings.id, toCancelIds),
+          eq(bookings.status, "requested"),
+          eq(bookings.holdStage, "checkout_hold"),
+          lte(bookings.checkoutHoldExpiresAt, now),
+          sql`NOT EXISTS (
+            SELECT 1 FROM payment_transactions pt
+            WHERE pt.booking_id = "bookings"."id"
+              AND pt.status IN ('pending_verification', 'succeeded')
+          )`
+        )
+      )
+      .returning({ id: bookings.id });
+    cancelledIds = cancelled.map((c) => c.id);
+    if (cancelledIds.length === 0) return;
 
     const attached = await tx
       .select({ slotClaimId: bookingHalls.slotClaimId })
       .from(bookingHalls)
-      .where(inArray(bookingHalls.bookingId, toCancelIds));
+      .where(inArray(bookingHalls.bookingId, cancelledIds));
 
     const claimIds = attached.map((a) => a.slotClaimId);
     if (claimIds.length > 0) {
@@ -170,7 +189,7 @@ export async function releaseExpiredCheckoutHolds(): Promise<number> {
     }
   });
 
-  return toCancelIds.length;
+  return cancelledIds.length;
 }
 
 async function computeVenueBookingPricing(params: {
@@ -585,14 +604,13 @@ export async function initiateVenueCheckoutHold(input: {
         checkoutHoldExpiresAt: expiresAt,
       }
     );
-  } else if (
-    booking.status === "requested" &&
-    booking.holdStage !== "pending_verification"
-  ) {
+  } else if (booking.status === "requested" && booking.holdStage === "checkout_hold") {
+    // Re-opening checkout on a temporary hold keeps the original expiry while it is
+    // still running. Ordinary booking requests are left as they are: they already
+    // hold their slot, and turning them into an expiring hold would let an abandoned
+    // checkout cancel a request the customer made earlier.
     const nextExpires =
-      booking.holdStage === "checkout_hold" &&
-      booking.checkoutHoldExpiresAt &&
-      booking.checkoutHoldExpiresAt.getTime() > now.getTime()
+      booking.checkoutHoldExpiresAt && booking.checkoutHoldExpiresAt.getTime() > now.getTime()
         ? booking.checkoutHoldExpiresAt
         : expiresAt;
 

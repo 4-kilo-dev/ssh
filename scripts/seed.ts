@@ -117,6 +117,7 @@ async function upsertAccount(input: {
     .where(eq(accounts.phone, normalizedPhone))
     .limit(1);
 
+  const isNew = !acc;
   if (!acc) {
     [acc] = await db
       .insert(accounts)
@@ -144,7 +145,10 @@ async function upsertAccount(input: {
       .returning();
   }
 
-  if (input.password) {
+  // Only new accounts get the seed password. Overwriting existing passwords would
+  // reset real (including admin) accounts to a known password on every deploy,
+  // because the deploy workflow runs this seed against production.
+  if (input.password && isNew) {
     await setPassword(acc.id, input.password);
   }
 

@@ -40,6 +40,7 @@ import {
   validatePositiveInt,
 } from "./helpers";
 import { getPlatformSettings } from "./settings";
+import { normalizeOwnedReceiptUrl } from "../../storage/receipt-url";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
 import { randomUUID } from "node:crypto";
 
@@ -110,6 +111,7 @@ async function resolveReceivingAccountForPayment(
 export async function submitPaymentTransaction(
   input: SubmitPaymentInput
 ): Promise<SubmitPaymentResult> {
+  const receiptImageUrl = normalizeOwnedReceiptUrl(input.receiptImageUrl, input.callerId);
   const db = getDb();
   const [caller] = await db
     .select()
@@ -170,7 +172,7 @@ export async function submitPaymentTransaction(
       throw new Error("Unsupported payment transfer method");
     }
 
-    const referenceCode = normalizeSubmittedReference(input.referenceCode, input.receiptImageUrl);
+    const referenceCode = normalizeSubmittedReference(input.referenceCode, receiptImageUrl);
 
     const monetization = await resolvePartnerMonetizationConfig("venue", venue.id);
     const referencePriceEtb = Math.max(booking.subtotalEtb, venue.startingPriceEtb ?? 0);
@@ -232,17 +234,18 @@ export async function submitPaymentTransaction(
           platformFeeEtb: 0,
           netVenueAmountEtb: amountEtb,
           referenceCode,
-          receiptImageUrl: input.receiptImageUrl?.trim() || null,
+          receiptImageUrl: receiptImageUrl,
           receiptNote: input.receiptNote?.trim() || null,
           verificationDueAt,
           status: "pending_verification",
         })
         .returning();
 
+      // agreedTotalEtb stays on the payment row until a manager verifies it;
+      // verifyPaymentTransaction applies it to the booking on approval.
       await tx
         .update(bookings)
         .set({
-          agreedTotalEtb: Math.max(booking.agreedTotalEtb, agreedTotalEtb),
           holdStage: booking.status === "requested" ? "pending_verification" : booking.holdStage,
           checkoutHoldExpiresAt: null,
           verificationEscalatesAt:
@@ -323,7 +326,7 @@ export async function submitPaymentTransaction(
       throw new Error("Unsupported payment transfer method");
     }
 
-    const referenceCode = normalizeSubmittedReference(input.referenceCode, input.receiptImageUrl);
+    const referenceCode = normalizeSubmittedReference(input.referenceCode, receiptImageUrl);
 
     const monetization = await resolvePartnerMonetizationConfig("vendor", vendor.id);
     const referencePriceEtb = Math.max(
@@ -389,17 +392,17 @@ export async function submitPaymentTransaction(
           netVenueAmountEtb: amountEtb,
           targetReferenceId: inquiry.id,
           referenceCode,
-          receiptImageUrl: input.receiptImageUrl?.trim() || null,
+          receiptImageUrl: receiptImageUrl,
           receiptNote: input.receiptNote?.trim() || null,
           verificationDueAt,
           status: "pending_verification",
         })
         .returning();
 
+      // agreedTotalEtb stays on the payment row until the vendor verifies it.
       await tx
         .update(vendorInquiries)
         .set({
-          agreedTotalEtb: Math.max(inquiry.agreedTotalEtb, agreedTotalEtb),
           checkoutHoldExpiresAt: null,
           updatedAt: now,
         })
@@ -453,7 +456,7 @@ export async function submitPaymentTransaction(
   if (!provider || !ALLOWED_PROVIDERS.has(provider) || provider === "gateway_split") {
     throw new Error("provider must be a valid Ethiopian bank or Telebirr method");
   }
-  const referenceCode = normalizeSubmittedReference(input.referenceCode, input.receiptImageUrl);
+  const referenceCode = normalizeSubmittedReference(input.referenceCode, receiptImageUrl);
 
   if (input.purpose === "annual_subscription") {
     if (!input.partnerType || !input.partnerId) {
@@ -489,7 +492,7 @@ export async function submitPaymentTransaction(
         platformFeeEtb: amountEtb,
         netVenueAmountEtb: 0,
         referenceCode,
-        receiptImageUrl: input.receiptImageUrl?.trim() || null,
+        receiptImageUrl: receiptImageUrl,
         receiptNote: input.receiptNote?.trim() || null,
         status: "pending_verification",
       })
@@ -566,7 +569,7 @@ export async function submitPaymentTransaction(
         platformFeeEtb: amountEtb,
         netVenueAmountEtb: 0,
         referenceCode,
-        receiptImageUrl: input.receiptImageUrl?.trim() || null,
+        receiptImageUrl: receiptImageUrl,
         receiptNote: input.receiptNote?.trim() || null,
         status: "pending_verification",
       })
@@ -631,7 +634,7 @@ export async function submitPaymentTransaction(
         platformFeeEtb: amountEtb,
         netVenueAmountEtb: 0,
         referenceCode,
-        receiptImageUrl: input.receiptImageUrl?.trim() || null,
+        receiptImageUrl: receiptImageUrl,
         receiptNote: input.receiptNote?.trim() || null,
         status: "pending_verification",
       })
@@ -672,6 +675,29 @@ export interface VerifyPaymentInput {
   action: "approve" | "reject";
   rejectionReason?: string;
   overrideReason?: string;
+}
+
+/**
+ * Row-locks a payment inside a verification transaction and re-checks that it is
+ * still pending. Concurrent approve/reject calls serialize on this lock, so only
+ * the first one applies its side effects; later callers see the committed status.
+ */
+async function lockPendingPaymentInTx(
+  tx: Pick<ReturnType<typeof getDb>, "select">,
+  paymentId: string
+): Promise<void> {
+  const [locked] = await tx
+    .select({ status: paymentTransactions.status })
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.id, paymentId))
+    .limit(1)
+    .for("update");
+  if (!locked) {
+    throw new Error("Payment transaction not found");
+  }
+  if (locked.status !== "pending_verification") {
+    throw new Error(`Payment has already been processed (${locked.status})`);
+  }
 }
 
 export async function verifyPaymentTransaction(
@@ -779,6 +805,8 @@ export async function verifyPaymentTransaction(
       input.rejectionReason?.trim() || resolvedOverrideReason || "Rejected during verification";
 
     const rejected = await db.transaction(async (tx) => {
+      await lockPendingPaymentInTx(tx, payment.id);
+
       const [row] = await tx
         .update(paymentTransactions)
         .set({
@@ -798,7 +826,8 @@ export async function verifyPaymentTransaction(
           .select()
           .from(bookings)
           .where(eq(bookings.id, payment.bookingId))
-          .limit(1);
+          .limit(1)
+          .for("update");
 
         if (booking && booking.status === "requested") {
           const remainingActive = await tx
@@ -888,6 +917,8 @@ export async function verifyPaymentTransaction(
 
   // Approve / Confirm Paid
   const outcome = await db.transaction(async (tx) => {
+    await lockPendingPaymentInTx(tx, payment.id);
+
     let deductedCreditEtb = 0;
     let alertInfo: {
       partnerType: PartnerType;
@@ -910,7 +941,8 @@ export async function verifyPaymentTransaction(
         .select()
         .from(bookings)
         .where(eq(bookings.id, payment.bookingId))
-        .limit(1);
+        .limit(1)
+        .for("update");
       if (!booking) throw new Error("Booking not found");
 
       const newAmountPaid = booking.amountPaidEtb + payment.amountEtb;
@@ -966,7 +998,8 @@ export async function verifyPaymentTransaction(
         .select()
         .from(vendorInquiries)
         .where(eq(vendorInquiries.id, payment.vendorInquiryId))
-        .limit(1);
+        .limit(1)
+        .for("update");
       if (!inquiry) throw new Error("Vendor inquiry not found");
 
       const newAmountPaid = inquiry.amountPaidEtb + payment.amountEtb;
@@ -1040,7 +1073,8 @@ export async function verifyPaymentTransaction(
             eq(subscriptions.partnerId, payment.partnerId)
           )
         )
-        .limit(1);
+        .limit(1)
+        .for("update");
 
       const baseStart =
         existingSub && existingSub.currentPeriodEnd.getTime() > now.getTime()
@@ -1088,7 +1122,8 @@ export async function verifyPaymentTransaction(
           .select()
           .from(venues)
           .where(eq(venues.id, payment.partnerId))
-          .limit(1);
+          .limit(1)
+          .for("update");
         if (!v) throw new Error("Venue not found for boost activation");
 
         const baseMs = Math.max(now.getTime(), v.boostExpiresAt?.getTime() ?? 0);
@@ -1106,7 +1141,8 @@ export async function verifyPaymentTransaction(
           .select()
           .from(vendors)
           .where(eq(vendors.id, payment.partnerId))
-          .limit(1);
+          .limit(1)
+          .for("update");
         if (!vendorRow) throw new Error("Vendor not found for boost activation");
 
         const baseMs = Math.max(now.getTime(), vendorRow.boostExpiresAt?.getTime() ?? 0);

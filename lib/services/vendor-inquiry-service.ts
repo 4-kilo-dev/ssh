@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
+import { normalizeOwnedReceiptUrl } from "../storage/receipt-url";
 import {
   accounts,
   partnerCreditWallets,
@@ -231,6 +232,7 @@ export async function createVendorInquiry(input: {
   attachmentUrl?: string | null;
   faqId?: string | null;
 }): Promise<HydratedVendorInquiry> {
+  const attachmentUrl = normalizeOwnedReceiptUrl(input.attachmentUrl, input.customerId, "attachmentUrl");
   if (!UUID_RE.test(input.vendorId)) {
     throw new Error("Vendor not found");
   }
@@ -289,7 +291,7 @@ export async function createVendorInquiry(input: {
         inquiryId: inq.id,
         senderId: input.customerId,
         content: mod.finalContent,
-        attachmentUrl: input.attachmentUrl?.trim() || null,
+        attachmentUrl,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
         isAutoReply: false,
@@ -588,6 +590,7 @@ export async function sendVendorInquiryMessage(input: {
   quotedDepositEtb?: number | null;
   faqId?: string | null;
 }) {
+  const attachmentUrl = normalizeOwnedReceiptUrl(input.attachmentUrl, input.sender.id, "attachmentUrl");
   if (!UUID_RE.test(input.inquiryId)) {
     throw new Error("Inquiry not found");
   }
@@ -671,7 +674,7 @@ export async function sendVendorInquiryMessage(input: {
         inquiryId: row.id,
         senderId: input.sender.id,
         content: mod.finalContent,
-        attachmentUrl: input.attachmentUrl?.trim() || null,
+        attachmentUrl,
         quotedTotalEtb,
         quotedDepositEtb,
         moderationFlagged: mod.flagged,

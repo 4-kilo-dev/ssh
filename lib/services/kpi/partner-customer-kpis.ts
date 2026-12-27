@@ -23,6 +23,7 @@ import { getEffectivePartnerSubscription } from "../subscription-guard";
 import { checkVenueAccess } from "../venue-staff-service";
 import { listVendors, listVendorsByOwner } from "../vendor-service";
 import { countPendingVenueRequests, pendingVenueConversations } from "../../venue-request-stage";
+import { addDays, addisTime, todayInAddis } from "../venue-calendar-service";
 
 export async function getVenueKpisForManager(venueId: string, callerId: string) {
   const access = await checkVenueAccess(venueId, callerId, "receptionist", true);
@@ -103,8 +104,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
           .where(and(inArray(slotClaims.hallId, hallIds), eq(slotClaims.status, "active")))
       : [];
 
-  // 30-day hall utilization
-  const startWindowMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  // 30-day hall utilization, counted in Addis Ababa calendar days
+  const startWindowMs = addisTime(todayInAddis(now), 0).getTime();
   const endWindowMs = startWindowMs + 30 * 24 * 3600 * 1000;
   const hallDaysMap = new Map<string, Set<string>>();
   for (const h of venueHalls) {
@@ -116,11 +117,10 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     if (cEnd <= cStart) continue;
     const set = hallDaysMap.get(claim.hallId);
     if (!set) continue;
-    let cursor = new Date(cStart);
-    cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-    while (cursor.getTime() < cEnd) {
-      set.add(cursor.toISOString().slice(0, 10));
-      cursor = new Date(cursor.getTime() + 24 * 3600 * 1000);
+    let day = todayInAddis(new Date(cStart));
+    while (addisTime(day, 0).getTime() < cEnd) {
+      set.add(day);
+      day = addDays(day, 1);
     }
   }
 
@@ -146,8 +146,9 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   let eveningCount = 0;
   let fullDayCount = 0;
   for (const b of activeBookings) {
-    const startH = b.startTime.getUTCHours();
-    const endH = b.endTime.getUTCHours();
+    // Day parts are Addis Ababa local hours (UTC+3, no DST).
+    const startH = (b.startTime.getUTCHours() + 3) % 24;
+    const endH = (b.endTime.getUTCHours() + 3) % 24;
     if (endH <= 14 && startH < 13) morningCount += 1;
     else if (startH >= 14) eveningCount += 1;
     else fullDayCount += 1;
@@ -352,7 +353,7 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
   }
 
   const now = new Date();
-  const todayIso = now.toISOString().slice(0, 10);
+  const todayIso = todayInAddis(now);
   const [allRanked, categoryRanked, subRows, statementRows, paymentRows, inquiryRows, walletRows, effectiveSub] = await Promise.all([
     listVendors({ limit: 500 }),
     listVendors({ category: vendor.category, limit: 500 }),
@@ -480,7 +481,7 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
 export async function getCustomerEventKpis(callerId: string) {
   const db = getDb();
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfToday = addisTime(todayInAddis(now), 0);
   const twentyFourHoursOut = new Date(now.getTime() + 24 * 3600 * 1000);
 
   const [myBookings, myPayments, myConvs, myVendorInquiries] = await Promise.all([

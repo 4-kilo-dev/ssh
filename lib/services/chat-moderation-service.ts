@@ -86,6 +86,104 @@ const DIGIT_WORD_REGEX = new RegExp(
   "gi"
 );
 
+/**
+ * Structural ReDoS check for admin-supplied patterns. JavaScript regexes backtrack,
+ * so a repeated group that can match the same text in more than one way (a nested
+ * quantifier like `((a+))+` or an alternation like `(a|a)+`) takes exponential time
+ * on a crafted message and blocks the whole server process. This rejects:
+ * - any group repeated by an unbounded or large quantifier when the group contains
+ *   a quantifier or an alternation,
+ * - backreferences, and
+ * - more than three unbounded quantifiers in total (limits polynomial blow-up).
+ * Returns an error message, or null when the pattern is safe.
+ */
+function findUnsafeRegexConstruct(pattern: string): string | null {
+  type Group = { hasQuantifier: boolean; hasAlternation: boolean };
+  const stack: Group[] = [{ hasQuantifier: false, hasAlternation: false }];
+  let lastClosedGroup: Group | null = null;
+  let unboundedCount = 0;
+  let i = 0;
+
+  // Reads a quantifier at position i; returns its length and whether it repeats more than ~10 times.
+  const readQuantifier = (pos: number): { len: number; risky: boolean; unbounded: boolean } | null => {
+    const ch = pattern[pos];
+    if (ch === "*" || ch === "+") return { len: 1, risky: true, unbounded: true };
+    if (ch === "?") return { len: 1, risky: false, unbounded: false };
+    if (ch === "{") {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(pattern.slice(pos));
+      if (!m) return null;
+      const max = m[2] === undefined ? Number(m[1]) : m[3] === "" ? Infinity : Number(m[3]);
+      return { len: m[0].length, risky: max > 10, unbounded: max === Infinity };
+    }
+    return null;
+  };
+
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      if (/[1-9k]/.test(pattern[i + 1] ?? "")) return "backreferences are not allowed";
+      i += 2;
+      lastClosedGroup = null;
+    } else if (ch === "[") {
+      // Skip a character class, honoring escapes.
+      i += 1;
+      if (pattern[i] === "^") i += 1;
+      if (pattern[i] === "]") i += 1;
+      while (i < pattern.length && pattern[i] !== "]") i += pattern[i] === "\\" ? 2 : 1;
+      i += 1;
+      lastClosedGroup = null;
+    } else if (ch === "(") {
+      stack.push({ hasQuantifier: false, hasAlternation: false });
+      if (pattern[i + 1] !== "?") {
+        i += 1;
+      } else if (pattern.startsWith("(?<=", i) || pattern.startsWith("(?<!", i)) {
+        i += 4; // lookbehind
+      } else if (pattern[i + 2] === "<") {
+        const end = pattern.indexOf(">", i);
+        if (end === -1) return "invalid named group";
+        i = end + 1; // named group (?<name>
+      } else {
+        i += 3; // (?: (?= (?!
+      }
+      lastClosedGroup = null;
+      continue;
+    } else if (ch === ")") {
+      const closed = stack.pop();
+      if (!closed || stack.length === 0) return "unbalanced parentheses";
+      const parent = stack[stack.length - 1];
+      parent.hasQuantifier ||= closed.hasQuantifier;
+      parent.hasAlternation ||= closed.hasAlternation;
+      lastClosedGroup = closed;
+      i += 1;
+      continue;
+    } else if (ch === "|") {
+      stack[stack.length - 1].hasAlternation = true;
+      i += 1;
+      lastClosedGroup = null;
+      continue;
+    } else {
+      const q = readQuantifier(i);
+      if (q) {
+        if (q.unbounded) unboundedCount += 1;
+        if (q.risky && lastClosedGroup && (lastClosedGroup.hasQuantifier || lastClosedGroup.hasAlternation)) {
+          return "nested quantifiers or repeated alternations are not allowed";
+        }
+        stack[stack.length - 1].hasQuantifier = true;
+        i += q.len;
+        if (pattern[i] === "?" || pattern[i] === "+") i += 1; // lazy/possessive suffix
+        lastClosedGroup = null;
+        continue;
+      }
+      i += 1;
+      lastClosedGroup = null;
+    }
+  }
+
+  if (stack.length !== 1) return "unbalanced parentheses";
+  if (unboundedCount > 3) return "use at most three unbounded quantifiers (*, +, {n,})";
+  return null;
+}
+
 export function validateSafeModerationRegex(pattern: string): RegExp {
   const trimmed = pattern.trim();
   if (!trimmed) {
@@ -94,9 +192,9 @@ export function validateSafeModerationRegex(pattern: string): RegExp {
   if (trimmed.length > 200) {
     throw new Error("Regex pattern cannot exceed 200 characters");
   }
-  // Reject nested quantifiers / catastrophic backtracking constructs
-  if (/\([^)]*[+*][^)]*\)[+*{]/.test(trimmed) || /[+*]{2,}/.test(trimmed)) {
-    throw new Error("Unsafe regex pattern: nested quantifiers are not allowed");
+  const unsafe = findUnsafeRegexConstruct(trimmed);
+  if (unsafe || /[+*]{2,}/.test(trimmed)) {
+    throw new Error(`Unsafe regex pattern: ${unsafe ?? "nested quantifiers are not allowed"}`);
   }
   try {
     return new RegExp(trimmed, "i");

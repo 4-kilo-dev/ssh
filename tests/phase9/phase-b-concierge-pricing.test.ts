@@ -58,8 +58,8 @@ describe("Phase B — Concierge Onboarding, ops_admin Role & Three-Layer Pricing
   let testDb: TestDbInstance;
 
   beforeEach(async () => {
-    resetRateLimits();
     testDb = await setupTestDatabase();
+    await resetRateLimits();
   });
 
   it("provisions ops_admin by super_admin and enforces ops_admin security boundaries", async () => {

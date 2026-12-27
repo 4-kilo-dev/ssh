@@ -23,6 +23,8 @@ export interface CreateSlotBlockInput {
   startTime: Date;
   endTime: Date;
   reason?: string | null;
+  /** Links the block to what caused it, e.g. the inquiry whose decline locked the date. */
+  referenceId?: string | null;
 }
 
 /**
@@ -49,6 +51,7 @@ export async function createSlotBlock(input: CreateSlotBlockInput): Promise<Slot
     claimType: "block",
     reason: input.reason ?? "Manual off-platform block",
     createdById: input.managerId,
+    referenceId: input.referenceId ?? null,
   });
 
   await logAuditEvent({
@@ -108,6 +111,7 @@ export async function lockVenueDate(input: {
         startTime,
         endTime,
         reason: input.reason ?? "Full-day venue date lock",
+        referenceId: input.referenceId ?? null,
       }));
     } catch (err: any) {
       if (!String(err?.message || "").includes("overlapping active claim")) throw err;

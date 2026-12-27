@@ -22,7 +22,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const rate = checkRateLimit(
+    const rate = await checkRateLimit(
       `change-password:${auth.account.id}`,
       CHANGE_LIMIT,
       CHANGE_WINDOW_MS

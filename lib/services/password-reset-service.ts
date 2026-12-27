@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import {
   accounts,
@@ -192,16 +192,39 @@ export async function resetPasswordWithOtp(input: {
     throw new HttpError(400, "Invalid or expired reset code.");
   }
 
+  // Reserve one attempt atomically before checking the code. Concurrent guesses
+  // each take their own slot, so the attempt cap holds even under parallel requests.
+  const [reserved] = await db
+    .update(passwordResetTokens)
+    .set({ attemptCount: sql`${passwordResetTokens.attemptCount} + 1` })
+    .where(
+      and(
+        eq(passwordResetTokens.id, row.id),
+        sql`${passwordResetTokens.attemptCount} < ${passwordResetTokens.maxAttempts}`,
+        isNull(passwordResetTokens.usedAt),
+        isNull(passwordResetTokens.invalidatedAt)
+      )
+    )
+    .returning({
+      attemptCount: passwordResetTokens.attemptCount,
+      maxAttempts: passwordResetTokens.maxAttempts,
+    });
+
+  if (!reserved) {
+    throw new HttpError(
+      400,
+      "Reset code locked after too many failed attempts. Please request a new code."
+    );
+  }
+
   if (!verifyOtpHash(row.id, trimmedCode, row.codeHash)) {
-    const nextAttempts = row.attemptCount + 1;
-    const locked = nextAttempts >= row.maxAttempts;
-    await db
-      .update(passwordResetTokens)
-      .set({
-        attemptCount: nextAttempts,
-        ...(locked ? { invalidatedAt: now } : {}),
-      })
-      .where(eq(passwordResetTokens.id, row.id));
+    const locked = reserved.attemptCount >= reserved.maxAttempts;
+    if (locked) {
+      await db
+        .update(passwordResetTokens)
+        .set({ invalidatedAt: now })
+        .where(eq(passwordResetTokens.id, row.id));
+    }
 
     throw new HttpError(
       400,

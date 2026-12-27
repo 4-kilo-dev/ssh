@@ -6,6 +6,7 @@ import { createAccount, setPassword } from "@/lib/services/account-service";
 import { createSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { resetRateLimits } from "@/lib/auth/rate-limit";
 import { addDays, todayInAddis } from "@/lib/services/venue-calendar-service";
+import { releaseExpiredCheckoutHolds } from "@/lib/services/booking-service";
 import {
   bookings,
   notifications,
@@ -99,6 +100,12 @@ import { POST as uploadReceiptRoute } from "@/app/api/uploads/receipt/route";
 import { GET as getReceiptFileRoute } from "@/app/api/uploads/receipt/file/route";
 import { deleteFromS3 } from "@/lib/storage/s3";
 
+// Transfer reports require a receipt screenshot (commit a92b448), and the receipt
+// must be one the caller uploaded. Tests that are not about receipt storage use a
+// placeholder key under the caller's own prefix.
+const testReceiptUrl = (accountId: string) =>
+  `/api/uploads/receipt/file?key=${encodeURIComponent(`receipts/${accountId}/1-test-receipt.jpg`)}`;
+
 function authHeaders(token: string, json = true): Record<string, string> {
   const base: Record<string, string> = {
     cookie: `${SESSION_COOKIE_NAME}=${token}`,
@@ -111,8 +118,8 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
   let testDb: TestDbInstance;
 
   beforeEach(async () => {
-    resetRateLimits();
     testDb = await setupTestDatabase();
+    await resetRateLimits();
   });
 
   async function seedMarketplaceFixture(opts?: {
@@ -368,6 +375,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           agreedTotalEtb: 200000,
           amountEtb: 50000,
           referenceCode: "FT-200K-BOOK1",
+          receiptImageUrl: testReceiptUrl(f.customerA.id),
         }),
       })
     );
@@ -407,6 +415,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           agreedTotalEtb: 200000,
           amountEtb: 150000,
           referenceCode: "FT-200K-BAL1",
+          receiptImageUrl: testReceiptUrl(f.customerA.id),
         }),
       })
     );
@@ -462,6 +471,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           agreedTotalEtb: 200000,
           amountEtb: 60000,
           referenceCode: "FT-200K-BOOK2",
+          receiptImageUrl: testReceiptUrl(f.customerB.id),
         }),
       })
     );
@@ -535,6 +545,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           partnerId: f.venue.id,
           amountEtb: 3000,
           referenceCode: "TOPUP-TOO-SMALL-SELF",
+          receiptImageUrl: testReceiptUrl(f.manager.id),
         }),
       })
     );
@@ -552,6 +563,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           partnerId: f.venue.id,
           amountEtb: 3000,
           referenceCode: "TOPUP-PARTIAL-3000",
+          receiptImageUrl: testReceiptUrl(f.opsAdmin.id),
         }),
       })
     );
@@ -591,6 +603,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           partnerId: f.venue.id,
           amountEtb: 2000,
           referenceCode: "TOPUP-RELIST-2000",
+          receiptImageUrl: testReceiptUrl(f.manager.id),
         }),
       })
     );
@@ -658,6 +671,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           agreedTotalEtb: 150000,
           amountEtb: 50000,
           referenceCode: "FT-LOW-FLOOR",
+          receiptImageUrl: testReceiptUrl(f.customerA.id),
         }),
       })
     );
@@ -678,6 +692,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
               agreedTotalEtb: 200000,
               amountEtb: 50000,
               referenceCode: "FT-UP-1",
+              receiptImageUrl: testReceiptUrl(f.customerA.id),
             }),
           })
         )
@@ -707,6 +722,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
               agreedTotalEtb: 250000,
               amountEtb: 200000,
               referenceCode: "FT-UP-2",
+              receiptImageUrl: testReceiptUrl(f.customerA.id),
             }),
           })
         )
@@ -775,6 +791,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           agreedTotalEtb: 72000,
           amountEtb: 20000,
           referenceCode: "TB-CAT-LOW",
+          receiptImageUrl: testReceiptUrl(f.customerA.id),
         }),
       })
     );
@@ -886,6 +903,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           agreedTotalEtb: 100000,
           amountEtb: 25000,
           referenceCode: "FT-SLA-TEST",
+          receiptImageUrl: testReceiptUrl(f.customerB.id),
         }),
       })
     );
@@ -989,6 +1007,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
               agreedTotalEtb: 200000,
               amountEtb: 50000,
               referenceCode: "FT-CANCEL-TEST",
+              receiptImageUrl: testReceiptUrl(f.customerA.id),
             }),
           })
         )
@@ -1108,6 +1127,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
           partnerId: f.venue.id,
           amountEtb: 12000,
           referenceCode: "SUB-RENEW-2026",
+          receiptImageUrl: testReceiptUrl(f.manager.id),
         }),
       })
     );
@@ -1330,6 +1350,7 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
             agreedTotalEtb: 100000,
             amountEtb: 30000,
             referenceCode: `TB-VEND-${idx}`,
+            receiptImageUrl: testReceiptUrl(tok === f.custAToken ? f.customerA.id : f.customerB.id),
           }),
         })
       );
@@ -1526,5 +1547,284 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
       fetchSpy.mockRestore();
       vi.unstubAllEnvs();
     }
+  });
+
+  it("applies a payment approval at most once when two approvals race (subscription + booking)", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 200000 });
+
+    // Annual subscription: two concurrent Ops approvals must extend the period once.
+    const [subBefore] = await testDb.db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.partnerType, "venue"), eq(subscriptions.partnerId, f.venue.id)))
+      .limit(1);
+
+    const subPay = (
+      await (
+        await submitPaymentRoute(
+          new NextRequest("http://localhost/api/payments", {
+            method: "POST",
+            headers: authHeaders(f.managerToken),
+            body: JSON.stringify({
+              purpose: "annual_subscription",
+              provider: "cbe",
+              partnerType: "venue",
+              partnerId: f.venue.id,
+              amountEtb: 12000,
+              referenceCode: "SUB-RACE-1",
+              receiptImageUrl: testReceiptUrl(f.manager.id),
+            }),
+          })
+        )
+      ).json()
+    ).payment;
+
+    const approveSub = () =>
+      verifyPaymentRoute(
+        new NextRequest(`http://localhost/api/payments/${subPay.id}/verify`, {
+          method: "POST",
+          headers: authHeaders(f.opsToken),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ id: subPay.id }) }
+      );
+    const subStatuses = (await Promise.all([approveSub(), approveSub()])).map((r) => r.status);
+    expect(subStatuses.filter((s) => s === 200)).toHaveLength(1);
+
+    const [subAfter] = await testDb.db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.partnerType, "venue"), eq(subscriptions.partnerId, f.venue.id)))
+      .limit(1);
+    const yearMs = 365 * 24 * 3600 * 1000;
+    const base = subBefore && subBefore.currentPeriodEnd.getTime() > Date.now()
+      ? subBefore.currentPeriodEnd.getTime()
+      : Date.now();
+    // Extended by one year, not two (allow a minute of clock slack).
+    expect(subAfter.currentPeriodEnd.getTime() - base).toBeLessThan(yearMs + 60_000);
+
+    // Booking deposit: two concurrent manager approvals must count the money once.
+    const day = addDays(todayInAddis(), 50);
+    const booking = await (
+      await createBookingRoute(
+        new Request("http://localhost/api/bookings", {
+          method: "POST",
+          headers: authHeaders(f.custAToken),
+          body: JSON.stringify({
+            venueId: f.venue.id,
+            hallIds: [f.hall.id],
+            startTime: `${day}T10:00:00Z`,
+            endTime: `${day}T18:00:00Z`,
+            guestCount: 150,
+          }),
+        })
+      )
+    ).json();
+
+    const bookPay = (
+      await (
+        await submitPaymentRoute(
+          new NextRequest("http://localhost/api/payments", {
+            method: "POST",
+            headers: authHeaders(f.custAToken),
+            body: JSON.stringify({
+              purpose: "booking_deposit",
+              provider: "cbe",
+              bookingId: booking.id,
+              receivingAccountId: f.venueReceivingAccount.id,
+              agreedTotalEtb: 200000,
+              amountEtb: 50000,
+              referenceCode: "FT-RACE-1",
+              receiptImageUrl: testReceiptUrl(f.customerA.id),
+            }),
+          })
+        )
+      ).json()
+    ).payment;
+
+    const approveBooking = () =>
+      verifyPaymentRoute(
+        new NextRequest(`http://localhost/api/payments/${bookPay.id}/verify`, {
+          method: "POST",
+          headers: authHeaders(f.managerToken),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ id: bookPay.id }) }
+      );
+    const bookStatuses = (await Promise.all([approveBooking(), approveBooking()])).map(
+      (r) => r.status
+    );
+    expect(bookStatuses.filter((s) => s === 200)).toHaveLength(1);
+
+    const [bookingAfter] = await testDb.db
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, booking.id))
+      .limit(1);
+    expect(bookingAfter.amountPaidEtb).toBe(50000);
+    expect(bookingAfter.status).toBe("confirmed");
+  });
+
+  it("does not persist a customer's agreed total on the booking until the payment is verified", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 200000 });
+    const day = addDays(todayInAddis(), 55);
+    const booking = await (
+      await createBookingRoute(
+        new Request("http://localhost/api/bookings", {
+          method: "POST",
+          headers: authHeaders(f.custAToken),
+          body: JSON.stringify({
+            venueId: f.venue.id,
+            hallIds: [f.hall.id],
+            startTime: `${day}T10:00:00Z`,
+            endTime: `${day}T18:00:00Z`,
+            guestCount: 150,
+          }),
+        })
+      )
+    ).json();
+
+    const [before] = await testDb.db
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, booking.id))
+      .limit(1);
+
+    const payRes = await submitPaymentRoute(
+      new NextRequest("http://localhost/api/payments", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({
+          purpose: "booking_deposit",
+          provider: "cbe",
+          bookingId: booking.id,
+          receivingAccountId: f.venueReceivingAccount.id,
+          agreedTotalEtb: 5_000_000,
+          amountEtb: 50000,
+          referenceCode: "FT-INFLATED-1",
+          receiptImageUrl: testReceiptUrl(f.customerA.id),
+        }),
+      })
+    );
+    expect(payRes.status).toBe(201);
+    const payment = (await payRes.json()).payment;
+    expect(payment.agreedTotalEtb).toBe(5_000_000);
+
+    const [after] = await testDb.db
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, booking.id))
+      .limit(1);
+    expect(after.agreedTotalEtb).toBe(before.agreedTotalEtb);
+  });
+
+  it("only accepts receipt and attachment URLs the caller uploaded", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 200000 });
+    const day = addDays(todayInAddis(), 60);
+    const booking = await (
+      await createBookingRoute(
+        new Request("http://localhost/api/bookings", {
+          method: "POST",
+          headers: authHeaders(f.custBToken),
+          body: JSON.stringify({
+            venueId: f.venue.id,
+            hallIds: [f.hall.id],
+            startTime: `${day}T10:00:00Z`,
+            endTime: `${day}T18:00:00Z`,
+            guestCount: 150,
+          }),
+        })
+      )
+    ).json();
+
+    const submitWithReceipt = (receiptImageUrl: string) =>
+      submitPaymentRoute(
+        new NextRequest("http://localhost/api/payments", {
+          method: "POST",
+          headers: authHeaders(f.custBToken),
+          body: JSON.stringify({
+            purpose: "booking_deposit",
+            provider: "cbe",
+            bookingId: booking.id,
+            receivingAccountId: f.venueReceivingAccount.id,
+            agreedTotalEtb: 200000,
+            amountEtb: 50000,
+            receiptImageUrl,
+          }),
+        })
+      );
+
+    // Customer B cannot claim customer A's receipt key (would grant read access to it).
+    expect((await submitWithReceipt(testReceiptUrl(f.customerA.id))).status).toBe(403);
+    // External URLs and data URLs are rejected.
+    expect((await submitWithReceipt("https://evil.example/receipt.jpg")).status).toBe(400);
+    expect((await submitWithReceipt("data:image/png;base64,AAAA")).status).toBe(400);
+    // The caller's own upload is accepted.
+    expect((await submitWithReceipt(testReceiptUrl(f.customerB.id))).status).toBe(201);
+
+    // Chat attachments follow the same rule.
+    const inq = (
+      await (
+        await createVendorInquiryRoute(
+          new NextRequest("http://localhost/api/vendor-inquiries", {
+            method: "POST",
+            headers: authHeaders(f.custBToken),
+            body: JSON.stringify({ vendorId: f.vendor.id, eventDate: day, detail: "Photos please" }),
+          })
+        )
+      ).json()
+    ).inquiry;
+    const sendAttachment = (attachmentUrl: string) =>
+      sendVendorMessageRoute(
+        new NextRequest(`http://localhost/api/vendor-inquiries/${inq.id}/messages`, {
+          method: "POST",
+          headers: authHeaders(f.custBToken),
+          body: JSON.stringify({ content: "See attached", attachmentUrl }),
+        }),
+        { params: Promise.resolve({ id: inq.id }) }
+      );
+    expect((await sendAttachment("https://evil.example/x.png")).status).toBe(400);
+    expect((await sendAttachment(testReceiptUrl(f.customerA.id))).status).toBe(403);
+    expect((await sendAttachment(testReceiptUrl(f.customerB.id))).status).toBe(201);
+  });
+
+  it("does not cancel an existing booking request when its checkout is abandoned", async () => {
+    const f = await seedMarketplaceFixture({ venuePriceEtb: 200000 });
+    const day = addDays(todayInAddis(), 65);
+    const booking = await (
+      await createBookingRoute(
+        new Request("http://localhost/api/bookings", {
+          method: "POST",
+          headers: authHeaders(f.custAToken),
+          body: JSON.stringify({
+            venueId: f.venue.id,
+            hallIds: [f.hall.id],
+            startTime: `${day}T10:00:00Z`,
+            endTime: `${day}T18:00:00Z`,
+            guestCount: 150,
+          }),
+        })
+      )
+    ).json();
+
+    // Customer opens the deposit screen for the existing request, then leaves.
+    const holdRes = await initiateCheckoutHoldRoute(
+      new Request("http://localhost/api/payments/checkout-hold", {
+        method: "POST",
+        headers: authHeaders(f.custAToken),
+        body: JSON.stringify({ partnerType: "venue", bookingId: booking.id }),
+      })
+    );
+    expect(holdRes.status).toBe(201);
+
+    // Well past any hold window.
+    await testDb.db
+      .update(bookings)
+      .set({ checkoutHoldExpiresAt: new Date(Date.now() - 3600_000) })
+      .where(eq(bookings.id, booking.id));
+    await releaseExpiredCheckoutHolds();
+
+    const [after] = await testDb.db.select().from(bookings).where(eq(bookings.id, booking.id)).limit(1);
+    expect(after.status).toBe("requested");
   });
 });

@@ -44,12 +44,12 @@ export async function POST(req: Request) {
     }
 
     const ip = getClientIp(req);
-    const phoneRate = checkRateLimit(
+    const phoneRate = await checkRateLimit(
       `register:${ip}:${normalizedPhone}`,
       REGISTER_PHONE_LIMIT,
       REGISTER_WINDOW_MS
     );
-    const ipRate = checkRateLimit(`register-ip:${ip}`, REGISTER_IP_LIMIT, REGISTER_WINDOW_MS);
+    const ipRate = await checkRateLimit(`register-ip:${ip}`, REGISTER_IP_LIMIT, REGISTER_WINDOW_MS);
     if (!phoneRate.allowed || !ipRate.allowed) {
       const retryAfter = Math.max(phoneRate.retryAfterSeconds, ipRate.retryAfterSeconds);
       return NextResponse.json(

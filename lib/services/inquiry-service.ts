@@ -4,6 +4,7 @@
 
 import { eq, asc, desc, and, ne, isNull, inArray } from "drizzle-orm";
 import { getDb } from "../db/client";
+import { normalizeOwnedReceiptUrl } from "../storage/receipt-url";
 import {
   accounts,
   bookings,
@@ -26,7 +27,8 @@ import {
   publishChatRealtimeEvent,
   resolveVenueStaffRecipientIds,
 } from "../realtime/notify";
-import { assertPartnerSubscriptionUnlocked } from "./subscription-guard";
+import { assertPartnerSubscriptionUnlocked, assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
+import { isValidDateString } from "./venue-calendar-service";
 import {
   getActivePartnerFaqForAutoReply,
   resolveVenueAutoReplySenderId,
@@ -127,6 +129,7 @@ export interface GetConversationMessagesInput {
 export async function createConversation(
   input: CreateConversationInput
 ): Promise<InquiryConversation & { moderationWarning?: string | null }> {
+  const attachmentUrl = normalizeOwnedReceiptUrl(input.attachmentUrl, input.customerId, "attachmentUrl");
   const trimmedMessage = input.initialMessage?.trim();
   if (!trimmedMessage) {
     throw new Error("Message content cannot be empty or blank");
@@ -209,7 +212,7 @@ export async function createConversation(
         conversationId: createdConv.id,
         senderId: input.customerId,
         content: mod.finalContent,
-        attachmentUrl: input.attachmentUrl?.trim() || null,
+        attachmentUrl,
         moderationFlagged: mod.flagged,
         moderationWarningCode: mod.warningCode,
         isAutoReply: false,
@@ -317,6 +320,12 @@ export async function decideInquiryBooking(input: {
   if (lockDate && !conversation.eventDate) {
     throw new Error("This inquiry does not include an event date to lock");
   }
+  if (lockDate) {
+    // Check up front what would make the date lock fail, so the decline isn't
+    // saved while the date stays open (the lock runs after the decision commits).
+    if (!isValidDateString(conversation.eventDate!)) throw new Error("Invalid event date");
+    await assertPartnerSubscriptionUnlockedForAccount("venue", conversation.venueId, input.managerId);
+  }
 
   const updated = await db.transaction(async (tx) => {
     const [saved] = await tx
@@ -397,6 +406,7 @@ export async function decideInquiryBooking(input: {
 export async function sendMessage(
   input: SendMessageInput
 ): Promise<InquiryMessage & { moderationWarning?: string | null }> {
+  const attachmentUrl = normalizeOwnedReceiptUrl(input.attachmentUrl, input.senderId, "attachmentUrl");
   const trimmed = input.content?.trim();
   if (!trimmed) {
     throw new Error("Message content cannot be empty or blank");
@@ -475,7 +485,7 @@ export async function sendMessage(
         conversationId: input.conversationId,
         senderId: input.senderId,
         content: mod.finalContent,
-        attachmentUrl: input.attachmentUrl?.trim() || null,
+        attachmentUrl,
         quotedTotalEtb,
         quotedDepositEtb,
         moderationFlagged: mod.flagged,

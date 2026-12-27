@@ -25,12 +25,12 @@ export async function POST(req: Request) {
 
     const ip = getClientIp(req);
     const phoneKey = normalizeEthiopianPhone(rawPhone) ?? rawPhone;
-    const phoneRate = checkRateLimit(
+    const phoneRate = await checkRateLimit(
       `forgot-password:${ip}:${phoneKey}`,
       FORGOT_PHONE_LIMIT,
       FORGOT_WINDOW_MS
     );
-    const ipRate = checkRateLimit(
+    const ipRate = await checkRateLimit(
       `forgot-password-ip:${ip}`,
       FORGOT_IP_LIMIT,
       FORGOT_WINDOW_MS

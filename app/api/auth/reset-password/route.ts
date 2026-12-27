@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     const targetKey = token
       ? `token:${token.slice(0, 16)}`
       : `phone:${normalizeEthiopianPhone(phone) ?? phone}`;
-    const rate = checkRateLimit(
+    const rate = await checkRateLimit(
       `reset-password:${ip}:${targetKey}`,
       RESET_LIMIT,
       RESET_WINDOW_MS

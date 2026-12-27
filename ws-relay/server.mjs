@@ -157,7 +157,13 @@ async function connectPostgresListener() {
       }
 
       if (targets.length > 0) {
-        broadcastToChannels(targets, event);
+        // Routing fields (who the event is for) are only needed here. Sending them on
+        // would tell every public:catalog listener which account just booked.
+        const outgoing =
+          event.type === "data.changed"
+            ? { type: event.type, domains: event.domains, venueId: event.venueId, vendorId: event.vendorId, ts: event.ts }
+            : event;
+        broadcastToChannels(targets, outgoing);
       }
     } catch (err) {
       console.error("[ws-relay] failed to parse pg notification:", err);
@@ -236,6 +242,8 @@ server.on("upgrade", (req, socket, head) => {
     ws.accountId = claims.accountId;
     ws.subscribedChannels = claims.allowedChannels;
     ws.isAlive = true;
+    // Jitter spreads reconnects so clients don't all return at once.
+    ws.expiresAt = Date.now() + MAX_SOCKET_LIFETIME_MS + Math.floor(Math.random() * 60_000);
 
     for (const ch of claims.allowedChannels) {
       subscribeSocket(ws, ch);
@@ -293,11 +301,23 @@ wss.on("connection", (ws) => {
   });
 });
 
+// Channel access is checked only when the ticket is issued. Closing each socket after
+// a fixed lifetime makes clients fetch a fresh ticket (both web clients reconnect and
+// catch up automatically), so removed staff or revoked sessions lose access within
+// this window instead of keeping it for the life of the socket.
+const MAX_SOCKET_LIFETIME_MS = Number(process.env.WS_MAX_SOCKET_LIFETIME_MS) || 15 * 60_000;
+
 const heartbeat = setInterval(() => {
+  const now = Date.now();
   for (const ws of wss.clients) {
     if (ws.isAlive === false) {
       unsubscribeAll(ws);
       ws.terminate();
+      continue;
+    }
+    if (ws.expiresAt && now >= ws.expiresAt) {
+      unsubscribeAll(ws);
+      ws.close(4001, "Ticket lifetime exceeded; reconnect with a new ticket");
       continue;
     }
     ws.isAlive = false;

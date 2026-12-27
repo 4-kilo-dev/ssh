@@ -25,7 +25,7 @@ import {
 import { getAccountById, getAccountByPhone, createAccount, hasCredentials } from "@/lib/services/account-service";
 import { issueOnboardingToken } from "@/lib/auth/tokens";
 import { normalizeEthiopianPhone } from "@/lib/phone";
-import { logAuditEvent, logConciergeActionIfPlatformStaff } from "@/lib/services/audit-service";
+import { logAuditEvent } from "@/lib/services/audit-service";
 import { ensurePartnerCreditWallet } from "@/lib/services/credit-service";
 import { normalizeVenuePhotos } from "@/lib/storage/s3";
 import {
@@ -35,6 +35,33 @@ import {
 
 export function isPlatformOpsRole(role?: string | null): boolean {
   return role === "super_admin" || role === "ops_admin";
+}
+
+/**
+ * Audit-logs venue staff actions for every caller (venue owners as well as platform staff).
+ * Platform staff entries keep the `conciergeAction` flag used by concierge reporting.
+ */
+async function logStaffAuditEvent(
+  callerId: string,
+  venueId: string,
+  action: string,
+  staffAccountId: string,
+  metadata: Record<string, unknown> = {}
+): Promise<void> {
+  const actor = await getAccountById(callerId);
+  await logAuditEvent({
+    actorId: callerId,
+    action,
+    targetType: "account",
+    targetId: staffAccountId,
+    metadata: {
+      ...metadata,
+      venueId,
+      staffAccountId,
+      actorRole: actor?.role ?? null,
+      conciergeAction: isPlatformOpsRole(actor?.role),
+    },
+  });
 }
 
 function normalizeRequiredMobilePhone(raw: string): string | null {
@@ -330,13 +357,10 @@ export async function addStaffMember(input: AddStaffInput): Promise<VenueStaffMe
     inviteUrl = `/onboard?token=${tokenRecord.token}`;
   }
 
-  await logConciergeActionIfPlatformStaff({
-    actorId: callerId,
-    venueId,
-    action: "venue.staff_concierge_added",
-    targetType: "venue",
-    targetId: venueId,
-    metadata: { staffAccountId: targetAccount.id, role },
+  await logStaffAuditEvent(callerId, venueId, "venue.staff_added", targetAccount.id, {
+    role,
+    needsPasswordSetup: !hasCreds,
+    inviteIssued: Boolean(onboardingToken),
   });
 
   return {
@@ -601,7 +625,22 @@ export async function issueStaffInviteToken(
     throw new Error("Forbidden: cannot issue venue staff invite token for platform admin accounts");
   }
 
+  // Invite links only set an initial password. An account that already has a password
+  // belongs to someone who can sign in; issuing a set-password token would let the venue
+  // owner overwrite it and take over the account (C1).
+  if (await hasCredentials(staffAccountId)) {
+    await logStaffAuditEvent(callerId, venueId, "venue.staff_invite_refused", staffAccountId, {
+      reason: "account_has_credentials",
+    });
+    throw new Error(
+      "Forbidden: this account already has a password. The staff member should sign in with their existing password or use Forgot Password."
+    );
+  }
+
   const tokenRecord = await issueOnboardingToken(staffAccountId);
+  await logStaffAuditEvent(callerId, venueId, "venue.staff_invite_issued", staffAccountId, {
+    expiresAt: tokenRecord.expiresAt.toISOString(),
+  });
   return {
     token: tokenRecord.token,
     inviteUrl: `/onboard?token=${tokenRecord.token}`,

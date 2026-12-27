@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { setupTestDatabase, type TestDbInstance } from "../helpers/db";
-import { accounts, slotClaims } from "@/lib/db/schema";
+import { accounts, auditLogs, slotClaims } from "@/lib/db/schema";
 import { createAccount, setPassword } from "@/lib/services/account-service";
 import { createVenue } from "@/lib/services/venue-service";
 import { createHall } from "@/lib/services/hall-service";
@@ -13,7 +13,7 @@ import {
   removeStaffMember,
 } from "@/lib/services/venue-staff-service";
 import { createConversation } from "@/lib/services/inquiry-service";
-import { createSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { createSession, validateSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { issueOnboardingToken } from "@/lib/auth/tokens";
 import { resetRateLimits } from "@/lib/auth/rate-limit";
 import { escapeTelegramHtml, notifyVenueStaff } from "@/lib/telegram-bot";
@@ -23,6 +23,7 @@ import { POST as registerRoute } from "@/app/api/auth/register/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as setPasswordRoute } from "@/app/api/auth/onboard/set-password/route";
 import { POST as inviteStaffRoute } from "@/app/api/venues/[id]/staff/invite/route";
+import { POST as addStaffRoute } from "@/app/api/venues/[id]/staff/route";
 import { PUT as updateVenueRoute } from "@/app/api/venues/[id]/route";
 import { POST as createHallRoute } from "@/app/api/venues/[id]/halls/route";
 import { PUT as updateHallRoute } from "@/app/api/venues/[id]/halls/[hallId]/route";
@@ -53,8 +54,8 @@ describe("Phase A — Backend Security, Integrity & Multi-Staff Hardening", () =
   let testDb: TestDbInstance;
 
   beforeEach(async () => {
-    resetRateLimits();
     testDb = await setupTestDatabase();
+    await resetRateLimits();
   });
 
   it("blocks staff invite token takeover of super_admin or foreign venue staff and rejects inactive accounts", async () => {
@@ -132,6 +133,156 @@ describe("Phase A — Backend Security, Integrity & Multi-Staff Hardening", () =
       })
     );
     expect(inactiveRes.status).toBe(403);
+  });
+
+  it("blocks C1 account takeover: venue owner cannot add a credentialed account as staff and set its password via invite token", async () => {
+    const ownerA = await createAccount({
+      name: "Attacker Owner A",
+      phone: "+251911000101",
+      role: "venue_manager",
+    });
+    const customer = await createAccount({
+      name: "Victim Customer",
+      phone: "+251911000102",
+      role: "user",
+    });
+    const ownerB = await createAccount({
+      name: "Victim Owner B",
+      phone: "+251911000103",
+      role: "venue_manager",
+    });
+    await setPassword(customer.id, "CustomerOriginal#1");
+    await setPassword(ownerB.id, "OwnerBOriginal#1");
+    const sessionA = await createSession(ownerA.id);
+    const customerSession = await createSession(customer.id);
+    const ownerBSession = await createSession(ownerB.id);
+
+    const venueA = await createVenue({
+      managerId: ownerA.id,
+      name: "Attacker Venue",
+      area: "Bole",
+      type: "Hotel ballroom",
+    });
+    await createVenue({
+      managerId: ownerB.id,
+      name: "Victim Venue B",
+      area: "Kazanchis",
+      type: "Hotel ballroom",
+    });
+
+    const victims = [
+      { account: customer, phone: "0911000102", password: "CustomerOriginal#1", session: customerSession },
+      { account: ownerB, phone: "0911000103", password: "OwnerBOriginal#1", session: ownerBSession },
+    ];
+
+    for (const victim of victims) {
+      // 1. Owner A adds the victim as staff by phone (allowed; no token is returned for credentialed accounts)
+      const addRes = await addStaffRoute(
+        new Request(`http://localhost/api/venues/${venueA.id}/staff`, {
+          method: "POST",
+          headers: authHeaders(sessionA.sessionToken),
+          body: JSON.stringify({ phone: victim.phone, name: "Hijack", role: "manager" }),
+        }),
+        { params: Promise.resolve({ id: venueA.id }) }
+      );
+      expect(addRes.status).toBe(201);
+      const { member } = await addRes.json();
+      expect(member.accountId).toBe(victim.account.id);
+      expect(member.onboardingToken).toBeUndefined();
+
+      // 2. Owner A requests a set-password invite token for the victim -> refused
+      const inviteRes = await inviteStaffRoute(
+        new Request(`http://localhost/api/venues/${venueA.id}/staff/invite`, {
+          method: "POST",
+          headers: authHeaders(sessionA.sessionToken),
+          body: JSON.stringify({ staffAccountId: victim.account.id }),
+        }),
+        { params: Promise.resolve({ id: venueA.id }) }
+      );
+      expect(inviteRes.status).toBe(403);
+      const inviteData = await inviteRes.json();
+      expect(inviteData.token).toBeUndefined();
+      expect(inviteData.error).toMatch(/already has a password/i);
+
+      // 3. Defense in depth: even a raw onboarding token cannot overwrite an existing password
+      const { token } = await issueOnboardingToken(victim.account.id);
+      const setRes = await setPasswordRoute(
+        new Request("http://localhost/api/auth/onboard/set-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, password: "AttackerChosen#1" }),
+        })
+      );
+      expect(setRes.status).toBe(409);
+      expect(setRes.headers.get("set-cookie")).toBeNull();
+
+      // 4. Victim's original password still works, attacker's does not, and sessions survive
+      const loginOk = await loginRoute(
+        new Request("http://localhost/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: victim.phone, password: victim.password }),
+        })
+      );
+      expect(loginOk.status).toBe(200);
+      const loginAttacker = await loginRoute(
+        new Request("http://localhost/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: victim.phone, password: "AttackerChosen#1" }),
+        })
+      );
+      expect(loginAttacker.status).toBe(401);
+      expect((await validateSession(victim.session.sessionToken)).valid).toBe(true);
+    }
+
+    // 5. Staff additions and refused invites by a non-platform owner are audit-logged
+    const staffLogs = await testDb.db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.actorId, ownerA.id), eq(auditLogs.action, "venue.staff_added")));
+    expect(staffLogs.map((l) => (l.metadata as Record<string, unknown>).staffAccountId).sort()).toEqual(
+      [customer.id, ownerB.id].sort()
+    );
+    const refusedLogs = await testDb.db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.actorId, ownerA.id), eq(auditLogs.action, "venue.staff_invite_refused")));
+    expect(refusedLogs).toHaveLength(2);
+
+    // 6. Legitimate flow still works: brand-new staff without a password gets an invite and sets it
+    const fresh = await addStaffMember({
+      venueId: venueA.id,
+      phone: "0911000104",
+      name: "Fresh Staff",
+      role: "manager",
+      callerId: ownerA.id,
+    });
+    expect(fresh.needsPasswordSetup).toBe(true);
+    const freshInviteRes = await inviteStaffRoute(
+      new Request(`http://localhost/api/venues/${venueA.id}/staff/invite`, {
+        method: "POST",
+        headers: authHeaders(sessionA.sessionToken),
+        body: JSON.stringify({ staffAccountId: fresh.accountId }),
+      }),
+      { params: Promise.resolve({ id: venueA.id }) }
+    );
+    expect(freshInviteRes.status).toBe(200);
+    const freshInvite = await freshInviteRes.json();
+    const freshSetRes = await setPasswordRoute(
+      new Request("http://localhost/api/auth/onboard/set-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: freshInvite.token, password: "FreshStaffPass#1" }),
+      })
+    );
+    expect(freshSetRes.status).toBe(200);
+    const issuedLogs = await testDb.db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.actorId, ownerA.id), eq(auditLogs.action, "venue.staff_invite_issued")));
+    expect(issuedLogs).toHaveLength(1);
+    expect(issuedLogs[0].targetId).toBe(fresh.accountId);
   });
 
   it("blocks mass-assignment ownership hijack on PUT /api/venues/[id]", async () => {

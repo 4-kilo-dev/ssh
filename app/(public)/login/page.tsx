@@ -15,17 +15,30 @@ interface Account {
   telegramId?: string | null;
 }
 
+/**
+ * Returns `raw` as a same-origin path, or null. Browsers treat `\` like `/`, so
+ * `/\evil.example` would otherwise navigate off-site; control characters are
+ * stripped by URL parsing and can smuggle the same trick.
+ */
+function toSafeSameOriginPath(raw: string): string | null {
+  if (!raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(raw)) {
+    return null;
+  }
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (url.origin !== window.location.origin) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 function getRoleRedirectPath(role?: string): string {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
-    const redirect = params.get("redirect");
-    if (
-      redirect &&
-      redirect !== "/" &&
-      redirect.startsWith("/") &&
-      !redirect.startsWith("//") &&
-      canRoleAccessPath(role, redirect)
-    ) {
+    const raw = params.get("redirect");
+    const redirect = raw ? toSafeSameOriginPath(raw) : null;
+    if (redirect && redirect !== "/" && canRoleAccessPath(role, redirect)) {
       return redirect;
     }
   }

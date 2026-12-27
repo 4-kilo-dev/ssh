@@ -155,6 +155,13 @@
       "when": 1797160000000,
       "tag": "0021_inquiry_booking_details",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798374000000,
+      "tag": "0023_rate_limits",
+      "breakpoints": true
     }
   ]
 }
