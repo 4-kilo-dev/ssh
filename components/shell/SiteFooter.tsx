@@ -29,6 +29,7 @@ export function SiteFooter() {
           <Link href="/terms">{t("terms", locale)}</Link>
           <Link href="/privacy">{t("privacy", locale)}</Link>
           <Link href="/contact">{t("contact", locale)}</Link>
+          <Link href="/venues/apply">List your venue</Link>
           <Link href="/vendor/apply">{t("vendorApplyTitle", locale)}</Link>
         </div>
       </div>

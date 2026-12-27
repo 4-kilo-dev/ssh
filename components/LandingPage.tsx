@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, CalendarDays, MapPin, SlidersHorizontal, X } from "lucide-react";
 import { Link } from "@/lib/nav";
 import { useDemo } from "@/lib/store";
@@ -13,6 +13,7 @@ import { vendorCategories as defaultVendorCategories, type Vendor, type Venue } 
 import {
   emptyFiltersV2,
   filtersToSearchParams,
+  searchParamsToFilters,
   sortVenuesV2,
   useVenueFiltersV2,
   type SortKey,
@@ -48,10 +49,13 @@ export function LandingPage({
   const { account } = useSession();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchParamsKey = searchParams.toString();
   const isTelegramLanding = pathname.startsWith("/tg");
 
   const [heroImage, setHeroImage] = useState(LANDING_HERO_IMAGE);
   const [category, setCategory] = useState<LandingCategory>("all");
+  const [showAllGrid, setShowAllGrid] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [vendorFilters, setVendorFilters] = useState<VendorFilterState>(EMPTY_VENDOR_FILTERS);
   const [vendorQuery, setVendorQuery] = useState("");
@@ -94,6 +98,46 @@ export function LandingPage({
     sort: venueSort,
     setSort: setVenueSort,
   } = venueController;
+
+  // Sync URL query params (from /venues redirects or shelf links) into landing state
+  useEffect(() => {
+    if (isTelegramLanding) return;
+    if (!searchParamsKey) {
+      setShowAllGrid(false);
+      return;
+    }
+    const params = new URLSearchParams(searchParamsKey);
+    const tab = params.get("tab");
+    const viewParam = params.get("view");
+    setShowAllGrid(viewParam === "all");
+
+    if (tab === "vendors") {
+      setCategory("vendors");
+      return;
+    }
+
+    const { filters: parsedFilters, sort: parsedSort } = searchParamsToFilters(params);
+    const hasFilterParams = Object.keys(parsedFilters).length > 0;
+    if (hasFilterParams) {
+      setFilters({ ...emptyFiltersV2, ...parsedFilters });
+      if (parsedFilters.types?.length === 1) {
+        const only = parsedFilters.types[0];
+        if (
+          only === "Wedding hall" ||
+          only === "Hotel ballroom" ||
+          only === "Garden venue" ||
+          only === "Conference space"
+        ) {
+          setCategory(only);
+        } else {
+          setCategory("all");
+        }
+      } else {
+        setCategory("all");
+      }
+    }
+    if (parsedSort) setVenueSort(parsedSort);
+  }, [isTelegramLanding, searchParamsKey, setFilters, setVenueSort]);
 
   const isVendorMode = category === "vendors";
 
@@ -215,6 +259,7 @@ export function LandingPage({
 
   const handleSelectCategory = (next: LandingCategory) => {
     setCategory(next);
+    setShowAllGrid(false);
     if (next === "vendors") {
       return;
     }
@@ -226,12 +271,16 @@ export function LandingPage({
   };
 
   const handleClearAll = () => {
+    setShowAllGrid(false);
     if (isVendorMode) {
       setVendorFilters(EMPTY_VENDOR_FILTERS);
       setVendorQuery("");
     } else {
       clearVenueFilters();
       setCategory("all");
+    }
+    if (searchParamsKey) {
+      router.replace("/");
     }
   };
 
@@ -381,11 +430,8 @@ export function LandingPage({
     toggleVenueList,
   ]);
 
-  const showShelves = !isVendorMode && category === "all" && venueActiveCount === 0;
-  const venueDirectoryHref = useMemo(() => {
-    const qs = filtersToSearchParams(filters, venueSort);
-    return qs ? `/venues?${qs}` : "/venues";
-  }, [filters, venueSort]);
+  const showShelves =
+    !isVendorMode && !showAllGrid && category === "all" && venueActiveCount === 0;
 
   // Preserve the compact Telegram Mini App landing experience.
   if (isTelegramLanding) {
@@ -522,7 +568,7 @@ export function LandingPage({
         {showShelves ? (
           <div className="ab-shelves">
             {popularVenues.length > 0 && (
-              <ListingShelf title="Popular venues in Addis Ababa" href="/venues">
+              <ListingShelf title="Popular venues in Addis Ababa" href="/?view=all">
                 {popularVenues.map((venue) => (
                   <AirbnbListingCard key={venue.id} mode="venue" venue={venue} />
                 ))}
@@ -535,7 +581,7 @@ export function LandingPage({
                 <ListingShelf
                   key={shelf.area}
                   title={`Spaces in ${shelf.area}`}
-                  href={`/venues?${qs}`}
+                  href={`/?${qs}`}
                 >
                   {shelf.venues.map((venue) => (
                     <AirbnbListingCard key={venue.id} mode="venue" venue={venue} />
@@ -547,7 +593,7 @@ export function LandingPage({
             {hallBallroomVenues.length > 0 && (
               <ListingShelf
                 title="Wedding Halls & Ballrooms"
-                href={`/venues?${filtersToSearchParams({
+                href={`/?${filtersToSearchParams({
                   types: ["Wedding hall", "Hotel ballroom"],
                 })}`}
               >
@@ -560,7 +606,7 @@ export function LandingPage({
             {gardenOutdoorVenues.length > 0 && (
               <ListingShelf
                 title="Garden & Outdoor Spaces"
-                href={`/venues?${filtersToSearchParams({
+                href={`/?${filtersToSearchParams({
                   types: ["Garden venue"],
                 })}`}
               >
@@ -595,12 +641,23 @@ export function LandingPage({
                     </>
                   )}
                 </h2>
-                <Link
-                  href={isVendorMode ? "/vendors" : venueDirectoryHref}
-                  className="ab-results-directory-link"
-                >
-                  Open full directory <ArrowRight size={14} aria-hidden="true" />
-                </Link>
+                {isVendorMode && (
+                  <Link href="/vendors" className="ab-results-directory-link">
+                    Open full vendor directory <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                )}
+                {!isVendorMode && showAllGrid && venueActiveCount === 0 && (
+                  <button
+                    type="button"
+                    className="ab-clear-chips-btn"
+                    onClick={() => {
+                      setShowAllGrid(false);
+                      if (searchParamsKey) router.replace("/");
+                    }}
+                  >
+                    Back to curated shelves
+                  </button>
+                )}
               </div>
 
               <div className="ab-results-controls">
@@ -705,37 +762,6 @@ export function LandingPage({
           </section>
         )}
 
-        {/* Calm minimal bottom section keeping existing flows accessible */}
-        <section className="ab-how-section" aria-labelledby="ab-how-title">
-          <div className="ab-how-head">
-            <h2 id="ab-how-title">{t("homeHowTitle", locale)}</h2>
-            <p>{t("homeHowText", locale)}</p>
-          </div>
-          <ol className="ab-how-steps">
-            <li>
-              <span className="ab-step-num">01</span>
-              <span>{t("homeStepOne", locale)}</span>
-            </li>
-            <li>
-              <span className="ab-step-num">02</span>
-              <span>{t("homeStepTwo", locale)}</span>
-            </li>
-            <li>
-              <span className="ab-step-num">03</span>
-              <span>{t("homeStepThree", locale)}</span>
-            </li>
-          </ol>
-          <div className="ab-how-actions">
-            <Link className="ab-btn-primary" href="/bookings/new">
-              <CalendarDays size={16} aria-hidden="true" />
-              <span>{t("bookVenue", locale)}</span>
-            </Link>
-            <Link className="ab-btn-secondary" href="/vendor/apply">
-              <span>Join as a vendor</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </div>
-        </section>
       </div>
 
       <LandingFilterModal
