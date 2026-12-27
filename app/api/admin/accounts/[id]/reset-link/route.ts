@@ -2,13 +2,7 @@ import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { issueAdminPasswordResetLink } from "@/lib/services/password-reset-service";
-
-function resolveRequestOrigin(req: Request): string {
-  const url = new URL(req.url);
-  const proto = req.headers.get("x-forwarded-proto") || url.protocol.replace(":", "");
-  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || url.host;
-  return `${proto}://${host}`;
-}
+import { resolveRequestOrigin } from "@/lib/server/url";
 
 export async function POST(
   req: Request,

@@ -12,3 +12,15 @@ export function normalizeEthiopianPhone(raw: string): string | null {
   const match = compact.match(/^(?:\+251|251|0)?([79]\d{8})$/);
   return match ? `+251${match[1]}` : null;
 }
+
+/**
+ * Normalizes a required mobile number: prefers canonical Ethiopian format
+ * (+2519/7...), falling back to strict E.164 international format.
+ */
+export function normalizeRequiredMobilePhone(raw: string): string | null {
+  if (typeof raw !== "string") return null;
+  const eth = normalizeEthiopianPhone(raw);
+  if (eth) return eth;
+  const compact = raw.replace(/[\s\-().]/g, "");
+  return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
+}

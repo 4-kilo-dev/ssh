@@ -24,7 +24,7 @@ import {
 } from "@/lib/db/schema";
 import { getAccountById, getAccountByPhone, createAccount, hasCredentials } from "@/lib/services/account-service";
 import { issueOnboardingToken } from "@/lib/auth/tokens";
-import { normalizeEthiopianPhone } from "@/lib/phone";
+import { normalizeEthiopianPhone, normalizeRequiredMobilePhone } from "@/lib/phone";
 import { logAuditEvent } from "@/lib/services/audit-service";
 import { ensurePartnerCreditWallet } from "@/lib/services/credit-service";
 import { normalizeVenuePhotos } from "@/lib/storage/s3";
@@ -62,14 +62,6 @@ async function logStaffAuditEvent(
       conciergeAction: isPlatformOpsRole(actor?.role),
     },
   });
-}
-
-function normalizeRequiredMobilePhone(raw: string): string | null {
-  if (typeof raw !== "string") return null;
-  const eth = normalizeEthiopianPhone(raw);
-  if (eth) return eth;
-  const compact = raw.replace(/[\s\-().]/g, "");
-  return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
 }
 
 export interface VenueStaffMember {

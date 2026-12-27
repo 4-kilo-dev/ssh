@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useTransition } from "react";
+import React, { useMemo } from "react";
 import { CheckCircle2, Ticket } from "lucide-react";
+import { useDebouncedSearch } from "./shared/useDebouncedSearch";
 import type { SupportTicketItem } from "./types";
 
 interface AdminTicketsTabProps {
@@ -31,18 +32,7 @@ export function AdminTicketsTab({
   onSelectFilter,
   onUpdateTicket,
 }: AdminTicketsTabProps) {
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [isPending, startTransition] = useTransition();
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      startTransition(() => {
-        setDebouncedQuery(searchInput.trim().toLowerCase());
-      });
-    }, 150);
-    return () => window.clearTimeout(handle);
-  }, [searchInput]);
+  const { searchInput, setSearchInput, debouncedQuery, isPending } = useDebouncedSearch(150);
 
   const visibleTickets = useMemo(() => {
     if (!debouncedQuery) return tickets;

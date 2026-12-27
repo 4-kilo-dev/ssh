@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { formatEtbAmount } from "@/lib/format";
 import type { SuperAdminMetrics } from "../types";
 
 interface TopPerformersCardProps {
@@ -113,7 +114,7 @@ export const TopPerformersCard = React.memo(function TopPerformersCard({
                   </div>
                   <span className="adm-ranked-sub">{row.subtitle}</span>
                 </div>
-                <span className="adm-ranked-val adm-mono">ETB {row.value.toLocaleString()}</span>
+                <span className="adm-ranked-val adm-mono">{formatEtbAmount(row.value)}</span>
               </>
             );
 

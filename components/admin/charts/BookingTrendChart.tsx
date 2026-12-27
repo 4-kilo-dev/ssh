@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { formatEtbAmount } from "@/lib/format";
 import type { BookingTrendBucket, BookingTrendData } from "../types";
 
 interface BookingTrendChartProps {
@@ -203,7 +204,7 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
                 {" · "}
                 <strong className="adm-mono" style={{ color: "var(--adm-text)" }}>
                   {effectiveMetric === "value"
-                    ? `ETB ${series.total.toLocaleString()}`
+                    ? formatEtbAmount(series.total)
                     : `${series.total} ${series.total === 1 ? "booking" : "bookings"}`}
                 </strong>
               </>
@@ -414,7 +415,7 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
                   <div className="adm-tooltip-row">
                     <span>Confirmed value</span>
                     <span className="adm-tooltip-val adm-mono">
-                      ETB {activePoint.bucket.confirmedValueEtb.toLocaleString()}
+                      {formatEtbAmount(activePoint.bucket.confirmedValueEtb)}
                     </span>
                   </div>
                 )}

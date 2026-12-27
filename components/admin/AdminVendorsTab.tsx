@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import { AdminResetLinkButton } from "./AdminResetLinkButton";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { formatEtbAmount } from "@/lib/format";
+import { useDebouncedSearch } from "./shared/useDebouncedSearch";
+import { AdmPagination } from "./shared/AdmPagination";
 
 const VENDORS_PAGE_SIZE = 50;
 
@@ -52,10 +55,11 @@ export function AdminVendorsTab({
   const [vendors, setVendors] = useState<AdminVendorItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [isPending, startTransition] = useTransition();
+  const [isFilterPending, startTransition] = useTransition();
+  const { searchInput, setSearchInput, debouncedQuery, isPending: isSearchPending } =
+    useDebouncedSearch(150, () => setPage(1));
+  const isPending = isFilterPending || isSearchPending;
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [overrides, setOverrides] = useState<
     Record<string, { commType: string; commVal: string; floorPct: string }>
@@ -89,16 +93,6 @@ export function AdminVendorsTab({
   useRealtimeSubscription(["vendors", "admin", "credits"], () => {
     loadVendors(true);
   });
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      startTransition(() => {
-        setDebouncedQuery(searchInput.trim().toLowerCase());
-        setPage(1);
-      });
-    }, 150);
-    return () => window.clearTimeout(handle);
-  }, [searchInput]);
 
   const updateVendorStatus = async (
     vendorId: string,
@@ -373,7 +367,7 @@ export function AdminVendorsTab({
                           {v.area || "Addis Ababa"}
                         </span>
                         {v.startingPriceEtb ? (
-                          <span className="adm-mono">· From ETB {v.startingPriceEtb.toLocaleString()}</span>
+                          <span className="adm-mono">· From {formatEtbAmount(v.startingPriceEtb)}</span>
                         ) : v.priceRange ? (
                           <span>· {v.priceRange}</span>
                         ) : null}
@@ -636,37 +630,15 @@ export function AdminVendorsTab({
           </div>
         )}
 
-        {filtered.length > VENDORS_PAGE_SIZE && (
-          <div className="adm-pagination" aria-label="Vendors pagination">
-            <span className="adm-mono">
-              Showing {pageStart + 1}–{Math.min(pageStart + VENDORS_PAGE_SIZE, filtered.length)} of{" "}
-              {filtered.length} vendors
-            </span>
-            <div style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
-              <button
-                type="button"
-                className="adm-action-btn"
-                style={{ fontSize: "11.5px", padding: "5px 12px" }}
-                disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </button>
-              <span className="adm-mono">
-                Page {safePage} of {totalPages}
-              </span>
-              <button
-                type="button"
-                className="adm-action-btn"
-                style={{ fontSize: "11.5px", padding: "5px 12px" }}
-                disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+        <AdmPagination
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          pageSize={VENDORS_PAGE_SIZE}
+          noun="vendors"
+          ariaLabel="Vendors pagination"
+          onPageChange={setPage}
+        />
       </section>
     </div>
   );

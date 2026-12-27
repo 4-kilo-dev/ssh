@@ -25,6 +25,7 @@ import { RevenueMixDonut } from "./charts/RevenueMixDonut";
 import { TopPerformersCard } from "./charts/TopPerformersCard";
 import { InsightHeroCard } from "./charts/InsightHeroCard";
 import { SupplyAndRiskRow } from "./charts/SupplyAndRiskRow";
+import { formatEtbAmount } from "@/lib/format";
 import type {
   Account,
   AuditLogItem,
@@ -262,7 +263,7 @@ const AdminMetricsBento = React.memo(function AdminMetricsBento({
               </div>
               <div className="adm-kpi-bottom">
                 <span className="adm-kpi-value adm-mono">
-                  ETB {(superAdminMetrics?.gmvConfirmedEtb ?? 0).toLocaleString()}
+                  {formatEtbAmount(superAdminMetrics?.gmvConfirmedEtb)}
                 </span>
                 {gmvDeltaPct !== null ? (
                   <span
@@ -275,7 +276,7 @@ const AdminMetricsBento = React.memo(function AdminMetricsBento({
                   </span>
                 ) : (
                   <span className="adm-pill adm-pill-neutral adm-mono">
-                    Last 30 days: ETB {(superAdminMetrics?.gmv30dEtb ?? 0).toLocaleString()}
+                    Last 30 days: {formatEtbAmount(superAdminMetrics?.gmv30dEtb)}
                   </span>
                 )}
               </div>
@@ -300,7 +301,7 @@ const AdminMetricsBento = React.memo(function AdminMetricsBento({
               </div>
               <div className="adm-kpi-bottom">
                 <span className="adm-kpi-value adm-mono">
-                  ETB {Number(settledRevenueTotal).toLocaleString()}
+                  {formatEtbAmount(settledRevenueTotal)}
                 </span>
                 <span
                   className={`adm-pill adm-mono ${

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Sparkles, AlertTriangle } from "lucide-react";
+import { formatEtbAmount } from "@/lib/format";
 import type { OpsMetrics, OverviewData, SuperAdminMetrics, TabKey } from "../types";
 
 interface InsightHeroCardProps {
@@ -108,7 +109,7 @@ export const InsightHeroCard = React.memo(function InsightHeroCard({
             ? `Open flags: ${opsMetrics?.queues.openModerationFlagsCount ?? 0} · Low credit: ${
                 opsMetrics?.queues.lowCreditPartnersCount ?? 0
               }`
-            : `Average booking: ETB ${superAdminMetrics.averageBookingValueEtb.toLocaleString()} · ${superAdminMetrics.funnel.averageGuestCount} avg guests`}
+            : `Average booking: ${formatEtbAmount(superAdminMetrics.averageBookingValueEtb)} · ${superAdminMetrics.funnel.averageGuestCount} avg guests`}
         </div>
         <div
           className="adm-insight-pips"

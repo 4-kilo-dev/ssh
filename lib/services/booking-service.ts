@@ -32,10 +32,7 @@ import {
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
-
-function getBaseAppUrl(): string {
-  return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
-}
+import { getBaseAppUrl } from "@/lib/server/url";
 
 export class ConflictError extends Error {
   readonly statusCode = 409;

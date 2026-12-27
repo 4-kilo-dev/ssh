@@ -41,9 +41,7 @@ export const ALLOWED_PAYOUT_ACCOUNT_PROVIDERS = new Set<PayoutAccountProvider>([
   "other_bank",
 ]);
 
-export function getBaseAppUrl(): string {
-  return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
-}
+export { getBaseAppUrl } from "@/lib/server/url";
 
 export function getWebhookSecret(): string {
   const configured = process.env.PAYMENT_WEBHOOK_SECRET || process.env.AUTH_SECRET;

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
+import { formatEtbAmount } from "@/lib/format";
 import type { SuperAdminMetrics } from "../types";
 
 interface RevenueMixDonutProps {
@@ -142,7 +143,7 @@ export const RevenueMixDonut = React.memo(function RevenueMixDonut({
               {activeSlice ? `${activeSlice.label} · ${activeSlice.sharePct}%` : "Total Settled"}
             </span>
             <span className="adm-donut-center-val adm-mono">
-              ETB {(activeSlice ? activeSlice.value : slices.total).toLocaleString()}
+              {formatEtbAmount(activeSlice ? activeSlice.value : slices.total)}
             </span>
           </div>
         </div>
@@ -190,7 +191,7 @@ export const RevenueMixDonut = React.memo(function RevenueMixDonut({
             <span>
               Credits consumed:{" "}
               <strong className="adm-mono" style={{ color: "var(--adm-text)" }}>
-                ETB {creditsConsumed.toLocaleString()}
+                {formatEtbAmount(creditsConsumed)}
               </strong>
             </span>
           )}
@@ -198,7 +199,7 @@ export const RevenueMixDonut = React.memo(function RevenueMixDonut({
             <span>
               Invoiced / unbilled:{" "}
               <strong className="adm-mono" style={{ color: "var(--adm-text)" }}>
-                ETB {pendingCommissions.toLocaleString()}
+                {formatEtbAmount(pendingCommissions)}
               </strong>
             </span>
           )}

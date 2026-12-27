@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useTransition } from "react";
+import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, Building2, UserPlus } from "lucide-react";
 import { AdminPhoneResetCard, AdminResetLinkButton } from "./AdminResetLinkButton";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { formatEtbAmount } from "@/lib/format";
+import { useDebouncedSearch } from "./shared/useDebouncedSearch";
+import { AdmPagination } from "./shared/AdmPagination";
 import type { TabKey, VenueDirectoryItem } from "./types";
 
 const VENUES_PAGE_SIZE = 50;
@@ -27,22 +30,13 @@ export const AdminVenuesTab = React.memo(function AdminVenuesTab({
   switchTab,
   onPrefetchTab,
 }: AdminVenuesTabProps) {
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [modeFilter, setModeFilter] = useState<ModeFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [page, setPage] = useState(1);
-  const [isPending, startTransition] = useTransition();
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      startTransition(() => {
-        setDebouncedQuery(searchInput.trim().toLowerCase());
-        setPage(1);
-      });
-    }, 150);
-    return () => window.clearTimeout(handle);
-  }, [searchInput]);
+  const [isFilterPending, startTransition] = useTransition();
+  const { searchInput, setSearchInput, debouncedQuery, isPending: isSearchPending } =
+    useDebouncedSearch(150, () => setPage(1));
+  const isPending = isFilterPending || isSearchPending;
 
   const modeCounts = useMemo(() => {
     const counts = { all: venuesDirectory.length, concierge_managed: 0, co_managed: 0, self_managed: 0 };
@@ -253,7 +247,7 @@ export const AdminVenuesTab = React.memo(function AdminVenuesTab({
                         </td>
                         <td className="is-num adm-mono">
                           {(v.minPriceEtb ?? 0) > 0
-                            ? `ETB ${Number(v.minPriceEtb).toLocaleString()}`
+                            ? formatEtbAmount(v.minPriceEtb)
                             : "Not priced"}
                         </td>
                         <td className="is-num">
@@ -292,37 +286,15 @@ export const AdminVenuesTab = React.memo(function AdminVenuesTab({
               </table>
             </div>
 
-            {filteredVenues.length > VENUES_PAGE_SIZE && (
-              <div className="adm-pagination" aria-label="Venues pagination">
-                <span className="adm-mono">
-                  Showing {pageStart + 1}–{Math.min(pageStart + VENUES_PAGE_SIZE, filteredVenues.length)} of{" "}
-                  {filteredVenues.length} venues
-                </span>
-                <div style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
-                  <button
-                    type="button"
-                    className="adm-action-btn"
-                    style={{ fontSize: "11.5px", padding: "5px 12px" }}
-                    disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Previous
-                  </button>
-                  <span className="adm-mono">
-                    Page {safePage} of {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="adm-action-btn"
-                    style={{ fontSize: "11.5px", padding: "5px 12px" }}
-                    disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+            <AdmPagination
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filteredVenues.length}
+              pageSize={VENUES_PAGE_SIZE}
+              noun="venues"
+              ariaLabel="Venues pagination"
+              onPageChange={setPage}
+            />
           </>
         )}
       </section>

@@ -18,6 +18,7 @@ import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
 import { publishDataChanged } from "../realtime/notify";
+import { validateEtbNonNegativeInt } from "@/lib/validation";
 import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 
 const ALLOWED_PRICING_MODELS = new Set<PackagePricingModel>(["flat", "per_guest"]);
@@ -45,13 +46,6 @@ export interface UpdateVenuePackageInput {
   maxGuests?: number | null;
   isActive?: boolean;
   sortOrder?: number;
-}
-
-function validateEtbNonNegativeInt(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new Error(`${field} must be a non-negative integer (ETB)`);
-  }
-  return value;
 }
 
 function validateOptionalPositiveInt(value: unknown, field: string): number | null {

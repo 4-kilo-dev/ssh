@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useTransition } from "react";
+import React, { useMemo, useState } from "react";
 import { Activity, RotateCcw } from "lucide-react";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { useDebouncedSearch } from "./shared/useDebouncedSearch";
+import { AdmPagination } from "./shared/AdmPagination";
 import type { AuditLogItem } from "./types";
 
 const AUDIT_PAGE_SIZE = 50;
@@ -22,20 +24,10 @@ export function AdminAuditTab({
   onSelectTargetFilter,
   onRefresh,
 }: AdminAuditTabProps) {
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [isPending, startTransition] = useTransition();
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      startTransition(() => {
-        setDebouncedQuery(searchInput.trim().toLowerCase());
-        setPage(1);
-      });
-    }, 150);
-    return () => window.clearTimeout(handle);
-  }, [searchInput]);
+  const { searchInput, setSearchInput, debouncedQuery, isPending } = useDebouncedSearch(150, () =>
+    setPage(1)
+  );
 
   const filteredLogs = useMemo(() => {
     if (!debouncedQuery) return auditLogs;
@@ -195,37 +187,15 @@ export function AdminAuditTab({
               </table>
             </div>
 
-            {filteredLogs.length > AUDIT_PAGE_SIZE && (
-              <div className="adm-pagination" aria-label="Activity log pagination">
-                <span className="adm-mono">
-                  Showing {pageStart + 1}–{Math.min(pageStart + AUDIT_PAGE_SIZE, filteredLogs.length)} of{" "}
-                  {filteredLogs.length} events
-                </span>
-                <div style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
-                  <button
-                    type="button"
-                    className="adm-action-btn"
-                    style={{ fontSize: "11.5px", padding: "5px 12px" }}
-                    disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Previous
-                  </button>
-                  <span className="adm-mono">
-                    Page {safePage} of {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="adm-action-btn"
-                    style={{ fontSize: "11.5px", padding: "5px 12px" }}
-                    disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+            <AdmPagination
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filteredLogs.length}
+              pageSize={AUDIT_PAGE_SIZE}
+              noun="events"
+              ariaLabel="Activity log pagination"
+              onPageChange={setPage}
+            />
           </>
         )}
       </section>
