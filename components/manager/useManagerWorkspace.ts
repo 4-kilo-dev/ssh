@@ -147,6 +147,21 @@ export function useManagerWorkspace() {
   const [replyContent, setReplyContent] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
   const [decidingInquiry, setDecidingInquiry] = useState(false);
+  const inquiryAvailCacheRef = useRef<
+    Map<
+      string,
+      {
+        status: "open" | "partial" | "booked" | "unknown";
+        freeHallsCount: number;
+        totalHallsCount: number;
+      }
+    >
+  >(new Map());
+  const [selectedInquiryAvailability, setSelectedInquiryAvailability] = useState<{
+    status: "open" | "partial" | "booked" | "unknown";
+    freeHallsCount: number;
+    totalHallsCount: number;
+  } | null>(null);
 
   // Venue & Hall Photos state
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -525,6 +540,8 @@ export function useManagerWorkspace() {
         if (myVenue) {
           loadedSectionsRef.current.clear();
           inquiryThreadCacheRef.current.clear();
+          inquiryAvailCacheRef.current.clear();
+          setSelectedInquiryAvailability(null);
           setVenue(myVenue);
           setEditManagementMode(myVenue.managementMode || "co_managed");
           setEditStartingPrice(String(myVenue.startingPriceEtb ?? 0));
@@ -571,7 +588,9 @@ export function useManagerWorkspace() {
     const loaded = loadedSectionsRef.current;
 
     const needsHalls = activeSection === "spaces" || activeSection === "calendar";
-    const needsPackages = activeSection === "spaces" && spacesSubTab === "packages";
+    const needsPackages =
+      activeSection === "inquiries" ||
+      (activeSection === "spaces" && spacesSubTab === "packages");
     const needsBookings = activeSection === "calendar";
     const needsInquiries = activeSection === "overview" || activeSection === "inquiries";
     const needsStaff = activeSection === "staff";
@@ -1310,6 +1329,59 @@ export function useManagerWorkspace() {
     }
   };
 
+  useEffect(() => {
+    const vid = venue?.id;
+    const rawDate = selectedInquiry?.eventDate;
+    if (!vid || !rawDate) {
+      setSelectedInquiryAvailability(null);
+      return;
+    }
+    const dateKey = rawDate.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      setSelectedInquiryAvailability(null);
+      return;
+    }
+    const cacheKey = `${vid}:${dateKey}`;
+    const cached = inquiryAvailCacheRef.current.get(cacheKey);
+    if (cached) {
+      setSelectedInquiryAvailability(cached);
+      return;
+    }
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/venues/${encodeURIComponent(vid)}/availability?from=${dateKey}&to=${dateKey}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        const day = Array.isArray(data.days) ? data.days[0] : null;
+        const dayHalls = Array.isArray(day?.halls) ? day.halls : [];
+        const totalHallsCount = dayHalls.length;
+        const freeHallsCount = dayHalls.filter(
+          (h: any) => h.free?.morning || h.free?.evening || h.free?.fullDay
+        ).length;
+        const status: "open" | "partial" | "booked" | "unknown" =
+          totalHallsCount === 0
+            ? "unknown"
+            : freeHallsCount === totalHallsCount
+              ? "open"
+              : freeHallsCount > 0
+                ? "partial"
+                : "booked";
+        const result = { status, freeHallsCount, totalHallsCount };
+        inquiryAvailCacheRef.current.set(cacheKey, result);
+        setSelectedInquiryAvailability(result);
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        setSelectedInquiryAvailability(null);
+      }
+    })();
+    return () => controller.abort();
+  }, [venue?.id, selectedInquiry?.eventDate]);
+
   const handleSelectInquiry = (inq: InquiryItem) => {
     activeInquiryIdRef.current = inq.id;
     setSelectedInquiry(inq);
@@ -1624,6 +1696,7 @@ export function useManagerWorkspace() {
     setReplyContent,
     sendingReply,
     decidingInquiry,
+    selectedInquiryAvailability,
     otherPartyTyping,
     sendTyping,
     loadInquiries,

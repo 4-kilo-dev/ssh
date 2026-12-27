@@ -398,6 +398,11 @@ function ManagerVenueContent() {
                   loadingMessages={ws.loadingInquiryMessages}
                   decidingInquiry={ws.decidingInquiry}
                   onDecideInquiry={ws.handleDecideInquiry}
+                  packages={packages}
+                  venueDepositType={venue.depositType === "fixed" ? "fixed" : "percentage"}
+                  venueDepositValue={venue.depositValue ?? 25}
+                  selectedDateAvailability={ws.selectedInquiryAvailability}
+                  canEdit={ws.canEditVenue}
                 />
               )}
 
