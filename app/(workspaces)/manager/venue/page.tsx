@@ -357,12 +357,14 @@ function ManagerVenueContent() {
                   setBlockReason={ws.setBlockReason}
                   blockSubmitting={ws.blockSubmitting}
                   onCreateBlock={ws.handleCreateBlock}
+                  onQuickHold={ws.handleQuickHold}
                   onReleaseBlock={ws.handleReleaseBlock}
                   bookings={ws.bookings}
                   bookingsLoading={ws.bookingsLoading}
                   onRefreshBookings={() => ws.loadBookings()}
                   onConfirmBooking={ws.handleConfirmBooking}
                   onCancelBooking={ws.handleCancelBooking}
+                  canEdit={ws.canEditVenue}
                 />
               )}
 

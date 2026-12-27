@@ -98,12 +98,23 @@ export interface Hall {
   photos?: string[] | null;
 }
 
+export interface CalendarClaimItem {
+  id: string;
+  hallId: string;
+  type: "block" | "booking";
+  startTime: string;
+  endTime: string;
+  reason: string | null;
+  bookingId: string | null;
+}
+
 export interface MonthAvailabilityDay {
   date: string;
   halls: Array<{
     hallId: string;
     free: { morning: boolean; evening: boolean; fullDay: boolean };
   }>;
+  claims?: CalendarClaimItem[];
 }
 
 export interface PackageItem {

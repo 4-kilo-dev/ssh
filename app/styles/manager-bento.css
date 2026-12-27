@@ -844,3 +844,529 @@
     border-top: 1px solid var(--adm-row-divider);
   }
 }
+
+/* ==========================================================================
+   Manager Calendar & Bookings — All-Halls Sheet & Quick Hold
+   ========================================================================== */
+
+.mgr-cal-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.mgr-cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mgr-cal-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mgr-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.mgr-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.mgr-seg-btn:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.mgr-seg-btn.active {
+  background: var(--surface);
+  color: var(--teal-dark);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .mgr-seg-btn.active {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--ink);
+}
+
+.mgr-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mgr-month-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 148px;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.mgr-month-label strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.mgr-month-label small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mgr-cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  align-items: start;
+}
+
+/* Excel-simple All-Halls availability sheet */
+.mgr-sheet-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.mgr-sheet-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+
+.mgr-sheet-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.mgr-sheet-table thead th small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.mgr-sheet-table tbody td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--adm-row-divider, var(--line));
+  vertical-align: middle;
+}
+
+.mgr-sheet-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mgr-sheet-date-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  min-width: 132px;
+  border-right: 1px solid var(--adm-row-divider, var(--line));
+}
+
+.mgr-sheet-table thead .mgr-sheet-date-col {
+  z-index: 3;
+  background: var(--paper);
+}
+
+.mgr-sheet-row.is-today .mgr-sheet-date-col {
+  background: var(--teal-soft);
+}
+
+.mgr-sheet-row.is-selected .mgr-sheet-date-col {
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+
+.mgr-sheet-row.is-selected td {
+  background: var(--paper);
+}
+
+.mgr-sheet-row.is-selected .mgr-sheet-date-col {
+  background: var(--teal-soft);
+}
+
+.mgr-sheet-date-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.mgr-sheet-date-btn strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mgr-sheet-date-btn small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mgr-today-dot {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--teal);
+  color: var(--surface);
+}
+
+:root[data-theme="dark"] .mgr-today-dot {
+  color: var(--ink);
+}
+
+.mgr-sheet-cell {
+  width: 100%;
+  min-width: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.mgr-sheet-cell:hover {
+  transform: translateY(-1px);
+  border-color: var(--teal);
+}
+
+.mgr-sheet-cell.is-selected {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 2px var(--teal-soft);
+}
+
+.mgr-sheet-cell.is-open {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.mgr-sheet-cell.is-partial {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.mgr-sheet-cell.is-booked {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.mgr-sheet-cell.is-unknown {
+  background: var(--paper);
+  color: var(--muted);
+}
+
+/* Sticky right-hand Day Inspector & Quick Hold */
+.mgr-inspector {
+  position: sticky;
+  top: 84px;
+  display: grid;
+  gap: 14px;
+}
+
+.mgr-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mgr-inspector-date {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mgr-inspector-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mgr-inspector-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-row-divider, var(--line));
+}
+
+.mgr-inspector-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.mgr-hold-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.mgr-hold-item-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mgr-hold-item-meta strong {
+  color: var(--ink);
+}
+
+.mgr-hold-item-meta span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.mgr-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mgr-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.mgr-preset-btn strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mgr-preset-btn span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mgr-preset-btn:hover {
+  border-color: var(--teal);
+}
+
+.mgr-preset-btn.active {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--teal-dark);
+}
+
+:root[data-theme="dark"] .mgr-preset-btn.active {
+  color: var(--ink);
+}
+
+/* Bookings table & filters */
+.mgr-bookings-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mgr-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mgr-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.mgr-filter-pill:hover {
+  color: var(--ink);
+  border-color: var(--teal);
+}
+
+.mgr-filter-pill.active {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--teal-dark);
+}
+
+:root[data-theme="dark"] .mgr-filter-pill.active {
+  color: var(--ink);
+}
+
+.mgr-search-input {
+  position: relative;
+  min-width: 220px;
+  flex: 0 1 280px;
+}
+
+.mgr-search-input svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.mgr-search-input input {
+  padding-left: 32px;
+  font-size: 12.5px;
+}
+
+.mgr-bookings-list {
+  display: grid;
+  gap: 10px;
+}
+
+.mgr-booking-row {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.mgr-booking-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mgr-booking-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 14px;
+  font-size: 12.5px;
+}
+
+.mgr-booking-meta span {
+  color: var(--muted);
+  display: block;
+  font-size: 11px;
+}
+
+.mgr-booking-meta strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.mgr-booking-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mgr-inline-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.mgr-inline-confirm input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.mgr-btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.mgr-btn-danger:hover {
+  background: var(--danger-bg);
+}
+
+@media (max-width: 1080px) {
+  .mgr-cal-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .mgr-inspector {
+    position: static;
+  }
+}

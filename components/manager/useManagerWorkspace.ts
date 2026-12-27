@@ -239,6 +239,12 @@ export function useManagerWorkspace() {
     : effectiveMemberRole
       ? effectiveMemberRole !== "receptionist"
       : true;
+  const canEditVenue = effectiveMemberRole ? effectiveMemberRole !== "receptionist" : true;
+  const isOwnerOrConcierge =
+    isConciergeOperator ||
+    effectiveMemberRole === "owner" ||
+    account?.role === "super_admin" ||
+    account?.role === "ops_admin";
 
   // Keep left sidebar context synchronized with live venue metadata & KPI badges
   useEffect(() => {
@@ -1183,12 +1189,57 @@ export function useManagerWorkspace() {
     }
   };
 
-  const handleReleaseBlock = async (blockId: string) => {
-    const targetHall = selectedHall || halls[0] || null;
-    if (!venue || !targetHall) return;
+  const handleQuickHold = async (params: {
+    hallId: string;
+    date: string;
+    startHour: string;
+    endHour: string;
+    reason: string;
+  }): Promise<boolean> => {
+    if (!venue) return false;
+    setBlockSubmitting(true);
     setStatusMessage(null);
     try {
-      const res = await fetch(`/api/venues/${venue.id}/halls/${targetHall.id}/blocks/${blockId}`, {
+      const startIso = buildAddisIso(params.date, params.startHour);
+      const endIso = buildAddisIso(params.date, params.endHour);
+      const res = await fetch(`/api/venues/${venue.id}/halls/${params.hallId}/blocks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          startTime: startIso,
+          endTime: endIso,
+          reason: params.reason.trim() || "Walk-in / phone hold",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to hold slot");
+      setStatusMessage({
+        type: "success",
+        text: `Slot held: ${params.startHour}–${params.endHour} on ${params.date}.`,
+      });
+      await Promise.all([
+        loadMonthAvailability(monthCursor, venue.id),
+        loadHallSchedule(params.hallId, params.date),
+        loadKpis(venue.id),
+      ]);
+      return true;
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error holding slot",
+      });
+      return false;
+    } finally {
+      setBlockSubmitting(false);
+    }
+  };
+
+  const handleReleaseBlock = async (blockId: string, hallIdOverride?: string) => {
+    const targetHallId = hallIdOverride || selectedHall?.id || halls[0]?.id || null;
+    if (!venue || !targetHallId) return;
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/venues/${venue.id}/halls/${targetHallId}/blocks/${blockId}`, {
         method: "DELETE",
       });
       if (!res.ok) {
@@ -1197,7 +1248,7 @@ export function useManagerWorkspace() {
       }
       setStatusMessage({ type: "success", text: "Hold released. This time slot is free again." });
       await Promise.all([
-        loadHallSchedule(targetHall.id, scheduleDate),
+        loadHallSchedule(targetHallId, scheduleDate),
         loadMonthAvailability(monthCursor, venue.id),
         loadKpis(venue.id),
       ]);
@@ -1232,14 +1283,13 @@ export function useManagerWorkspace() {
     }
   };
 
-  const handleCancelBooking = async (bookingId: string) => {
-    const reason = prompt("Enter cancellation reason (optional):") ?? undefined;
+  const handleCancelBooking = async (bookingId: string, reason?: string) => {
     setStatusMessage(null);
     try {
       const res = await fetch(`/api/bookings/${bookingId}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason: reason?.trim() || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to cancel booking");
@@ -1454,6 +1504,8 @@ export function useManagerWorkspace() {
     kpis,
     kpisLoading,
     canViewFinancials,
+    canEditVenue,
+    isOwnerOrConcierge,
     isConciergeOperator,
     switchVenue,
 
@@ -1543,6 +1595,7 @@ export function useManagerWorkspace() {
     setBlockReason,
     blockSubmitting,
     handleCreateBlock,
+    handleQuickHold,
     handleReleaseBlock,
 
     // Bookings
