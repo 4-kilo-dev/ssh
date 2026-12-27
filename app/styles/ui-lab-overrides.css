@@ -1,0 +1,520 @@
+/* ==========================================================================
+   UI Lab (Dev-Only Live Design Studio) Override Layer
+   Every rule is strictly scoped under html[data-ui-lab="on"] so nothing
+   changes when the toggle is OFF or in production builds.
+   ========================================================================== */
+
+html[data-ui-lab="on"],
+html[data-ui-lab="on"][data-theme="dark"],
+html[data-ui-lab="on"] .site-wide-refresh,
+html[data-ui-lab="on"][data-theme="dark"] .site-wide-refresh,
+html[data-ui-lab="on"] .admin-area,
+html[data-ui-lab="on"][data-theme="dark"] .admin-area,
+html[data-ui-lab="on"] .vendor-area,
+html[data-ui-lab="on"][data-theme="dark"] .vendor-area {
+  --paper: var(--lab-paper);
+  --surface: var(--lab-surface);
+  --ink: var(--lab-ink);
+  --muted: var(--lab-muted);
+  --line: var(--lab-line);
+  --teal: var(--lab-accent);
+  --teal-dark: var(--lab-accent-dark);
+  --teal-soft: var(--lab-accent-soft);
+
+  --site-deep: var(--lab-ink);
+  --site-muted: var(--lab-muted);
+  --site-line: var(--lab-line);
+  --site-paper: var(--lab-paper);
+
+  --customer-accent: var(--lab-accent);
+  --customer-accent-dark: var(--lab-accent);
+  --customer-heading: var(--lab-ink);
+  --customer-copy: var(--lab-muted);
+
+  --ops-ink: var(--lab-ink);
+  --ops-muted: var(--lab-muted);
+  --ops-line: var(--lab-line);
+  --ops-paper: var(--lab-paper);
+}
+
+/* Base & Typography */
+html[data-ui-lab="on"] {
+  background: var(--lab-paper);
+}
+
+html[data-ui-lab="on"] body {
+  background: var(--lab-paper);
+  color: var(--lab-ink);
+  font-family: var(--lab-font-body);
+  font-size: var(--lab-font-size);
+}
+
+html[data-ui-lab="on"] :is(
+  h1,
+  h2,
+  h3,
+  .page-heading h1,
+  .home-copy h1,
+  .section-heading h2,
+  .card-title-row h2,
+  .site-wide-refresh .page-heading h1,
+  .site-wide-refresh .home-copy h1,
+  .site-wide-refresh .section-heading h2,
+  .site-wide-refresh .card-title-row h2,
+  .manager-dashboard-layout .manager-workspace-page > .page-heading h1
+) {
+  font-family: var(--lab-font-heading);
+  letter-spacing: var(--lab-heading-tracking);
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] :is(
+  .muted,
+  .page-heading p,
+  .page-heading > p:last-child,
+  .home-lead,
+  .site-wide-refresh .page-heading p:last-child,
+  .site-wide-refresh .home-lead
+) {
+  color: var(--lab-muted);
+}
+
+html[data-ui-lab="on"] :is(.eyebrow, .site-wide-refresh .eyebrow) {
+  color: var(--lab-muted);
+}
+
+/* Layout & Spacing */
+html[data-ui-lab="on"] .shell .container,
+html[data-ui-lab="on"] .container {
+  width: min(var(--lab-container-max), calc(100% - 40px));
+}
+
+html[data-ui-lab="on"] .site-header .header-inner {
+  min-height: var(--lab-header-height);
+}
+
+html[data-ui-lab="on"] .site-wide-refresh .page-stack,
+html[data-ui-lab="on"] .page-stack,
+html[data-ui-lab="on"] .landing-page {
+  gap: var(--lab-gap-section);
+}
+
+html[data-ui-lab="on"] :is(
+  .venue-grid,
+  .vendor-market-grid,
+  .featured-grid,
+  .stats-grid,
+  .kpi-grid-4,
+  .kpi-grid-3,
+  .kpi-grid-2,
+  .quick-links,
+  .link-card-grid
+) {
+  gap: var(--lab-gap-grid);
+}
+
+/* Neutralize hardcoded mint surfaces & gradients */
+html[data-ui-lab="on"] :is(
+  .card,
+  .surface,
+  .site-wide-refresh .card,
+  .site-wide-refresh .surface,
+  .site-wide-refresh .stat-card,
+  .site-wide-refresh .kpi-metric-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card,
+  .site-wide-refresh .agenda-item,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .my-event-feature,
+  .site-wide-refresh .home-how,
+  .site-wide-refresh .list-toolbar,
+  .site-wide-refresh .responsive-table,
+  .site-wide-refresh .admin-area .card,
+  .site-wide-refresh .admin-area .stat-card,
+  .site-wide-refresh .admin-area .admin-dashboard-columns > .card,
+  .site-wide-refresh .vendor-area .card,
+  .site-wide-refresh .vendor-area .dashboard-hero,
+  .manager-dashboard-layout .manager-workspace-page > .card,
+  .manager-dashboard-layout .manager-overview-grid > .card,
+  .manager-dashboard-layout .manager-cards-grid > div,
+  .manager-dashboard-layout .manager-split-layout > .card,
+  .admin-frame-sidebar,
+  .workspace-sidebar,
+  .vendor-sidebar,
+  .filter-panel,
+  .availability-panel,
+  .booking-summary,
+  .dashboard-hero,
+  .stat-card,
+  .kpi-metric-card,
+  .featured-card,
+  .venue-card,
+  .vendor-market-card,
+  .quick-link,
+  .link-card,
+  .agenda-item,
+  .list-toolbar,
+  .responsive-table,
+  .home-how,
+  .my-event-feature,
+  .my-event-empty,
+  .payment-empty,
+  .customer-bookings-filters,
+  .booking-row,
+  .customer-inquiry-row,
+  .saved-item,
+  .booking-notes,
+  .response-box,
+  .manager-availability-month,
+  .manager-inquiry-search,
+  .venue-finance-actions > .venue-receiving-section
+) {
+  background: var(--lab-surface);
+  background-image: none;
+  border-color: var(--lab-line);
+  border-top-width: 1px;
+  border-radius: var(--lab-radius-card);
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] :is(.card, .stat-card, .kpi-metric-card, .quick-link, .link-card, .home-how, .my-event-feature) {
+  padding: var(--lab-pad-card);
+}
+
+html[data-ui-lab="on"] :is(.venue-card, .vendor-market-card, .featured-card) {
+  padding: 0;
+}
+
+html[data-ui-lab="on"] :is(.venue-card-body, .vendor-market-copy, .featured-copy) {
+  padding: var(--lab-pad-card);
+}
+
+html[data-ui-lab="on"] .responsive-table th,
+html[data-ui-lab="on"] .site-wide-refresh .responsive-table th,
+html[data-ui-lab="on"][data-theme="dark"] .site-wide-refresh .responsive-table th {
+  background: var(--lab-paper);
+  color: var(--lab-muted);
+  border-bottom-color: var(--lab-line);
+}
+
+html[data-ui-lab="on"] .responsive-table td,
+html[data-ui-lab="on"] .site-wide-refresh .responsive-table td {
+  border-color: var(--lab-line);
+}
+
+html[data-ui-lab="on"] :is(.admin-frame-sidebar, .workspace-sidebar) {
+  border-radius: 0;
+  background: var(--lab-surface);
+  border-color: var(--lab-line);
+}
+
+html[data-ui-lab="on"] .admin-frame-topbar {
+  background: var(--lab-surface);
+  border-color: var(--lab-line);
+}
+
+html[data-ui-lab="on"] .site-footer {
+  background: var(--lab-paper);
+  border-top-color: var(--lab-line);
+}
+
+html[data-ui-lab="on"] .site-footer .footer-links a,
+html[data-ui-lab="on"] .primary-nav a {
+  color: var(--lab-muted);
+}
+
+html[data-ui-lab="on"] .primary-nav a:hover,
+html[data-ui-lab="on"] .primary-nav a.active,
+html[data-ui-lab="on"] .site-footer .footer-links a:hover {
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] .top-notice {
+  background: var(--lab-accent-soft);
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] .home-browse-strip {
+  border-color: var(--lab-line);
+}
+
+/* Header Style Variants */
+html[data-ui-lab="on"][data-ui-lab-header-style="frosted"] :is(.site-header, .site-wide-refresh .site-header) {
+  background: color-mix(in srgb, var(--lab-paper) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: blur(16px) saturate(130%);
+  border-bottom: 1px solid var(--lab-line);
+  box-shadow: none;
+}
+
+html[data-ui-lab="on"][data-ui-lab-header-style="solid"] :is(.site-header, .site-wide-refresh .site-header) {
+  background: var(--lab-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--lab-line);
+  box-shadow: var(--lab-shadow-card);
+}
+
+html[data-ui-lab="on"][data-ui-lab-header-style="minimal"] :is(.site-header, .site-wide-refresh .site-header) {
+  background: var(--lab-paper);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--lab-line);
+  box-shadow: none;
+}
+
+/* Card Style Variants */
+html[data-ui-lab="on"][data-ui-lab-card-style="borderless"] :is(
+  .card,
+  .surface,
+  .site-wide-refresh .card,
+  .site-wide-refresh .surface,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .stat-card,
+  .site-wide-refresh .kpi-metric-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card,
+  .site-wide-refresh .home-how,
+  .site-wide-refresh .my-event-feature,
+  .site-wide-refresh .list-toolbar,
+  .site-wide-refresh .responsive-table
+) {
+  border-color: transparent;
+  background: var(--lab-surface);
+  box-shadow: none;
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="borderless"] :is(
+  .card,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card
+):hover {
+  border-color: transparent;
+  box-shadow: var(--lab-shadow-card-hover);
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="flat"] :is(
+  .card,
+  .surface,
+  .site-wide-refresh .card,
+  .site-wide-refresh .surface,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .stat-card,
+  .site-wide-refresh .kpi-metric-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card,
+  .site-wide-refresh .home-how,
+  .site-wide-refresh .my-event-feature,
+  .site-wide-refresh .list-toolbar,
+  .site-wide-refresh .responsive-table
+) {
+  border: 1px solid var(--lab-line);
+  background: var(--lab-surface);
+  box-shadow: none;
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="flat"] :is(
+  .card,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card
+):hover {
+  border-color: color-mix(in srgb, var(--lab-ink) 28%, var(--lab-line));
+  box-shadow: none;
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="elevated"] :is(
+  .card,
+  .surface,
+  .site-wide-refresh .card,
+  .site-wide-refresh .surface,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .stat-card,
+  .site-wide-refresh .kpi-metric-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card,
+  .site-wide-refresh .home-how,
+  .site-wide-refresh .my-event-feature,
+  .site-wide-refresh .list-toolbar,
+  .site-wide-refresh .responsive-table
+) {
+  border: 1px solid var(--lab-line);
+  background: var(--lab-surface);
+  box-shadow: var(--lab-shadow-card);
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="elevated"] :is(
+  .card,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card
+):hover {
+  box-shadow: var(--lab-shadow-card-hover);
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="tinted"] :is(
+  .card,
+  .surface,
+  .site-wide-refresh .card,
+  .site-wide-refresh .surface,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .stat-card,
+  .site-wide-refresh .kpi-metric-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card,
+  .site-wide-refresh .home-how,
+  .site-wide-refresh .my-event-feature,
+  .site-wide-refresh .list-toolbar,
+  .site-wide-refresh .responsive-table
+) {
+  border: 1px solid var(--lab-line);
+  background: color-mix(in srgb, var(--lab-accent-soft) 35%, var(--lab-surface));
+  box-shadow: var(--lab-shadow-card);
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="tinted"] :is(
+  .card,
+  .site-wide-refresh .venue-card,
+  .site-wide-refresh .vendor-market-card,
+  .site-wide-refresh .featured-card,
+  .site-wide-refresh .quick-link,
+  .site-wide-refresh .link-card
+):hover {
+  box-shadow: var(--lab-shadow-card-hover);
+}
+
+/* Buttons, Inputs & Pills */
+html[data-ui-lab="on"] :is(.btn, .site-wide-refresh .btn) {
+  border-radius: var(--lab-radius-btn);
+}
+
+html[data-ui-lab="on"] :is(
+  .btn-primary,
+  .site-wide-refresh .btn-primary,
+  .site-wide-refresh .view-toggle button[aria-pressed="true"],
+  .admin-area .btn-primary,
+  .admin-frame-nav-link.active,
+  .workspace-sidebar-nav .admin-frame-nav-link.active,
+  .manager-workspace-tab.active
+) {
+  background: var(--lab-accent);
+  border-color: var(--lab-accent);
+  color: var(--lab-accent-fg);
+  box-shadow: none;
+}
+
+html[data-ui-lab="on"] :is(.btn-primary:hover, .site-wide-refresh .btn-primary:hover, .admin-area .btn-primary:hover) {
+  background: var(--lab-accent-dark);
+  border-color: var(--lab-accent-dark);
+  color: var(--lab-accent-fg);
+}
+
+html[data-ui-lab="on"] :is(.btn-secondary, .site-wide-refresh .btn-secondary) {
+  background: var(--lab-surface);
+  border-color: var(--lab-line);
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] :is(.btn-secondary:hover, .site-wide-refresh .btn-secondary:hover) {
+  background: var(--lab-accent-soft);
+  border-color: color-mix(in srgb, var(--lab-accent) 40%, var(--lab-line));
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] :is(.field, .site-wide-refresh .field, .site-wide-refresh .venue-discovery-search, select:not(.ui-lab-select), textarea:not(.ui-lab-textarea), input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not(.ui-lab-input)) {
+  border-radius: var(--lab-radius-input);
+  background: var(--lab-surface);
+  border-color: var(--lab-line);
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] :is(.field:focus, .site-wide-refresh .field:focus) {
+  border-color: var(--lab-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lab-accent) 18%, transparent);
+}
+
+html[data-ui-lab="on"] .venue-discovery-search .field {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-ui-lab="on"] :is(.tag, .site-wide-refresh .tag, .header-profile-pill) {
+  background: var(--lab-accent-soft);
+  color: var(--lab-accent-dark);
+  border-color: transparent;
+}
+
+html[data-ui-lab="on"][data-theme="dark"] :is(.tag, .site-wide-refresh .tag, .header-profile-pill) {
+  color: var(--lab-ink);
+}
+
+html[data-ui-lab="on"] :is(.text-link, .link, .breadcrumbs a) {
+  color: var(--lab-accent);
+}
+
+html[data-ui-lab="on"] :is(.brand-mark, .brand-mark span) {
+  border-color: var(--lab-accent);
+}
+
+html[data-ui-lab="on"] :is(.hero-image-wrap, .detail-hero) {
+  border-radius: var(--lab-radius-card);
+  box-shadow: var(--lab-shadow-card-hover);
+}
+
+/* UI Lab Card Style support for Airbnb landing cards */
+html[data-ui-lab="on"][data-ui-lab-card-style="borderless"] .landing-airbnb .ab-card {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="flat"] .landing-airbnb .ab-card {
+  border: 1px solid var(--lab-line);
+  background: var(--lab-surface);
+  box-shadow: none;
+  padding: 10px;
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="elevated"] .landing-airbnb .ab-card {
+  border: 1px solid var(--lab-line);
+  background: var(--lab-surface);
+  box-shadow: var(--lab-shadow-card);
+  padding: 10px;
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="elevated"] .landing-airbnb .ab-card:hover {
+  box-shadow: var(--lab-shadow-card-hover);
+}
+
+html[data-ui-lab="on"][data-ui-lab-card-style="tinted"] .landing-airbnb .ab-card {
+  border: 1px solid var(--lab-line);
+  background: color-mix(in srgb, var(--lab-accent-soft) 35%, var(--lab-surface));
+  box-shadow: var(--lab-shadow-card);
+  padding: 10px;
+}
+
+/* Keep the UI Lab studio drawer completely isolated from page overrides */
+html[data-ui-lab="on"] [data-ui-lab-panel="true"],
+html[data-ui-lab="on"] [data-ui-lab-panel="true"] * {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+}

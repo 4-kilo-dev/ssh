@@ -1,9 +1,13 @@
 import { LandingPage } from "@/components/LandingPage";
-import { getPublicVenuesCatalog } from "@/lib/services/public-catalog";
+import { getPublicVendorsCatalog, getPublicVenuesCatalog } from "@/lib/services/public-catalog";
 
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const initialVenues = await getPublicVenuesCatalog().catch(() => []);
-  return <LandingPage initialVenues={initialVenues} />;
+  const [initialVenues, initialVendors] = await Promise.all([
+    getPublicVenuesCatalog().catch(() => []),
+    getPublicVendorsCatalog().catch(() => []),
+  ]);
+
+  return <LandingPage initialVenues={initialVenues} initialVendors={initialVendors} />;
 }
