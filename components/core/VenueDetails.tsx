@@ -6,60 +6,51 @@ import { Link, useNavBase, useRouter } from "@/lib/nav";
 import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import {
   ArrowRight,
-  CalendarDays,
-  Car,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   DoorOpen,
-  FileText,
-  Gem,
-  Grid2x2,
   Heart,
-  Mail,
   MapPin,
   MessageSquare,
-  Music,
-  Phone,
   Share,
   ShieldCheck,
   Sparkles,
-  Trees,
-  Users,
-  Utensils,
-  Wifi,
-  Wind,
   X,
-  Zap,
 } from "lucide-react";
-import { ChatFaqChips, openPartnerFaqChat } from "@/components/ChatFaqChips";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
-import { formatDate, formatETB, formatMonthYear, formatNumber } from "@/lib/format";
+import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { amenityLabel, venueTypeLabel } from "@/lib/venues";
+import { venueTypeLabel } from "@/lib/venues";
 import { venueImage } from "@/lib/images";
 import { VenueGalleryModal, type GallerySection } from "./VenueGalleryModal";
+import { AvailabilityCalendar2Month } from "./listing/AvailabilityCalendar2Month";
+import { ListingAmenitiesSection, amenityIcon } from "./listing/ListingAmenitiesSection";
+import { ListingInquirySection } from "./listing/ListingInquirySection";
+import { ListingPhotoMosaic } from "./listing/ListingPhotoMosaic";
+import { ListingThingsToKnow } from "./listing/ListingThingsToKnow";
+import {
+  computeDepositAmount,
+  dateKey,
+  hallSettingLabel,
+  monthKey,
+  readHallFree,
+  type ListingFaqItem,
+  type PublicAvailabilityDay,
+  type PublicAvailabilityHall,
+  type VenueCalendarSlotProps,
+  type VenueHallDetailItem,
+} from "./listing/listing-helpers";
 
-export interface VenueHallDetailItem {
-  id: string;
-  name: string;
-  capacity: number;
-  setting?: "indoor" | "covered-outdoor" | "uncovered-outdoor";
-  notes?: string | null;
-  pricePerDayEtb: number;
-  morningPriceEtb?: number | null;
-  eveningPriceEtb?: number | null;
-  photos?: string[] | null;
-}
-
-export type VenueCalendarSlotProps = {
-  selectedDate: string;
-  onSelectDate: (date: string) => void;
-  heldDates: string[];
-  venueId: string;
+export {
+  amenityIcon,
+  hallSettingLabel,
+  readHallFree,
+  type PublicAvailabilityDay,
+  type PublicAvailabilityHall,
+  type VenueCalendarSlotProps,
+  type VenueHallDetailItem,
 };
 
 interface ServerPackage {
@@ -69,55 +60,6 @@ interface ServerPackage {
   priceEtb: number;
   description?: string | null;
   pricingModel?: "flat" | "per_guest";
-}
-
-export interface PublicAvailabilityHall {
-  hallId: string;
-  free?: { fullDay: boolean; morning: boolean; evening: boolean };
-  fullDay?: boolean;
-  morning?: boolean;
-  evening?: boolean;
-}
-
-export interface PublicAvailabilityDay {
-  date: string;
-  halls: PublicAvailabilityHall[];
-}
-
-export function readHallFree(entry: PublicAvailabilityHall | undefined) {
-  const source = entry?.free ?? entry;
-  return {
-    fullDay: Boolean(source?.fullDay),
-    morning: Boolean(source?.morning),
-    evening: Boolean(source?.evening),
-  };
-}
-
-export function hallSettingLabel(setting?: VenueHallDetailItem["setting"]) {
-  if (setting === "covered-outdoor") return "Covered outdoor";
-  if (setting === "uncovered-outdoor") return "Uncovered outdoor";
-  return "Indoor";
-}
-
-function dateKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function monthKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
-}
-
-export function amenityIcon(name: string) {
-  const low = name.toLowerCase();
-  if (low.includes("wifi") || low.includes("wi-fi") || low.includes("internet")) return <Wifi size={18} aria-hidden="true" />;
-  if (low.includes("park")) return <Car size={18} aria-hidden="true" />;
-  if (low.includes("cater") || low.includes("kitchen") || low.includes("food") || low.includes("buffet")) return <Utensils size={18} aria-hidden="true" />;
-  if (low.includes("sound") || low.includes("music") || low.includes("audio") || low.includes("dj") || low.includes("stage")) return <Music size={18} aria-hidden="true" />;
-  if (low.includes("ac") || low.includes("air") || low.includes("cool")) return <Wind size={18} aria-hidden="true" />;
-  if (low.includes("generator") || low.includes("power") || low.includes("backup")) return <Zap size={18} aria-hidden="true" />;
-  if (low.includes("garden") || low.includes("outdoor") || low.includes("lawn")) return <Trees size={18} aria-hidden="true" />;
-  if (low.includes("security") || low.includes("guard") || low.includes("cctv")) return <ShieldCheck size={18} aria-hidden="true" />;
-  return <Check size={18} aria-hidden="true" />;
 }
 
 export function VenueDetails({
@@ -136,8 +78,7 @@ export function VenueDetails({
   const [serverVenue, setServerVenue] = useState<any>(null);
   const [halls, setHalls] = useState<VenueHallDetailItem[]>([]);
   const [serverPackages, setServerPackages] = useState<ServerPackage[]>([]);
-  const [serverFaqs, setServerFaqs] = useState<Array<{ id: string; question: string; answer: string }>>([]);
-  const [faqSendingId, setFaqSendingId] = useState<string | null>(null);
+  const [serverFaqs, setServerFaqs] = useState<ListingFaqItem[]>([]);
   const [availabilityMonth, setAvailabilityMonth] = useState(monthKey(new Date()));
   const [availabilityDays, setAvailabilityDays] = useState<PublicAvailabilityDay[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
@@ -145,35 +86,21 @@ export function VenueDetails({
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
-  // Interactive Booking Card & Modal state
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<"fullDay" | "morning" | "evening">("fullDay");
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [bookingGuests, setBookingGuests] = useState("");
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryInitialUrl, setGalleryInitialUrl] = useState<string | null>(null);
-  const [amenitiesOpen, setAmenitiesOpen] = useState(false);
   const [showFullDesc, setShowFullDesc] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showStickyNav, setShowStickyNav] = useState(false);
 
   const mosaicRef = useRef<HTMLDivElement | null>(null);
-
-  // Inquiry composer state
-  const [inquirySubject, setInquirySubject] = useState("");
-  const [inquiryBody, setInquiryBody] = useState("");
-  const [inquiryEventDate, setInquiryEventDate] = useState("");
-  const [inquiryStartTime, setInquiryStartTime] = useState("");
-  const [inquiryEndTime, setInquiryEndTime] = useState("");
-  const [inquiryGuestCount, setInquiryGuestCount] = useState("");
-  const [inquirySending, setInquirySending] = useState(false);
-  const [inquiryFeedback, setInquiryFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
-
   const today = new Date();
   const todayKey = dateKey(today);
   const currentMonthKey = monthKey(today);
 
-  // Sticky anchor bar visibility once mosaic scrolls out of view
   useEffect(() => {
     const el = mosaicRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -184,16 +111,6 @@ export function VenueDetails({
     obs.observe(el);
     return () => obs.disconnect();
   }, [serverVenue?.id]);
-
-  // Amenities modal Escape key
-  useEffect(() => {
-    if (!amenitiesOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAmenitiesOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [amenitiesOpen]);
 
   const refreshVenueData = useCallback(
     (silent = false) => {
@@ -230,15 +147,12 @@ export function VenueDetails({
     (silent = false) => {
       const cursor = new Date(`${availabilityMonth}T12:00:00`);
       const fromDate = monthKey(cursor);
-      const toCursor = new Date(cursor.getFullYear(), cursor.getMonth() + 2, 0, 12);
-      const toDate = dateKey(toCursor);
+      const toDate = dateKey(new Date(cursor.getFullYear(), cursor.getMonth() + 2, 0, 12));
       if (!silent) setAvailabilityLoading(true);
 
       fetch(`/api/venues/${encodeURIComponent(venueId)}/availability?from=${fromDate}&to=${toDate}`)
-        .then((response) => (response.ok ? response.json() : { days: [] }))
-        .then((data) => {
-          setAvailabilityDays(Array.isArray(data.days) ? data.days : []);
-        })
+        .then((res) => (res.ok ? res.json() : { days: [] }))
+        .then((data) => setAvailabilityDays(Array.isArray(data.days) ? data.days : []))
         .catch(() => {
           if (!silent) setAvailabilityDays([]);
         })
@@ -302,32 +216,21 @@ export function VenueDetails({
       : null;
 
   const availabilityMonthStart = new Date(`${availabilityMonth}T12:00:00`);
-  const secondMonthStart = new Date(
-    availabilityMonthStart.getFullYear(),
-    availabilityMonthStart.getMonth() + 1,
-    1,
-    12
-  );
   const availabilityByDate = useMemo(
     () => new Map(availabilityDays.map((day) => [day.date, day])),
     [availabilityDays]
   );
 
   const shiftAvailabilityMonth = (offset: number) => {
-    const next = new Date(
-      availabilityMonthStart.getFullYear(),
-      availabilityMonthStart.getMonth() + offset,
-      1,
-      12
+    setAvailabilityMonth(
+      monthKey(new Date(availabilityMonthStart.getFullYear(), availabilityMonthStart.getMonth() + offset, 1, 12))
     );
-    setAvailabilityMonth(monthKey(next));
   };
 
   const filterDayHalls = useCallback(
     (day: PublicAvailabilityDay | undefined) => {
       if (!day?.halls?.length) return [];
-      if (!availabilityHallId) return day.halls;
-      return day.halls.filter((h) => h.hallId === availabilityHallId);
+      return availabilityHallId ? day.halls.filter((h) => h.hallId === availabilityHallId) : day.halls;
     },
     [availabilityHallId]
   );
@@ -349,15 +252,15 @@ export function VenueDetails({
     [availabilityDays, filterDayHalls]
   );
 
-  const getAvailabilityStatus = (day: PublicAvailabilityDay | undefined) => {
-    const relevant = filterDayHalls(day);
-    if (!relevant.length) return { kind: "unknown", free: 0, total: 0 } as const;
+  const getAvailabilityStatus = (date: string) => {
+    const relevant = filterDayHalls(availabilityByDate.get(date));
+    if (!relevant.length) return { kind: "unknown" as const };
     const total = relevant.length * 3;
     const free = relevant.reduce((count, hall) => {
       const f = readHallFree(hall);
       return count + Number(f.fullDay) + Number(f.morning) + Number(f.evening);
     }, 0);
-    return { kind: free === 0 ? "held" : free === total ? "open" : "partial", free, total } as const;
+    return { kind: free === 0 ? ("held" as const) : free === total ? ("open" as const) : ("partial" as const) };
   };
 
   if (loading && !venue) {
@@ -383,7 +286,6 @@ export function VenueDetails({
   const fallbackPhoto = venue.photos[0] || venueImage(venue);
   const isSaved = (savedVenues ?? []).includes(venue.id);
 
-  // Build categorized Photo Tour sections (Venue + each Hall)
   const gallerySections: GallerySection[] = [];
   if (venue.photos.length > 0) {
     gallerySections.push({
@@ -405,14 +307,9 @@ export function VenueDetails({
     }
   }
   if (gallerySections.length === 0) {
-    gallerySections.push({
-      id: "venue-fallback",
-      title: venue.name,
-      photos: [fallbackPhoto],
-    });
+    gallerySections.push({ id: "venue-fallback", title: venue.name, photos: [fallbackPhoto] });
   }
 
-  // Up to 5 unique images for the Airbnb mosaic
   const mosaicUrls: string[] = [];
   const seenUrls = new Set<string>();
   for (const url of [...venue.photos, ...halls.flatMap((h) => h.photos || [])]) {
@@ -441,16 +338,11 @@ export function VenueDetails({
         ? catalogVenue.packages
         : [];
 
-  const selectedHall = availabilityHallId
-    ? halls.find((h) => h.id === availabilityHallId) || null
-    : null;
-  const selectedPkg = selectedPackageId
-    ? packages.find((p) => p.id === selectedPackageId) || null
-    : null;
+  const selectedHall = availabilityHallId ? halls.find((h) => h.id === availabilityHallId) || null : null;
+  const selectedPkg = selectedPackageId ? packages.find((p) => p.id === selectedPackageId) || null : null;
 
-  // Dynamic price estimate for the sticky booking card
   const guestNum = Number(bookingGuests) || 0;
-  let estimatedTotal = 0;
+  let estimatedTotal = venue.price;
   let priceLabel = "starting price";
   if (selectedPkg && selectedPkg.price > 0) {
     if (selectedPkg.pricingModel === "per_guest") {
@@ -461,35 +353,24 @@ export function VenueDetails({
       priceLabel = "package";
     }
   } else if (selectedHall) {
-    const slotPrice =
-      selectedSlot === "morning"
+    estimatedTotal = Number(
+      (selectedSlot === "morning"
         ? selectedHall.morningPriceEtb || selectedHall.pricePerDayEtb
         : selectedSlot === "evening"
           ? selectedHall.eveningPriceEtb || selectedHall.pricePerDayEtb
-          : selectedHall.pricePerDayEtb;
-    estimatedTotal = Number(slotPrice || 0);
+          : selectedHall.pricePerDayEtb) || 0
+    );
     priceLabel =
-      selectedSlot === "morning"
-        ? "morning slot"
-        : selectedSlot === "evening"
-          ? "evening slot"
-          : "full day";
-  } else {
-    estimatedTotal = venue.price;
-    priceLabel = "starting price";
+      selectedSlot === "morning" ? "morning slot" : selectedSlot === "evening" ? "evening slot" : "full day";
   }
 
-  const estimatedDeposit =
-    estimatedTotal > 0
-      ? venue.depositType === "fixed"
-        ? Math.min(estimatedTotal, venue.depositValue)
-        : Math.round((estimatedTotal * venue.depositValue) / 100)
-      : 0;
+  const estimatedDeposit = computeDepositAmount(estimatedTotal, venue.depositType, venue.depositValue);
+  const depositLabel =
+    venue.depositType === "fixed"
+      ? `${formatETB(venue.depositValue, locale)} deposit`
+      : `${venue.depositValue}% deposit`;
 
-  // Slot pills for selectedDate on the main calendar
-  const selectedDayEntries = selectedDate
-    ? filterDayHalls(availabilityByDate.get(selectedDate))
-    : [];
+  const selectedDayEntries = selectedDate ? filterDayHalls(availabilityByDate.get(selectedDate)) : [];
   const mainSelectedSlots = selectedDayEntries.length
     ? {
         morning: selectedDayEntries.some((h) => readHallFree(h).morning),
@@ -524,182 +405,13 @@ export function VenueDetails({
     }
   };
 
-  async function handleVenueFaqTap(faq: { id: string; question: string }) {
-    if (!venue || faqSendingId) return;
-    if (sessionStatus !== "authenticated") {
-      router.push(`/login?redirect=/venues/${venue.id}`);
-      return;
-    }
-
-    setFaqSendingId(faq.id);
-    setInquiryFeedback(null);
-    try {
-      const targetHref = await openPartnerFaqChat({
-        partnerType: "venue",
-        partnerId: venue.id,
-        faq,
-      });
-      router.push(targetHref);
-    } catch (err) {
-      setInquiryFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Unable to send question",
-      });
-    } finally {
-      setFaqSendingId(null);
-    }
-  }
-
-  async function submitVenueInquiry(e: React.FormEvent) {
-    e.preventDefault();
-    if (!inquiryBody.trim() || !venue) return;
-    setInquirySending(true);
-    setInquiryFeedback(null);
-    try {
-      const res = await fetch("/api/inquiries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          venueId: venue.id,
-          subject: inquirySubject.trim() || `Inquiry for ${venue.name}`,
-          initialMessage: inquiryBody.trim(),
-          eventDate: inquiryEventDate || selectedDate || null,
-          eventStartTime: inquiryStartTime || null,
-          eventEndTime: inquiryEndTime || null,
-          guestCount: inquiryGuestCount ? Number(inquiryGuestCount) : guestNum || 0,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Unable to send inquiry");
-      setInquirySubject("");
-      setInquiryBody("");
-      setInquiryEventDate("");
-      setInquiryStartTime("");
-      setInquiryEndTime("");
-      setInquiryGuestCount("");
-      setInquiryFeedback({
-        type: "success",
-        text: "Message sent! View replies in My Inquiries.",
-      });
-    } catch (err) {
-      setInquiryFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Unable to send inquiry",
-      });
-    } finally {
-      setInquirySending(false);
-    }
-  }
-
-  const renderMonthGrid = (monthStart: Date, showPrev: boolean, showNext: boolean) => {
-    const daysInMonth = new Date(
-      monthStart.getFullYear(),
-      monthStart.getMonth() + 1,
-      0
-    ).getDate();
-    const lead = monthStart.getDay();
-    return (
-      <div className="vd-cal-month" key={monthKey(monthStart)}>
-        <div className="vd-cal-month-bar">
-          {showPrev ? (
-            <button
-              type="button"
-              className="vd-cal-step"
-              onClick={() => shiftAvailabilityMonth(-1)}
-              disabled={availabilityMonth <= currentMonthKey}
-              aria-label="Previous month"
-            >
-              <ChevronLeft size={16} />
-            </button>
-          ) : (
-            <span style={{ width: 32 }} />
-          )}
-          <div className="vd-cal-month-title">
-            <strong>{formatMonthYear(monthStart, locale)}</strong>
-            <small>
-              {new Intl.DateTimeFormat("am-ET-u-ca-ethiopic", {
-                month: "long",
-                year: "numeric",
-              }).format(monthStart)}
-            </small>
-          </div>
-          {showNext ? (
-            <button
-              type="button"
-              className="vd-cal-step"
-              onClick={() => shiftAvailabilityMonth(1)}
-              disabled={availabilityLoading}
-              aria-label="Next month"
-            >
-              <ChevronRight size={16} />
-            </button>
-          ) : (
-            <span style={{ width: 32 }} />
-          )}
-        </div>
-
-        <div className="vd-cal-weekdays" aria-hidden="true">
-          {Array.from({ length: 7 }, (_, i) =>
-            new Intl.DateTimeFormat(locale === "am" ? "am-ET" : "en-US", {
-              weekday: "narrow",
-            }).format(new Date(2024, 0, 7 + i))
-          ).map((wd, idx) => (
-            <span key={`${wd}-${idx}`}>{wd}</span>
-          ))}
-        </div>
-
-        <div className="vd-cal-grid" aria-busy={availabilityLoading}>
-          {Array.from({ length: lead }, (_, idx) => (
-            <span key={`blank-${idx}`} />
-          ))}
-          {Array.from({ length: daysInMonth }, (_, i) => {
-            const day = i + 1;
-            const date = dateKey(
-              new Date(monthStart.getFullYear(), monthStart.getMonth(), day, 12)
-            );
-            const status = getAvailabilityStatus(availabilityByDate.get(date));
-            const past = date < todayKey;
-            const unavailable = status.kind === "held" || status.kind === "unknown";
-            return (
-              <button
-                key={date}
-                type="button"
-                className={`vd-cal-day is-${status.kind} ${selectedDate === date ? "is-selected" : ""}`}
-                disabled={unavailable || past}
-                aria-label={`${formatDate(date, locale)} — ${
-                  status.kind === "held"
-                    ? t("reserved", locale)
-                    : status.kind === "partial"
-                      ? "Partly booked"
-                      : status.kind === "open"
-                        ? t("dateOpen", locale)
-                        : "Loading"
-                }`}
-                aria-pressed={selectedDate === date}
-                onClick={() => setSelectedDate(date)}
-              >
-                {day}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const visibleAmenities = venue.amenities.slice(0, 10);
   const descIsLong = venue.description.length > 260;
   const shownDescription =
     descIsLong && !showFullDesc ? `${venue.description.slice(0, 260).trim()}…` : venue.description;
-  const depositLabel =
-    venue.depositType === "fixed"
-      ? `${formatETB(venue.depositValue, locale)} deposit`
-      : `${venue.depositValue}% deposit`;
   const activeVendors = vendors.filter((v) => v.status === "Active").slice(0, 3);
 
   return (
     <div className="vd-page">
-      {/* Sticky Section Anchor Bar on Scroll */}
       {showStickyNav && isWeb && (
         <nav className="vd-sticky-nav" aria-label="Venue sections">
           <div className="vd-sticky-inner">
@@ -731,7 +443,6 @@ export function VenueDetails({
         </nav>
       )}
 
-      {/* Breadcrumbs */}
       <div className="vd-breadcrumbs">
         <Link href="/venues">{t("venues", locale)}</Link>
         <span aria-hidden="true">/</span>
@@ -740,7 +451,6 @@ export function VenueDetails({
         <span>{venue.name}</span>
       </div>
 
-      {/* Title Above Mosaic + Share / Save */}
       <header className="vd-title-row">
         <h1>{venue.name}</h1>
         <div className="vd-title-actions">
@@ -759,41 +469,19 @@ export function VenueDetails({
         </div>
       </header>
 
-      {/* 5-Photo Bento Mosaic */}
-      <div id="photos" ref={mosaicRef} className="vd-mosaic-wrap">
-        <div className="vd-mosaic" data-count={mosaicUrls.length}>
-          {mosaicUrls.map((url, idx) => (
-            <button
-              key={`${url}-${idx}`}
-              type="button"
-              className="vd-mosaic-item"
-              onClick={() => {
-                setGalleryInitialUrl(url);
-                setGalleryOpen(true);
-              }}
-              aria-label={`View ${venue.name} photo ${idx + 1}`}
-            >
-              <img src={url} alt={`${venue.name} photo ${idx + 1}`} />
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="vd-show-all-btn"
-          onClick={() => {
-            setGalleryInitialUrl(null);
-            setGalleryOpen(true);
-          }}
-        >
-          <Grid2x2 size={15} aria-hidden="true" />
-          Show all {totalPhotoCount} photos
-        </button>
-      </div>
+      <ListingPhotoMosaic
+        mosaicRef={mosaicRef}
+        photos={mosaicUrls}
+        title={venue.name}
+        totalPhotoCount={totalPhotoCount}
+        onOpenPhoto={(url) => {
+          setGalleryInitialUrl(url);
+          setGalleryOpen(true);
+        }}
+      />
 
-      {/* Main 2-Column Editorial + Sticky Booking Card */}
       <div className="vd-main-grid">
         <div className="vd-editorial">
-          {/* Summary + Trust Strip */}
           <section className="vd-section">
             <div className="vd-lead-meta">
               <h2>
@@ -838,7 +526,6 @@ export function VenueDetails({
             </div>
           </section>
 
-          {/* Key Highlights */}
           <section className="vd-section">
             <div className="vd-highlights">
               {venue.verified && (
@@ -874,7 +561,6 @@ export function VenueDetails({
             </div>
           </section>
 
-          {/* About Description */}
           {venue.description && (
             <section className="vd-section">
               <h2>About this venue</h2>
@@ -891,7 +577,6 @@ export function VenueDetails({
             </section>
           )}
 
-          {/* Spaces & Halls (adapted from "Where you'll sleep") */}
           {halls.length > 0 && (
             <section id="spaces" className="vd-section">
               <div>
@@ -906,10 +591,7 @@ export function VenueDetails({
                   const cover = hPhotos[0] || fallbackPhoto;
                   const isSelected = availabilityHallId === h.id;
                   return (
-                    <article
-                      key={h.id}
-                      className={`vd-hall-card ${isSelected ? "is-selected" : ""}`}
-                    >
+                    <article key={h.id} className={`vd-hall-card ${isSelected ? "is-selected" : ""}`}>
                       <Link
                         className="vd-hall-media"
                         href={`/venues/${venue.id}/halls/${h.id}`}
@@ -935,8 +617,7 @@ export function VenueDetails({
                         <div className="vd-hall-price">
                           {h.pricePerDayEtb > 0 ? (
                             <>
-                              <strong>{formatETB(h.pricePerDayEtb, locale)}</strong>{" "}
-                              <span>/ day</span>
+                              <strong>{formatETB(h.pricePerDayEtb, locale)}</strong> <span>/ day</span>
                             </>
                           ) : (
                             <span>Price on request</span>
@@ -967,32 +648,12 @@ export function VenueDetails({
             </section>
           )}
 
-          {/* Amenities (2-column icon list + modal) */}
-          {venue.amenities.length > 0 && (
-            <section id="amenities" className="vd-section">
-              <h2>What this venue offers</h2>
-              <div className="vd-amenities-grid">
-                {visibleAmenities.map((item: string) => (
-                  <div className="vd-amenity-item" key={item}>
-                    {amenityIcon(item)}
-                    <span>{amenityLabel(item, locale)}</span>
-                  </div>
-                ))}
-              </div>
-              {venue.amenities.length > 10 && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ width: "fit-content", fontSize: "13px" }}
-                  onClick={() => setAmenitiesOpen(true)}
-                >
-                  Show all {venue.amenities.length} amenities
-                </button>
-              )}
-            </section>
-          )}
+          <ListingAmenitiesSection
+            heading="What this venue offers"
+            amenities={venue.amenities}
+            locale={locale}
+          />
 
-          {/* Packages */}
           {packages.length > 0 && (
             <section id="packages" className="vd-section">
               <div>
@@ -1057,7 +718,6 @@ export function VenueDetails({
             </section>
           )}
 
-          {/* 2-Month Side-by-Side Availability Calendar */}
           <section id="availability" className="vd-section">
             <div className="vd-cal-head">
               <div>
@@ -1098,12 +758,18 @@ export function VenueDetails({
                 venueId: venue.id,
               })
             ) : (
-              <>
-                <div className="vd-cal-months">
-                  {renderMonthGrid(availabilityMonthStart, true, false)}
-                  {renderMonthGrid(secondMonthStart, false, true)}
-                </div>
-
+              <AvailabilityCalendar2Month
+                availabilityMonth={availabilityMonth}
+                currentMonthKey={currentMonthKey}
+                todayKey={todayKey}
+                loading={availabilityLoading}
+                locale={locale}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                onShiftMonth={shiftAvailabilityMonth}
+                getDayStatus={getAvailabilityStatus}
+                showClearButton
+              >
                 {selectedDate && mainSelectedSlots && (
                   <div className="vd-slot-pills">
                     <span className={`vd-slot-pill ${mainSelectedSlots.morning ? "is-open" : "is-booked"}`}>
@@ -1117,28 +783,10 @@ export function VenueDetails({
                     </span>
                   </div>
                 )}
-
-                <div className="vd-cal-footer">
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "12px" }}>
-                    <span className="legend-dot open" /> Open
-                    <span className="legend-dot partial" /> Partial
-                    <span className="legend-dot held" /> Booked
-                  </span>
-                  {selectedDate && (
-                    <button
-                      type="button"
-                      className="vd-text-btn"
-                      onClick={() => setSelectedDate("")}
-                    >
-                      Clear date
-                    </button>
-                  )}
-                </div>
-              </>
+              </AvailabilityCalendar2Month>
             )}
           </section>
 
-          {/* Location */}
           <section id="location" className="vd-section">
             <h2>Where you&apos;ll be</h2>
             <div className="vd-location-card">
@@ -1163,153 +811,31 @@ export function VenueDetails({
             </div>
           </section>
 
-          {/* Things to know (3 columns) */}
-          <section className="vd-section">
-            <h2>Things to know</h2>
-            <div className="vd-things-grid">
-              <div className="vd-thing-col">
-                <h3>
-                  <Gem size={16} aria-hidden="true" />
-                  Deposit &amp; booking
-                </h3>
-                <p>
-                  {depositLabel} required to lock your event date once confirmed by the venue.
-                </p>
-                <span>Direct bank / Telebirr transfer accepted.</span>
-              </div>
-              <div className="vd-thing-col">
-                <h3>
-                  <FileText size={16} aria-hidden="true" />
-                  Venue policies
-                </h3>
-                <p>{venue.policies || t("dateRule", locale)}</p>
-              </div>
-              <div className="vd-thing-col">
-                <h3>
-                  <Phone size={16} aria-hidden="true" />
-                  Direct contact
-                </h3>
-                {venue.contactPhone && <span>{venue.contactPhone}</span>}
-                {venue.contactEmail && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                    <Mail size={13} aria-hidden="true" /> {venue.contactEmail}
-                  </span>
-                )}
-                {!venue.contactPhone && !venue.contactEmail && (
-                  <p>Message the venue below for direct phone and email details.</p>
-                )}
-              </div>
-            </div>
-          </section>
+          <ListingThingsToKnow
+            depositLabel={depositLabel}
+            policies={venue.policies}
+            contactPhone={venue.contactPhone}
+            contactEmail={venue.contactEmail}
+            locale={locale}
+          />
 
-          {/* Ask the Venue & Quick FAQs */}
-          <section id="venue-inquiry-box" className="vd-section">
-            <div>
-              <h2>Ask {venue.name} a question</h2>
-              <p className="vd-section-sub">
-                Check custom seating, catering options, or pricing before you request a booking.
-              </p>
-            </div>
+          <ListingInquirySection
+            id="venue-inquiry-box"
+            venueId={venue.id}
+            heading={`Ask ${venue.name} a question`}
+            subtitle="Check custom seating, catering options, or pricing before you request a booking."
+            defaultSubject={`Inquiry for ${venue.name}`}
+            subjectPlaceholder="Subject (e.g. Wedding catering & sound)"
+            messagePlaceholder="Ask about availability, seating, or outside vendors..."
+            guestPlaceholder="e.g. 250"
+            redirectPath={`/venues/${venue.id}`}
+            faqs={serverFaqs}
+            selectedDate={selectedDate}
+            bookingGuests={bookingGuests}
+            isWeb={isWeb}
+            sessionStatus={sessionStatus}
+          />
 
-            {isWeb && serverFaqs.length > 0 && (
-              <ChatFaqChips
-                faqs={serverFaqs}
-                label="Quick answers — tap for an instant reply in chat"
-                disabled={Boolean(faqSendingId)}
-                loadingId={faqSendingId}
-                onSelect={handleVenueFaqTap}
-              />
-            )}
-
-            {sessionStatus !== "authenticated" ? (
-              <div>
-                <Link className="btn btn-secondary" href={`/login?redirect=/venues/${venue.id}`}>
-                  <MessageSquare size={15} aria-hidden="true" />
-                  Sign in to message venue
-                </Link>
-              </div>
-            ) : (
-              <form onSubmit={submitVenueInquiry} style={{ display: "grid", gap: "10px", maxWidth: "620px" }}>
-                {inquiryFeedback && (
-                  <div className={inquiryFeedback.type === "error" ? "conflict-alert" : "success-message"}>
-                    {inquiryFeedback.text}{" "}
-                    {inquiryFeedback.type === "success" && (
-                      <Link className="text-link" href="/my-inquiries">
-                        Go to My Inquiries
-                      </Link>
-                    )}
-                  </div>
-                )}
-                <input
-                  className="field"
-                  value={inquirySubject}
-                  onChange={(e) => setInquirySubject(e.target.value)}
-                  placeholder="Subject (e.g. Wedding catering & sound)"
-                />
-                <div className="form-grid-2col">
-                  <div>
-                    <label className="label" htmlFor="inquiry-event-date">Event date</label>
-                    <input
-                      id="inquiry-event-date"
-                      type="date"
-                      className="field"
-                      value={inquiryEventDate || selectedDate}
-                      onChange={(e) => setInquiryEventDate(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="inquiry-guests">Guests</label>
-                    <input
-                      id="inquiry-guests"
-                      type="number"
-                      min="1"
-                      className="field"
-                      value={inquiryGuestCount || bookingGuests}
-                      onChange={(e) => setInquiryGuestCount(e.target.value)}
-                      placeholder="e.g. 250"
-                    />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="inquiry-start-time">Start time</label>
-                    <input
-                      id="inquiry-start-time"
-                      type="time"
-                      className="field"
-                      value={inquiryStartTime}
-                      onChange={(e) => setInquiryStartTime(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="inquiry-end-time">End time</label>
-                    <input
-                      id="inquiry-end-time"
-                      type="time"
-                      className="field"
-                      value={inquiryEndTime}
-                      onChange={(e) => setInquiryEndTime(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <textarea
-                  className="field textarea"
-                  value={inquiryBody}
-                  onChange={(e) => setInquiryBody(e.target.value)}
-                  placeholder="Ask about availability, seating, or outside vendors..."
-                  required
-                />
-                <button
-                  type="submit"
-                  className="btn btn-secondary"
-                  style={{ width: "fit-content" }}
-                  disabled={inquirySending || !inquiryBody.trim()}
-                >
-                  {inquirySending ? "Sending…" : "Send Message"}
-                </button>
-              </form>
-            )}
-          </section>
-
-          {/* Suggested Vendors */}
           {activeVendors.length > 0 && (
             <section className="vd-section">
               <h2>{t("suggestions", locale)}</h2>
@@ -1331,7 +857,6 @@ export function VenueDetails({
           )}
         </div>
 
-        {/* Sticky Floating Right Booking Card */}
         <aside className="vd-booking-wrap" aria-label="Booking quote">
           {venue.verified && (
             <div className="vd-demand-pill">
@@ -1463,7 +988,6 @@ export function VenueDetails({
         </aside>
       </div>
 
-      {/* Full Categorized Photo Tour Modal */}
       {galleryOpen && (
         <VenueGalleryModal
           venueName={venue.name}
@@ -1471,48 +995,6 @@ export function VenueDetails({
           initialPhotoUrl={galleryInitialUrl}
           onClose={() => setGalleryOpen(false)}
         />
-      )}
-
-      {/* All Amenities Modal */}
-      {amenitiesOpen && (
-        <div
-          className="vd-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="All amenities"
-          onClick={() => setAmenitiesOpen(false)}
-        >
-          <div className="vd-modal-sheet is-narrow" onClick={(e) => e.stopPropagation()}>
-            <div className="vd-modal-head">
-              <div>
-                <h2>What this venue offers</h2>
-                <p>{venue.amenities.length} amenities</p>
-              </div>
-              <button
-                type="button"
-                className="vd-modal-close"
-                onClick={() => setAmenitiesOpen(false)}
-                aria-label="Close amenities"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="vd-modal-body">
-              <div style={{ display: "grid", gap: "14px" }}>
-                {venue.amenities.map((item: string) => (
-                  <div
-                    className="vd-amenity-item"
-                    key={item}
-                    style={{ paddingBottom: "12px", borderBottom: "1px solid var(--line)" }}
-                  >
-                    {amenityIcon(item)}
-                    <span>{amenityLabel(item, locale)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );
