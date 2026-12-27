@@ -93,6 +93,26 @@ export const RevenueMixDonut = React.memo(function RevenueMixDonut({
         )}
       </div>
 
+      <div className="adm-donut-readout" aria-live="polite">
+        <span className="adm-donut-readout-left">
+          <span
+            className="adm-dot"
+            style={{ background: activeSlice ? activeSlice.color : "var(--adm-accent)" }}
+          />
+          <span className="adm-donut-readout-label">
+            {activeSlice ? activeSlice.label : "Total Settled"}
+          </span>
+        </span>
+        <span className="adm-donut-readout-right">
+          <strong className="adm-donut-readout-val adm-mono">
+            {formatEtbAmount(activeSlice ? activeSlice.value : slices.total)}
+          </strong>
+          <span className="adm-pill adm-pill-neutral adm-mono">
+            {activeSlice ? `${activeSlice.sharePct}%` : slices.total > 0 ? "100%" : "0%"}
+          </span>
+        </span>
+      </div>
+
       <div className="adm-donut-layout" onMouseLeave={() => setActiveKey(null)}>
         <div className="adm-donut-box">
           <svg
@@ -139,11 +159,11 @@ export const RevenueMixDonut = React.memo(function RevenueMixDonut({
           </svg>
 
           <div className="adm-donut-center">
-            <span className="adm-donut-center-label">
-              {activeSlice ? `${activeSlice.label} · ${activeSlice.sharePct}%` : "Total Settled"}
-            </span>
             <span className="adm-donut-center-val adm-mono">
-              {formatEtbAmount(activeSlice ? activeSlice.value : slices.total)}
+              {activeSlice ? `${activeSlice.sharePct}%` : slices.total > 0 ? "100%" : "0%"}
+            </span>
+            <span className="adm-donut-center-label">
+              {activeSlice ? "of total" : "settled"}
             </span>
           </div>
         </div>

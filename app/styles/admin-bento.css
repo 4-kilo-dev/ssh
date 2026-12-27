@@ -932,6 +932,49 @@ button.adm-kpi-card {
 }
 
 /* Revenue Donut */
+.adm-donut-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: var(--adm-radius-sm);
+  background: var(--adm-recessed);
+  border: 1px solid var(--adm-border);
+  min-height: 40px;
+}
+
+.adm-donut-readout-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.adm-donut-readout-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--adm-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-donut-readout-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.adm-donut-readout-val {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--adm-text);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
 .adm-donut-layout {
   display: grid;
   grid-template-columns: minmax(140px, 168px) minmax(0, 1fr);
@@ -971,18 +1014,19 @@ button.adm-kpi-card {
   padding: 0 18px;
 }
 
-.adm-donut-center-label {
-  font-size: 10.5px;
-  color: var(--adm-muted);
-  line-height: 1.2;
-}
-
 .adm-donut-center-val {
-  margin-top: 2px;
-  font-size: 0.98rem;
+  font-size: 1.25rem;
+  line-height: 1.05;
   font-weight: 700;
   color: var(--adm-text);
   letter-spacing: -0.02em;
+}
+
+.adm-donut-center-label {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--adm-muted);
+  line-height: 1.2;
 }
 
 .adm-donut-legend {
