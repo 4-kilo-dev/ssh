@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { ArrowLeftRight, Check, Copy, Link2, UserPlus, Users, UserX, X } from "lucide-react";
 import type { StaffMember, Venue } from "./types";
 
@@ -30,6 +30,8 @@ interface ManagerStaffTabProps {
   setNewStaffTitle: (val: string) => void;
   staffSubmitting: boolean;
   onAddStaff: (e: React.FormEvent) => void;
+  canManageStaff?: boolean;
+  canTransferOwnership?: boolean;
 }
 
 export function ManagerStaffTab({
@@ -58,115 +60,111 @@ export function ManagerStaffTab({
   setNewStaffTitle,
   staffSubmitting,
   onAddStaff,
+  canManageStaff = true,
+  canTransferOwnership = true,
 }: ManagerStaffTabProps) {
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [confirmTransfer, setConfirmTransfer] = useState(false);
+
   return (
-    <div className="card" style={{ padding: "24px" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          marginBottom: "20px",
-          flexWrap: "wrap",
-          gap: "12px",
-        }}
-      >
+    <div className="card" style={{ padding: "22px", display: "grid", gap: "18px" }}>
+      <div className="mgr-section-head">
         <div>
           <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-            <Users size={20} style={{ color: "var(--teal)" }} />
-            Team &amp; Staff Management ({staffList.length})
+            <Users size={20} style={{ color: "var(--teal)" }} aria-hidden="true" />
+            Team ({staffList.length})
           </h3>
-          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-            Manage who has access to {venue.name}. If an employee leaves, deactivate or remove them here — the venue and all bookings remain safe.
+          <p style={{ margin: "3px 0 0", fontSize: "13px", color: "var(--muted)" }}>
+            Control who has access to {venue.name}. Removing a team member keeps your venue and bookings safe.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowTransferModal(!showTransferModal)}
-          className="btn btn-secondary"
-          style={{ fontSize: "13px" }}
-        >
-          <ArrowLeftRight size={14} />
-          Transfer Primary Ownership
-        </button>
+        {canTransferOwnership && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowTransferModal(!showTransferModal);
+              setConfirmTransfer(false);
+            }}
+            className="btn btn-secondary"
+            style={{ fontSize: "12.5px" }}
+          >
+            <ArrowLeftRight size={14} aria-hidden="true" />
+            Transfer Ownership
+          </button>
+        )}
       </div>
 
-      {showTransferModal && (
-        <div
-          style={{
-            padding: "16px",
-            background: "#fffbeb",
-            border: "1px solid #fef3c7",
-            borderRadius: "8px",
-            marginBottom: "20px",
+      {canTransferOwnership && showTransferModal && (
+        <form
+          className="mgr-alert-warn"
+          style={{ display: "grid", gap: "10px" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!confirmTransfer) {
+              setConfirmTransfer(true);
+              return;
+            }
+            setConfirmTransfer(false);
+            onTransferOwnership(e);
           }}
         >
-          <h4 style={{ margin: "0 0 6px", fontSize: "14px", color: "#92400e" }}>
-            Transfer Primary Venue Ownership
-          </h4>
-          <p style={{ margin: "0 0 12px", fontSize: "13px", color: "#b45309" }}>
-            Enter the phone number of the successor manager. They will become the primary owner; you will remain on the team as an active manager.
-          </p>
-          <form onSubmit={onTransferOwnership} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+          <div>
+            <strong>Transfer Primary Venue Ownership</strong>
+            <p style={{ margin: "4px 0 0", opacity: 0.9 }}>
+              Enter the successor manager&apos;s phone number. They become the primary owner; you remain on the team as an active manager.
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
             <input
               type="text"
               className="field"
-              style={{ flex: 1, minWidth: "220px", padding: "8px 12px", fontSize: "13px" }}
+              style={{ flex: 1, minWidth: "220px", fontSize: "13px" }}
               placeholder="e.g. 0911223344 or +251911223344"
               value={transferPhone}
-              onChange={(e) => setTransferPhone(e.target.value)}
+              onChange={(e) => {
+                setTransferPhone(e.target.value);
+                setConfirmTransfer(false);
+              }}
               required
             />
             <button
               type="submit"
               className="btn btn-primary"
               disabled={transferring || !transferPhone}
-              style={{ fontSize: "13px" }}
+              style={{ fontSize: "12.5px" }}
             >
-              {transferring ? "Transferring..." : "Confirm Transfer"}
+              {transferring
+                ? "Transferring…"
+                : confirmTransfer
+                  ? "Yes, Transfer Now"
+                  : "Confirm Transfer"}
             </button>
             <button
               type="button"
               onClick={() => {
                 setShowTransferModal(false);
                 setTransferPhone("");
+                setConfirmTransfer(false);
               }}
               className="btn btn-secondary"
-              style={{ fontSize: "13px" }}
+              style={{ fontSize: "12.5px" }}
             >
               Cancel
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
       )}
 
       {staffInviteModal && (
-        <div
-          style={{
-            padding: "16px",
-            background: "#ecfdf5",
-            border: "1px solid #a7f3d0",
-            borderRadius: "8px",
-            marginBottom: "20px",
-          }}
-        >
+        <div className="mgr-alert-success" style={{ display: "grid", gap: "10px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
             <div>
-              <h4
-                style={{
-                  margin: "0 0 4px",
-                  fontSize: "14px",
-                  color: "#065f46",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                }}
-              >
-                <Check size={16} />
-                Staff Onboarding &amp; Password Setup Link for {staffInviteModal.staffName}
-              </h4>
-              <p style={{ margin: "0 0 10px", fontSize: "12px", color: "#047857" }}>
-                Send this one-time link to the invited staff member. They will be able to set their password and sign in directly.
+              <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                <Check size={16} aria-hidden="true" />
+                Setup Link for {staffInviteModal.staffName}
+              </strong>
+              <p style={{ margin: "4px 0 0", opacity: 0.9 }}>
+                Share this one-time link so they can set a password and sign in.
               </p>
             </div>
             <button
@@ -176,7 +174,8 @@ export function ManagerStaffTab({
                 setCopiedStaffInvite(false);
               }}
               className="btn btn-secondary"
-              style={{ padding: "4px 8px", fontSize: "12px" }}
+              style={{ padding: "4px 8px" }}
+              aria-label="Close invite link"
             >
               <X size={14} />
             </button>
@@ -191,7 +190,7 @@ export function ManagerStaffTab({
                   : staffInviteModal.inviteUrl
               }
               className="field"
-              style={{ flex: 1, minWidth: "240px", padding: "8px 12px", fontSize: "13px", fontFamily: "monospace", background: "#ffffff" }}
+              style={{ flex: 1, minWidth: "240px", fontSize: "13px", fontFamily: "var(--font-mono), monospace" }}
             />
             <button
               type="button"
@@ -205,226 +204,188 @@ export function ManagerStaffTab({
                 setTimeout(() => setCopiedStaffInvite(false), 3000);
               }}
               className="btn btn-primary"
-              style={{ fontSize: "13px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+              style={{ fontSize: "12.5px" }}
             >
-              <Copy size={14} />
-              {copiedStaffInvite ? "Copied!" : "Copy Link"}
+              <Copy size={14} aria-hidden="true" />
+              {copiedStaffInvite ? "Copied" : "Copy Link"}
             </button>
           </div>
         </div>
       )}
 
-      <div className="manager-cards-grid manager-staff-grid" style={{ marginBottom: "24px" }}>
-        {staffList.map((member) => (
-          <div
-            key={member.id}
-            className="manager-staff-card"
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              gap: "12px",
-              padding: "14px 16px",
-              background: member.isActive ? "var(--paper)" : "#f9fafb",
-              border: "1px solid var(--line)",
-              borderRadius: "10px",
-              opacity: member.isActive ? 1 : 0.65,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <div
-                style={{
-                  width: "38px",
-                  height: "38px",
-                  borderRadius: "50%",
-                  background:
-                    member.role === "owner"
-                      ? "#fef3c7"
-                      : member.role === "manager"
-                      ? "var(--teal-soft)"
-                      : "#e0f2fe",
-                  color: member.role === "owner" ? "#b45309" : member.role === "manager" ? "var(--teal)" : "#0284c7",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 700,
-                  fontSize: "14px",
-                  flexShrink: 0,
-                }}
-              >
-                {member.name.charAt(0).toUpperCase()}
+      <div className="manager-cards-grid">
+        {staffList.map((member) => {
+          const isConfirmingRemove = confirmRemoveId === member.accountId;
+          return (
+            <div
+              key={member.id}
+              className={`mgr-space-card ${member.isActive ? "" : "is-paused"}`}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <div className={`mgr-staff-avatar is-${member.role}`}>
+                  {member.name.charAt(0).toUpperCase()}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                    <span style={{ fontWeight: 600, fontSize: "14px", color: "var(--ink)" }}>
+                      {member.name}
+                    </span>
+                    <span
+                      className={`mgr-pill ${member.role === "owner" ? "is-draft" : "is-teal"}`}
+                      style={{ textTransform: "uppercase", fontSize: "10px" }}
+                    >
+                      {member.role}
+                    </span>
+                    {member.isPrimaryOwner && (
+                      <span style={{ fontSize: "11px", color: "var(--teal)", fontWeight: 700 }}>
+                        Primary Owner
+                      </span>
+                    )}
+                    {!member.isActive && (
+                      <span style={{ fontSize: "11px", color: "var(--danger)", fontWeight: 700 }}>
+                        Deactivated
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
+                    {member.phone} {member.title ? `· ${member.title}` : ""}
+                  </div>
+                </div>
               </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  <span style={{ fontWeight: 600, fontSize: "14px" }}>{member.name}</span>
-                  <span
-                    style={{
-                      fontSize: "11px",
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      padding: "1px 6px",
-                      borderRadius: "4px",
-                      background:
-                        member.role === "owner"
-                          ? "#fef3c7"
-                          : member.role === "manager"
-                          ? "var(--teal-soft)"
-                          : "#e0f2fe",
-                      color:
-                        member.role === "owner" ? "#b45309" : member.role === "manager" ? "var(--teal)" : "#0284c7",
+
+              {isConfirmingRemove ? (
+                <div className="mgr-inline-confirm">
+                  <span style={{ flex: 1 }}>Remove <strong>{member.name}</strong>?</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary mgr-btn-danger"
+                    style={{ fontSize: "11.5px", padding: "4px 9px" }}
+                    onClick={() => {
+                      setConfirmRemoveId(null);
+                      onRemoveStaff(member.accountId, member.name);
                     }}
                   >
-                    {member.role}
-                  </span>
-                  {member.isPrimaryOwner && (
-                    <span style={{ fontSize: "11px", color: "var(--teal)", fontWeight: 700 }}>
-                      ★ Primary Owner
-                    </span>
-                  )}
-                  {!member.isActive && (
-                    <span style={{ fontSize: "11px", color: "#dc2626", fontWeight: 700 }}>
-                      (Deactivated)
-                    </span>
-                  )}
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
-                  {member.phone} {member.title ? `• ${member.title}` : ""}
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={() => onGetStaffInvite(member.accountId, member.name)}
-                className="btn btn-secondary"
-                style={{ fontSize: "12px", padding: "4px 8px", display: "inline-flex", alignItems: "center", gap: "4px" }}
-                title="Get password setup & invite link"
-              >
-                <Link2 size={13} />
-                <span>Invite Link</span>
-              </button>
-              {!member.isPrimaryOwner && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onToggleStaffStatus(member.accountId, member.isActive)}
-                    className="btn btn-secondary"
-                    style={{ fontSize: "12px", padding: "4px 8px" }}
-                  >
-                    {member.isActive ? "Deactivate" : "Activate"}
+                    Remove
                   </button>
                   <button
                     type="button"
-                    onClick={() => onRemoveStaff(member.accountId, member.name)}
                     className="btn btn-secondary"
-                    style={{ fontSize: "12px", padding: "4px 8px", color: "#dc2626", borderColor: "#fecaca" }}
-                    title="Remove staff member from venue"
+                    style={{ fontSize: "11.5px", padding: "4px 9px" }}
+                    onClick={() => setConfirmRemoveId(null)}
                   >
-                    <UserX size={14} />
+                    Cancel
                   </button>
-                </>
+                </div>
+              ) : (
+                canManageStaff && (
+                  <div className="mgr-space-actions">
+                    <button
+                      type="button"
+                      onClick={() => onGetStaffInvite(member.accountId, member.name)}
+                      className="btn btn-secondary"
+                      style={{ fontSize: "12px", padding: "5px 9px" }}
+                    >
+                      <Link2 size={13} aria-hidden="true" />
+                      Invite Link
+                    </button>
+                    {!member.isPrimaryOwner && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onToggleStaffStatus(member.accountId, member.isActive)}
+                          className="btn btn-secondary"
+                          style={{ fontSize: "12px", padding: "5px 9px" }}
+                        >
+                          {member.isActive ? "Deactivate" : "Activate"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveId(member.accountId)}
+                          className="btn btn-secondary mgr-btn-danger"
+                          style={{ fontSize: "12px", padding: "5px 8px" }}
+                          aria-label={`Remove ${member.name}`}
+                        >
+                          <UserX size={14} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )
               )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <form
-        onSubmit={onAddStaff}
-        className="manager-staff-form"
-        style={{
-          padding: "20px",
-          background: "var(--paper)",
-          borderRadius: "10px",
-          border: "1px solid var(--line)",
-          display: "grid",
-          gap: "12px",
-        }}
-      >
-        <h4
-          style={{
-            margin: 0,
-            fontSize: "14px",
-            fontWeight: 700,
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-          }}
-        >
-          <UserPlus size={16} />
-          Add New Team Member
-        </h4>
-        <div className="form-grid-2col">
-          <div>
-            <label htmlFor="staff-name" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-              Full Name
-            </label>
-            <input
-              id="staff-name"
-              type="text"
-              className="field"
-              placeholder="e.g. Almaz Bekele"
-              value={newStaffName}
-              onChange={(e) => setNewStaffName(e.target.value)}
-              required
-            />
+      {canManageStaff && (
+        <form onSubmit={onAddStaff} className="mgr-space-form">
+          <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
+            <UserPlus size={16} aria-hidden="true" />
+            Add Team Member
+          </h4>
+          <div className="form-grid-2col">
+            <div>
+              <label className="label" htmlFor="staff-name">Full Name</label>
+              <input
+                id="staff-name"
+                type="text"
+                className="field"
+                placeholder="e.g. Almaz Bekele"
+                value={newStaffName}
+                onChange={(e) => setNewStaffName(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="staff-phone">Mobile Phone Number</label>
+              <input
+                id="staff-phone"
+                type="tel"
+                className="field"
+                placeholder="e.g. 0911223344"
+                value={newStaffPhone}
+                onChange={(e) => setNewStaffPhone(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="staff-role">Role</label>
+              <select
+                id="staff-role"
+                className="field"
+                value={newStaffRole}
+                onChange={(e) => setNewStaffRole(e.target.value as any)}
+              >
+                <option value="manager">Manager (halls, bookings, quotes, photos)</option>
+                <option value="receptionist">Receptionist (calendar &amp; bookings view)</option>
+                <option value="owner">Co-Owner (full access)</option>
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="staff-title">Job Title (optional)</label>
+              <input
+                id="staff-title"
+                type="text"
+                className="field"
+                placeholder="e.g. Event Sales Coordinator"
+                value={newStaffTitle}
+                onChange={(e) => setNewStaffTitle(e.target.value)}
+              />
+            </div>
           </div>
-          <div>
-            <label htmlFor="staff-phone" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-              Mobile Phone Number
-            </label>
-            <input
-              id="staff-phone"
-              type="tel"
-              className="field"
-              placeholder="e.g. 0911223344"
-              value={newStaffPhone}
-              onChange={(e) => setNewStaffPhone(e.target.value)}
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="staff-role" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-              Permission Role
-            </label>
-            <select
-              id="staff-role"
-              className="field"
-              value={newStaffRole}
-              onChange={(e) => setNewStaffRole(e.target.value as any)}
+          <div className="mgr-space-actions">
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={staffSubmitting || !newStaffPhone}
+              style={{ fontSize: "13px" }}
             >
-              <option value="manager">Manager (Manage halls, bookings, blocks, photos)</option>
-              <option value="receptionist">Receptionist (View calendar, view reservations)</option>
-              <option value="owner">Co-Owner (Full administrative access)</option>
-            </select>
+              <UserPlus size={14} aria-hidden="true" />
+              {staffSubmitting ? "Adding…" : "Add Team Member"}
+            </button>
           </div>
-          <div>
-            <label htmlFor="staff-title" style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px" }}>
-              Job Title (Optional)
-            </label>
-            <input
-              id="staff-title"
-              type="text"
-              className="field"
-              placeholder="e.g. Event Sales Coordinator"
-              value={newStaffTitle}
-              onChange={(e) => setNewStaffTitle(e.target.value)}
-            />
-          </div>
-        </div>
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={staffSubmitting || !newStaffPhone}
-            style={{ fontSize: "13px" }}
-          >
-            <UserPlus size={14} />
-            {staffSubmitting ? "Adding Staff..." : "Add Team Member"}
-          </button>
-        </div>
-      </form>
+        </form>
+      )}
     </div>
   );
 }

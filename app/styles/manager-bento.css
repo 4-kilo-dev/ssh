@@ -1671,3 +1671,164 @@
     max-height: 240px;
   }
 }
+
+/* ==========================================================================
+   Manager Spaces, Payments & Team — Shared Token-Safe Utilities
+   ========================================================================== */
+
+.mgr-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mgr-space-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--paper);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.mgr-space-card.is-paused {
+  opacity: 0.72;
+}
+
+.mgr-space-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mgr-space-form {
+  padding: 18px;
+  background: var(--paper);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 14px;
+}
+
+.mgr-alert-warn {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  font-size: 12.5px;
+}
+
+.mgr-alert-danger {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.mgr-alert-success {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--success-bg);
+  border: 1px solid var(--success);
+  color: var(--success);
+  font-size: 12.5px;
+}
+
+.mgr-photo-tile {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  aspect-ratio: 4 / 3;
+}
+
+.mgr-photo-tile.is-cover {
+  border: 2px solid var(--teal);
+}
+
+.mgr-photo-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: var(--teal);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+
+:root[data-theme="dark"] .mgr-photo-badge {
+  color: var(--ink);
+}
+
+.mgr-photo-del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  border: none;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.88;
+}
+
+.mgr-photo-del:hover {
+  opacity: 1;
+}
+
+.mgr-staff-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+}
+
+.mgr-staff-avatar.is-owner {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.mgr-staff-avatar.is-receptionist {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+:root[data-theme="dark"] .mgr-staff-avatar.is-manager {
+  color: var(--ink);
+}
+
+.mgr-ledger-row {
+  padding: 9px 12px;
+  background: var(--surface);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}

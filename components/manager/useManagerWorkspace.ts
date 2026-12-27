@@ -260,6 +260,8 @@ export function useManagerWorkspace() {
     effectiveMemberRole === "owner" ||
     account?.role === "super_admin" ||
     account?.role === "ops_admin";
+  const canManageStaff =
+    isOwnerOrConcierge || effectiveMemberRole === "manager";
 
   // Keep left sidebar context synchronized with live venue metadata & KPI badges
   useEffect(() => {
@@ -808,8 +810,154 @@ export function useManagerWorkspace() {
     }
   };
 
+  const handleUpdateVenueProfile = async (payload: {
+    name: string;
+    area: string;
+    type: string;
+    description: string;
+    contactPhone: string;
+    contactEmail: string;
+    policies: string;
+    amenities: string[];
+    startingPriceEtb: number;
+    depositType: "percentage" | "fixed";
+    depositValue: number;
+    managementMode?: "concierge_managed" | "co_managed" | "self_managed";
+  }): Promise<boolean> => {
+    if (!venue) return false;
+    setSavingSettings(true);
+    setStatusMessage(null);
+    try {
+      const body: Record<string, unknown> = {
+        name: payload.name.trim(),
+        area: payload.area,
+        type: payload.type,
+        description: payload.description.trim(),
+        contactPhone: payload.contactPhone.trim(),
+        contactEmail: payload.contactEmail.trim(),
+        policies: payload.policies.trim(),
+        amenities: payload.amenities,
+        startingPriceEtb: Number(payload.startingPriceEtb) || 0,
+        depositType: payload.depositType,
+        depositValue: Number(payload.depositValue) || 0,
+      };
+      if (isOwnerOrConcierge && payload.managementMode) {
+        body.managementMode = payload.managementMode;
+      }
+      const res = await fetch(`/api/venues/${venue.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update venue profile");
+      const updatedVenue: Venue = data.venue
+        ? { ...venue, ...data.venue }
+        : { ...venue, ...(body as Partial<Venue>) };
+      setVenue(updatedVenue);
+      setManagedVenues((prev) => prev.map((v) => (v.id === venue.id ? updatedVenue : v)));
+      if (updatedVenue.managementMode) setEditManagementMode(updatedVenue.managementMode);
+      setEditStartingPrice(String(updatedVenue.startingPriceEtb ?? 0));
+      setEditDepositType(updatedVenue.depositType === "fixed" ? "fixed" : "percentage");
+      setEditDepositValue(String(updatedVenue.depositValue ?? 25));
+      setStatusMessage({ type: "success", text: "Venue profile saved." });
+      await loadKpis(venue.id);
+      return true;
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error saving venue profile",
+      });
+      return false;
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleUpdateHall = async (
+    hallId: string,
+    payload: {
+      name: string;
+      capacity: number;
+      setting: string;
+      notes: string;
+      pricePerDayEtb: number;
+      morningPriceEtb: number | null;
+      eveningPriceEtb: number | null;
+    }
+  ): Promise<boolean> => {
+    if (!venue) return false;
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/venues/${venue.id}/halls/${hallId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update hall");
+      const updatedHall: Hall = data.hall;
+      setHalls((prev) => prev.map((h) => (h.id === hallId ? { ...h, ...updatedHall } : h)));
+      setSelectedHall((prev) => (prev && prev.id === hallId ? { ...prev, ...updatedHall } : prev));
+      setStatusMessage({ type: "success", text: `Hall '${updatedHall.name}' updated.` });
+      await loadKpis(venue.id);
+      return true;
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error updating hall",
+      });
+      return false;
+    }
+  };
+
+  const handleUpdatePackage = async (
+    packageId: string,
+    payload: {
+      name?: string;
+      description?: string | null;
+      pricingModel?: "flat" | "per_guest";
+      priceEtb?: number;
+      hallId?: string | null;
+      minGuests?: number | null;
+      maxGuests?: number | null;
+      isActive?: boolean;
+    }
+  ): Promise<boolean> => {
+    if (!venue) return false;
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/venues/${venue.id}/packages/${packageId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update package");
+      const updatedPkg: PackageItem = data.package;
+      setPackages((prev) =>
+        prev.map((p) => (p.id === packageId ? { ...p, ...updatedPkg } : p))
+      );
+      setStatusMessage({
+        type: "success",
+        text:
+          payload.isActive !== undefined && Object.keys(payload).length === 1
+            ? `Package '${updatedPkg.name}' ${updatedPkg.isActive ? "activated" : "paused"}.`
+            : `Package '${updatedPkg.name}' updated.`,
+      });
+      await loadKpis(venue.id);
+      return true;
+    } catch (err) {
+      setStatusMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Error updating package",
+      });
+      return false;
+    }
+  };
+
   const handleDeletePackage = async (packageId: string, name: string) => {
-    if (!venue || !confirm(`Delete package '${name}'?`)) return;
+    if (!venue) return;
     setStatusMessage(null);
     try {
       const res = await fetch(`/api/venues/${venue.id}/packages/${packageId}`, {
@@ -830,7 +978,7 @@ export function useManagerWorkspace() {
   };
 
   const handleDeleteHall = async (hallId: string, name: string) => {
-    if (!venue || !confirm(`Are you sure you want to delete hall '${name}'?`)) return;
+    if (!venue) return;
     setStatusMessage(null);
     try {
       const res = await fetch(`/api/venues/${venue.id}/halls/${hallId}`, { method: "DELETE" });
@@ -856,12 +1004,7 @@ export function useManagerWorkspace() {
   };
 
   const handleDeleteVenue = async () => {
-    if (
-      !venue ||
-      !confirm(`Are you sure you want to delete venue '${venue.name}'? All its halls will be deleted!`)
-    ) {
-      return;
-    }
+    if (!venue) return;
     setStatusMessage(null);
     try {
       const res = await fetch(`/api/venues/${venue.id}`, { method: "DELETE" });
@@ -1107,14 +1250,7 @@ export function useManagerWorkspace() {
   };
 
   const handleRemoveStaff = async (staffAccountId: string, staffName: string) => {
-    if (
-      !venue ||
-      !confirm(
-        `Are you sure you want to remove '${staffName}' from this venue? They will no longer have access to manage bookings or halls.`
-      )
-    ) {
-      return;
-    }
+    if (!venue) return;
     setStatusMessage(null);
     try {
       const res = await fetch(`/api/venues/${venue.id}/staff?staffAccountId=${staffAccountId}`, {
@@ -1137,15 +1273,7 @@ export function useManagerWorkspace() {
 
   const handleTransferOwnership = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (
-      !venue ||
-      !transferPhone ||
-      !confirm(
-        `Are you sure you want to transfer PRIMARY OWNERSHIP of '${venue.name}' to ${transferPhone}? You will remain on the team as an active manager.`
-      )
-    ) {
-      return;
-    }
+    if (!venue || !transferPhone) return;
     setTransferring(true);
     setStatusMessage(null);
     try {
@@ -1577,6 +1705,7 @@ export function useManagerWorkspace() {
     kpisLoading,
     canViewFinancials,
     canEditVenue,
+    canManageStaff,
     isOwnerOrConcierge,
     isConciergeOperator,
     switchVenue,
@@ -1604,6 +1733,7 @@ export function useManagerWorkspace() {
     setEditDepositValue,
     savingSettings,
     handleSaveSettings,
+    handleUpdateVenueProfile,
     handleToggleListingStatus,
     handleDeleteVenue,
 
@@ -1627,6 +1757,7 @@ export function useManagerWorkspace() {
     setHallEveningPrice,
     hallCreating,
     handleCreateHall,
+    handleUpdateHall,
     handleDeleteHall,
     handleOpenHallSchedule,
 
@@ -1648,6 +1779,7 @@ export function useManagerWorkspace() {
     setPkgMaxGuests,
     pkgCreating,
     handleCreatePackage,
+    handleUpdatePackage,
     handleDeletePackage,
 
     // Calendar & blocks

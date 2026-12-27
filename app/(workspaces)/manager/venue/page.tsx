@@ -449,6 +449,10 @@ function ManagerVenueContent() {
                       onCreateBlock={ws.handleCreateBlock}
                       onReleaseBlock={ws.handleReleaseBlock}
                       onDeleteHall={ws.handleDeleteHall}
+                      onUpdateHall={ws.handleUpdateHall}
+                      onOpenHallSchedule={ws.handleOpenHallSchedule}
+                      onOpenPhotos={() => ws.switchSpacesSubTab("photos")}
+                      canEdit={ws.canEditVenue}
                       hallPhotoUploadingId={ws.hallPhotoUploadingId}
                       hallPhotoDeletingUrl={ws.hallPhotoDeletingUrl}
                       onUploadHallPhoto={ws.handleUploadHallPhoto}
@@ -492,7 +496,9 @@ function ManagerVenueContent() {
                       setPkgDescription={ws.setPkgDescription}
                       pkgCreating={ws.pkgCreating}
                       onCreatePackage={ws.handleCreatePackage}
+                      onUpdatePackage={ws.handleUpdatePackage}
                       onDeletePackage={ws.handleDeletePackage}
+                      canEdit={ws.canEditVenue}
                     />
                   )}
 
@@ -516,6 +522,7 @@ function ManagerVenueContent() {
                       onUploadHallPhoto={ws.handleUploadHallPhoto}
                       onDeleteHallPhoto={ws.handleDeleteHallPhoto}
                       onOpenHallSchedule={ws.handleOpenHallSchedule}
+                      canEdit={ws.canEditVenue}
                     />
                   )}
 
@@ -524,6 +531,8 @@ function ManagerVenueContent() {
                       venue={venue}
                       account={account}
                       isConciergeOperator={ws.isConciergeOperator}
+                      isOwnerOrConcierge={ws.isOwnerOrConcierge}
+                      canEdit={ws.canEditVenue}
                       editManagementMode={ws.editManagementMode}
                       setEditManagementMode={ws.setEditManagementMode}
                       editStartingPrice={ws.editStartingPrice}
@@ -534,6 +543,7 @@ function ManagerVenueContent() {
                       setEditDepositValue={ws.setEditDepositValue}
                       savingSettings={ws.savingSettings}
                       onSaveSettings={ws.handleSaveSettings}
+                      onUpdateVenueProfile={ws.handleUpdateVenueProfile}
                       onToggleListingStatus={ws.handleToggleListingStatus}
                       onDeleteVenue={ws.handleDeleteVenue}
                     />
@@ -596,6 +606,8 @@ function ManagerVenueContent() {
                   setNewStaffTitle={ws.setNewStaffTitle}
                   staffSubmitting={ws.staffSubmitting}
                   onAddStaff={ws.handleAddStaff}
+                  canManageStaff={ws.canManageStaff}
+                  canTransferOwnership={ws.isOwnerOrConcierge}
                 />
               )}
             </div>
