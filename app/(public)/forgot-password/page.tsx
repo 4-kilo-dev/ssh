@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Send, ShieldAlert } from "lucide-react";
 import { getHomeForRole } from "@/components/shell/shell-config";
 import { useSession } from "@/components/SessionProvider";
+import { AuthSplitShell } from "@/components/auth/AuthSplitShell";
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
-  const { refresh: refreshSession, adopt: adoptSession } = useSession();
+  const { adopt: adoptSession } = useSession();
 
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
@@ -90,11 +91,9 @@ export default function ForgotPasswordPage() {
 
       if (data.account) {
         adoptSession(data.account);
-        await refreshSession();
       }
 
-      const home = getHomeForRole(data.account?.role);
-      router.push(home === "/" ? "/venues" : home);
+      router.replace(getHomeForRole(data.account?.role));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to reset password.");
     } finally {
@@ -103,7 +102,7 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="page-stack narrow-form">
+    <AuthSplitShell>
       <header className="page-heading">
         <p className="eyebrow">
           <KeyRound size={14} aria-hidden="true" />
@@ -112,12 +111,12 @@ export default function ForgotPasswordPage() {
         <h1>Reset Your Password</h1>
         <p>
           {step === "phone"
-            ? "Enter your registered Ethiopian phone number. If your account is linked to Telegram, we will send a 6-digit recovery code to your Telegram chat."
+            ? "Enter your registered Ethiopian phone number. If linked to Telegram, we'll send a 6-digit reset code."
             : "Enter the 6-digit code delivered to your Telegram chat and choose a new password."}
         </p>
       </header>
 
-      <div className="card form-card">
+      <div style={{ display: "grid", gap: "14px" }}>
         {error && (
           <div className="conflict-alert" role="alert" style={{ marginBottom: "16px" }}>
             <ShieldAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: "2px" }} />
@@ -297,6 +296,6 @@ export default function ForgotPasswordPage() {
           </form>
         )}
       </div>
-    </div>
+    </AuthSplitShell>
   );
 }

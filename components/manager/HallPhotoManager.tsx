@@ -42,6 +42,7 @@ interface HallPhotoManagerProps {
   onDelete: (hallId: string, photoUrl: string) => void;
   availabilityBadge?: React.ReactNode;
   headerActions?: React.ReactNode;
+  canEdit?: boolean;
 }
 
 export function HallPhotoManager({
@@ -52,6 +53,7 @@ export function HallPhotoManager({
   onDelete,
   availabilityBadge,
   headerActions,
+  canEdit = true,
 }: HallPhotoManagerProps) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -111,33 +113,15 @@ export function HallPhotoManager({
 
   return (
     <div style={{ display: "grid", gap: "14px" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          gap: "12px",
-          flexWrap: "wrap",
-        }}
-      >
+      <div className="mgr-section-head">
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <h4 style={{ margin: 0, fontSize: "15px", display: "flex", alignItems: "center", gap: "7px" }}>
-              <ImageIcon size={16} style={{ color: "var(--teal)" }} />
-              {hall.name} Photos ({photos.length})
+            <h4 style={{ margin: 0, fontSize: "15px", display: "flex", alignItems: "center", gap: "7px", color: "var(--ink)" }}>
+              <ImageIcon size={16} style={{ color: "var(--teal)" }} aria-hidden="true" />
+              {hall.name} ({photos.length})
             </h4>
-            <span
-              style={{
-                fontSize: "11px",
-                fontWeight: 700,
-                padding: "2px 7px",
-                borderRadius: "4px",
-                background: "#e8f0ec",
-                color: "var(--teal)",
-                textTransform: "capitalize",
-              }}
-            >
-              {hall.capacity} guests • {hall.setting}
+            <span className="mgr-pill is-teal" style={{ textTransform: "capitalize" }}>
+              {hall.capacity} guests · {hall.setting.replace("-", " ")}
             </span>
           </div>
           {availabilityBadge && <div style={{ marginTop: "6px" }}>{availabilityBadge}</div>}
@@ -149,16 +133,16 @@ export function HallPhotoManager({
         <div
           style={{
             textAlign: "center",
-            padding: "22px 14px",
+            padding: "20px 14px",
             background: "var(--surface)",
             borderRadius: "8px",
             border: "1px dashed var(--line)",
+            color: "var(--muted)",
           }}
         >
-          <ImageIcon size={22} style={{ color: "var(--muted)", margin: "0 auto 6px" }} />
-          <p style={{ margin: 0, fontSize: "13px", fontWeight: 600 }}>No photos uploaded for {hall.name} yet</p>
-          <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-            Upload showcase photos so customers can preview this hall alongside its availability.
+          <ImageIcon size={22} style={{ margin: "0 auto 6px", opacity: 0.6 }} />
+          <p style={{ margin: 0, fontSize: "13px", fontWeight: 600, color: "var(--ink)" }}>
+            No photos for {hall.name} yet
           </p>
         </div>
       ) : (
@@ -166,159 +150,111 @@ export function HallPhotoManager({
           {photos.map((photoUrl, idx) => (
             <div
               key={`${photoUrl}-${idx}`}
-              style={{
-                position: "relative",
-                borderRadius: "10px",
-                overflow: "hidden",
-                border: idx === 0 ? "2px solid var(--teal)" : "1px solid var(--line)",
-                background: "var(--surface)",
-                aspectRatio: "4 / 3",
-                boxShadow: "0 2px 6px rgba(0,0,0,0.06)",
-              }}
+              className={`mgr-photo-tile ${idx === 0 ? "is-cover" : ""}`}
             >
               <img
                 src={photoUrl}
                 alt={`${hall.name} photo ${idx + 1}`}
                 style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
               />
-              {idx === 0 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: "8px",
-                    left: "8px",
-                    background: "rgba(13, 148, 136, 0.9)",
-                    color: "#fff",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    padding: "2px 6px",
-                    borderRadius: "4px",
-                  }}
+              {idx === 0 && <span className="mgr-photo-badge">Hall Cover</span>}
+              {canEdit && (
+                <button
+                  type="button"
+                  title={`Delete ${hall.name} photo ${idx + 1}`}
+                  aria-label={`Delete ${hall.name} photo ${idx + 1}`}
+                  onClick={() => onDelete(hall.id, photoUrl)}
+                  disabled={deletingUrl === photoUrl}
+                  className="mgr-photo-del"
                 >
-                  Hall Cover
-                </span>
+                  <Trash2 size={14} />
+                </button>
               )}
-              <button
-                type="button"
-                title={`Delete ${hall.name} photo ${idx + 1}`}
-                aria-label={`Delete ${hall.name} photo ${idx + 1}`}
-                onClick={() => onDelete(hall.id, photoUrl)}
-                disabled={deletingUrl === photoUrl}
-                style={{
-                  position: "absolute",
-                  top: "8px",
-                  right: "8px",
-                  background: "rgba(0, 0, 0, 0.65)",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: "6px",
-                  padding: "6px",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Trash2 size={14} />
-              </button>
             </div>
           ))}
         </div>
       )}
 
-      <form
-        onSubmit={handleSubmit}
-        style={{
-          padding: "14px",
-          background: "var(--surface)",
-          borderRadius: "8px",
-          border: "1px solid var(--line)",
-          display: "grid",
-          gap: "12px",
-        }}
-      >
-        <div>
-          <label
-            htmlFor={inputId}
-            style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}
-          >
-            Choose Image File for {hall.name}
-          </label>
-          <input
-            id={inputId}
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="field"
-            style={{ padding: "8px 12px", cursor: "pointer", background: "var(--bg)" }}
-          />
-          {photoPreview && (
-            <div
-              style={{
-                marginTop: "10px",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                padding: "8px 10px",
-                background: "var(--bg)",
-                borderRadius: "8px",
-                border: "1px solid var(--line)",
-              }}
+      {canEdit && (
+        <form
+          onSubmit={handleSubmit}
+          style={{
+            padding: "14px",
+            background: "var(--surface)",
+            borderRadius: "8px",
+            border: "1px solid var(--line)",
+            display: "grid",
+            gap: "10px",
+          }}
+        >
+          <div>
+            <label
+              htmlFor={inputId}
+              style={{ display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "6px" }}
             >
-              <img
-                src={photoPreview}
-                alt={`Selected preview for ${hall.name}`}
-                style={{ width: "56px", height: "42px", objectFit: "cover", borderRadius: "6px" }}
-              />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {photoFile?.name}
-                </div>
-                <div style={{ fontSize: "11px", color: "var(--muted)" }}>
-                  {photoFile ? `${(photoFile.size / 1024).toFixed(1)} KB` : ""} •{" "}
-                  {photoFile?.type || "image"}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={clearSelection}
+              Add Photo for {hall.name}
+            </label>
+            <input
+              id={inputId}
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="field"
+              style={{ padding: "8px 12px", cursor: "pointer" }}
+            />
+            {photoPreview && (
+              <div
                 style={{
-                  background: "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                  color: "var(--muted)",
-                  padding: "4px",
+                  marginTop: "10px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "8px 10px",
+                  background: "var(--paper)",
+                  borderRadius: "8px",
+                  border: "1px solid var(--line)",
                 }}
-                title="Remove selection"
-                aria-label="Remove selection"
               >
-                <X size={15} />
-              </button>
-            </div>
-          )}
-        </div>
+                <img
+                  src={photoPreview}
+                  alt={`Preview for ${hall.name}`}
+                  style={{ width: "56px", height: "42px", objectFit: "cover", borderRadius: "6px" }}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: "12px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {photoFile?.name}
+                  </div>
+                  <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+                    {photoFile ? `${(photoFile.size / 1024).toFixed(1)} KB` : ""}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--muted)", padding: "4px" }}
+                  title="Remove selection"
+                  aria-label="Remove selection"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            )}
+          </div>
 
-        <div>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={uploading || !photoFile}
-            style={{ fontSize: "12px", padding: "8px 14px" }}
-          >
-            <Upload size={13} aria-hidden="true" />
-            {uploading ? `Uploading to ${hall.name}...` : `Upload Image to ${hall.name}`}
-          </button>
-        </div>
-      </form>
+          <div>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={uploading || !photoFile}
+              style={{ fontSize: "12px", padding: "7px 14px" }}
+            >
+              <Upload size={13} aria-hidden="true" />
+              {uploading ? "Uploading…" : `Upload to ${hall.name}`}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

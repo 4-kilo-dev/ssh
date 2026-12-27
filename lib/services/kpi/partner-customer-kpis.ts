@@ -24,6 +24,7 @@ import { checkVenueAccess } from "../venue-staff-service";
 import { listVendors, listVendorsByOwner } from "../vendor-service";
 import { countPendingVenueRequests, pendingVenueConversations } from "../../venue-request-stage";
 import { addDays, addisTime, todayInAddis } from "../venue-calendar-service";
+import { buildBookingTrend } from "./trend-builder";
 
 export async function getVenueKpisForManager(venueId: string, callerId: string) {
   const access = await checkVenueAccess(venueId, callerId, "receptionist", true);
@@ -323,6 +324,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       subscriptionStatus: effectiveSub.effectiveStatus === "none" ? (subRows[0]?.status ?? "onboarding_grace") : effectiveSub.effectiveStatus,
       subscriptionLocked: effectiveSub.isLocked,
     },
+    bookingTrend: buildBookingTrend(venueBookings, now, { includeValue: canViewFinancials }),
   };
 }
 
@@ -474,6 +476,15 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
         conversionRatePct: inquiryConversionRatePct,
         outstandingCustomerBalanceEtb,
       },
+      inquiryTrend: buildBookingTrend(
+        inquiryRows.map((i) => ({
+          status: i.status === "confirmed" ? "confirmed" : i.status,
+          subtotalEtb:
+            i.status === "confirmed" ? i.agreedTotalEtb || i.quotedTotalEtb || 0 : 0,
+          createdAt: i.createdAt,
+        })),
+        now
+      ),
     },
   };
 }

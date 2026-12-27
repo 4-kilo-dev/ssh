@@ -9,6 +9,7 @@
  */
 
 import { count, desc, eq, and, or, ilike, lt, notExists, sql } from "drizzle-orm";
+import { validateEtbNonNegativeInt } from "@/lib/validation";
 import { getDb } from "../db/client";
 import {
   venues,
@@ -102,13 +103,6 @@ export interface ListVenuesFilters {
   type?: string;
   query?: string;
   includeAllStatuses?: boolean;
-}
-
-function validateEtbNonNegativeInt(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new Error(`${field} must be a non-negative integer (ETB)`);
-  }
-  return value;
 }
 
 /**

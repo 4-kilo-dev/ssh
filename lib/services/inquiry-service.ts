@@ -38,10 +38,7 @@ import { checkVenueAccess, isPlatformOpsRole, listVenuesForAccount } from "./ven
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
 import { runAfterResponse } from "@/lib/server/after-task";
 import { lockVenueDate } from "./slot-block-service";
-
-function getBaseAppUrl(): string {
-  return (process.env.TELEGRAM_WEBAPP_URL || "https://yabota.et").replace(/\/+$/, "");
-}
+import { getBaseAppUrl } from "@/lib/server/url";
 
 async function canConciergeActOnVenueInquiries(
   venueId: string,

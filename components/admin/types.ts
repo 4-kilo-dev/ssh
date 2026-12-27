@@ -7,6 +7,33 @@ export interface Account {
   role: string;
 }
 
+export interface BookingTrendBucket {
+  key: string;
+  label: string;
+  fullLabel: string;
+  bookingCount: number;
+  confirmedCount: number;
+  confirmedValueEtb: number;
+}
+
+export interface YearTrendSeries {
+  year: number;
+  totalBookings: number;
+  confirmedCount: number;
+  confirmedValueEtb: number;
+  monthly: BookingTrendBucket[];
+  weekly: BookingTrendBucket[];
+}
+
+export interface BookingTrendData {
+  monthly: BookingTrendBucket[];
+  weekly: BookingTrendBucket[];
+  availableYears?: number[];
+  yearly?: BookingTrendBucket[];
+  allYearsMonthly?: BookingTrendBucket[];
+  byYear?: Record<string, YearTrendSeries>;
+}
+
 export interface OverviewData {
   venuesCount: number;
   hallsCount: number;
@@ -23,6 +50,7 @@ export interface OverviewData {
   delistedPartnersCount?: number;
   escalatedPaymentsCount?: number;
   openModerationFlagsCount?: number;
+  bookingTrend?: BookingTrendData;
 }
 
 export interface SuperAdminMetrics {
@@ -58,6 +86,13 @@ export interface SuperAdminMetrics {
     topSubcities: Array<{
       area: string;
       venuesCount: number;
+      confirmedBookingsCount: number;
+      confirmedGmvEtb: number;
+    }>;
+    topVenues?: Array<{
+      venueId: string;
+      name: string;
+      area: string;
       confirmedBookingsCount: number;
       confirmedGmvEtb: number;
     }>;
@@ -119,6 +154,7 @@ export interface SupportTicketItem {
 
 export type TabKey =
   | "overview"
+  | "venues"
   | "vendors"
   | "settlements"
   | "onboard"

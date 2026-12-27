@@ -56,6 +56,12 @@ export async function fetchCachedJson<T>(
   return requestPromise;
 }
 
+export function getCachedJson<T>(url: string): { data: T; isStale: boolean } | null {
+  const cached = responseCache.get(url) as CacheEntry<T> | undefined;
+  if (!cached) return null;
+  return { data: cached.data, isStale: cached.expiresAt <= Date.now() };
+}
+
 export function invalidateClientCache(prefixOrUrl?: string): void {
   if (!prefixOrUrl) {
     responseCache.clear();

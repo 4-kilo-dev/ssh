@@ -52,12 +52,10 @@ export async function GET(req: Request, { params }: RouteParams) {
     const wallet = walletRows[0];
     const isCreditDelisted = Boolean(wallet && (!wallet.isCreditListed || wallet.balanceEtb <= 0));
 
-    let callerAccountId: string | null = null;
     let authorized = false;
     if (getSessionTokenFromRequest(req)) {
       const auth = await authenticateSession(req);
       if (auth.account) {
-        callerAccountId = auth.account.id;
         const access = await checkVenueAccess(id, auth.account.id, "receptionist");
         authorized = access.authorized;
       }
@@ -70,18 +68,12 @@ export async function GET(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
 
-    const canSeeContact = authorized || Boolean(callerAccountId);
-
-    const safeVenue = canSeeContact
-      ? venue
-      : { ...venue, contactPhone: null, contactEmail: null };
-
     const [halls, packages, faqs] = await Promise.all([
       getHallsByVenueId(id),
       listVenuePackages(id),
       listPartnerFaqs("venue", id),
     ]);
-    return NextResponse.json({ status: "ok", venue: safeVenue, halls, packages, faqs });
+    return NextResponse.json({ status: "ok", venue, halls, packages, faqs });
   } catch (err) {
     console.error("[/api/venues/[id]]", err);
     const message = "Failed to get venue";

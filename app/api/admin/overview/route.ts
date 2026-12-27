@@ -17,5 +17,9 @@ export async function GET(req: NextRequest) {
   }
 
   const data = await getAdminOverviewWithKpis(auth.account.role);
-  return NextResponse.json(data);
+  return NextResponse.json(data, {
+    headers: {
+      "Cache-Control": "private, max-age=15, stale-while-revalidate=60",
+    },
+  });
 }

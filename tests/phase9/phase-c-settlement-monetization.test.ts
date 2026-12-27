@@ -1171,14 +1171,14 @@ describe("Phase C — Unified Prepaid Credit, Hold, Hard-Lock, Vendor Chat & Ant
     const f = await seedMarketplaceFixture({ vendorPriceEtb: 100000 });
     const sharedDate = addDays(todayInAddis(), 18);
 
-    // Public vendor phone/email redacted before confirmation
+    // Public vendor listing exposes phone/email openly for browsing
     const pubVend = await (
       await getVendorRoute(new NextRequest(`http://localhost/api/vendors/${f.vendor.id}`), {
         params: Promise.resolve({ id: f.vendor.id }),
       })
     ).json();
-    expect(pubVend.vendor.phone).toBeNull();
-    expect(pubVend.vendor.email).toBeNull();
+    expect(pubVend.vendor.phone).toBe(f.vendor.phone);
+    expect(pubVend.vendor.email).toBe(f.vendor.email);
 
     // Super admin creates custom rule & allowlist + tests sandbox (incl. ReDoS guard)
     const badRegexRes = await createModRuleRoute(

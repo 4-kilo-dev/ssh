@@ -23,6 +23,7 @@ import {
   venues,
   venuePackages,
   type Account,
+  type HallSetting,
   type InquiryConversation,
   type Venue,
   type VenuePackage,
@@ -98,6 +99,7 @@ export async function attachVenueStats(list: Venue[]) {
       .select({
         venueId: halls.venueId,
         capacity: halls.capacity,
+        setting: halls.setting,
         pricePerDayEtb: halls.pricePerDayEtb,
         morningPriceEtb: halls.morningPriceEtb,
         eveningPriceEtb: halls.eveningPriceEtb,
@@ -111,11 +113,20 @@ export async function attachVenueStats(list: Venue[]) {
       .orderBy(asc(venuePackages.sortOrder), asc(venuePackages.createdAt)),
   ]);
 
-  const stats = new Map<string, { hallCount: number; maxCapacity: number; prices: number[] }>();
+  const stats = new Map<
+    string,
+    { hallCount: number; maxCapacity: number; prices: number[]; settings: Set<HallSetting> }
+  >();
   for (const r of hallRows) {
-    const s = stats.get(r.venueId) ?? { hallCount: 0, maxCapacity: 0, prices: [] };
+    const s = stats.get(r.venueId) ?? {
+      hallCount: 0,
+      maxCapacity: 0,
+      prices: [],
+      settings: new Set<HallSetting>(),
+    };
     s.hallCount += 1;
     s.maxCapacity = Math.max(s.maxCapacity, r.capacity);
+    if (r.setting) s.settings.add(r.setting);
     if (r.pricePerDayEtb > 0) s.prices.push(r.pricePerDayEtb);
     if (r.morningPriceEtb && r.morningPriceEtb > 0) s.prices.push(r.morningPriceEtb);
     if (r.eveningPriceEtb && r.eveningPriceEtb > 0) s.prices.push(r.eveningPriceEtb);
@@ -127,7 +138,12 @@ export async function attachVenueStats(list: Venue[]) {
     const arr = packagesByVenue.get(pkg.venueId) ?? [];
     arr.push(pkg);
     packagesByVenue.set(pkg.venueId, arr);
-    const s = stats.get(pkg.venueId) ?? { hallCount: 0, maxCapacity: 0, prices: [] };
+    const s = stats.get(pkg.venueId) ?? {
+      hallCount: 0,
+      maxCapacity: 0,
+      prices: [],
+      settings: new Set<HallSetting>(),
+    };
     if (pkg.priceEtb > 0) s.prices.push(pkg.priceEtb);
     stats.set(pkg.venueId, s);
   }
@@ -137,12 +153,15 @@ export async function attachVenueStats(list: Venue[]) {
     const packages = packagesByVenue.get(v.id) ?? [];
     const prices = s?.prices ?? [];
     const minPriceEtb = prices.length > 0 ? Math.min(...prices) : (v.startingPriceEtb ?? 0);
+    const settings = Array.from(s?.settings ?? []);
     return {
       ...v,
       hallCount: s?.hallCount ?? 0,
       maxCapacity: s?.maxCapacity ?? 0,
       minPriceEtb,
       packages,
+      settings,
+      setting: settings[0] ?? undefined,
     };
   });
 }

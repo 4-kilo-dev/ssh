@@ -3,6 +3,7 @@ import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getVenueById, addVenuePhoto, removeVenuePhoto } from "@/lib/services/venue-service";
 import { checkVenueAccess } from "@/lib/services/venue-staff-service";
+import { isSafePhotoUrl } from "@/lib/server/url";
 import {
   deleteFromS3,
   extractVenueMediaKey,
@@ -20,19 +21,6 @@ const ALLOWED_IMAGE_MIMES = new Set([
   "image/webp",
   "image/avif",
 ]);
-
-function isSafePhotoUrl(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("/images/") || trimmed.startsWith("/api/media/venues/")) {
-    return !trimmed.includes("..");
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
 
 type RouteParams = {
   params: Promise<{ id: string }>;

@@ -20,32 +20,29 @@ export function isNavActive(pathname: string, item: NavItem): boolean {
 }
 
 export const MARKETPLACE_NAV: NavItem[] = [
-  { href: "/", labelKey: "home", exact: true },
-  { href: "/venues", labelKey: "venues" },
+  { href: "/", labelKey: "venues", exact: true },
   { href: "/vendors", labelKey: "vendors" },
-  { href: "/about", labelKey: "about", exact: true },
 ];
 
 const GUEST_NAV: NavItem[] = MARKETPLACE_NAV;
 
 const NAV_BY_ROLE: Record<string, NavItem[]> = {
   user: [
-    { href: "/venues", labelKey: "venues" },
+    { href: "/", labelKey: "venues", exact: true },
     { href: "/vendors", labelKey: "vendors" },
     { href: "/my-event", labelKey: "myEvent" },
     { href: "/my-bookings", labelKey: "myBookings" },
   ],
   vendor: [
-    { href: "/venues", labelKey: "venues" },
+    { href: "/", labelKey: "venues", exact: true },
     { href: "/vendors", labelKey: "vendors" },
   ],
   venue_manager: [
-    { href: "/venues", labelKey: "venues" },
+    { href: "/", labelKey: "venues", exact: true },
     { href: "/vendors", labelKey: "vendors" },
   ],
   super_admin: [
     { href: "/admin", labelKey: "adminConsole" },
-    { href: "/venues", labelKey: "venues" },
     { href: "/vendors", labelKey: "vendors" },
   ],
 };
@@ -67,7 +64,7 @@ export function getHomeForRole(role?: string | null): string {
     case "vendor":
       return "/vendor";
     case "user":
-      return "/venues";
+      return "/";
     default:
       return "/";
   }
@@ -117,9 +114,8 @@ export function canRoleAccessPath(role: string | null | undefined, path: string)
 }
 
 export const MANAGER_WORKSPACE_NAV: NavItem[] = [
-  { href: "/venues", labelKey: "venues" },
-  { href: "/vendors", labelKey: "vendors" },
   { href: "/", labelKey: "marketplace", exact: true },
+  { href: "/vendors", labelKey: "vendors" },
 ];
 
 export const VENDOR_WORKSPACE_NAV: NavItem[] = [

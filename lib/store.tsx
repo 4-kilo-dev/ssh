@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useCallback, useEffect, useMemo, useState } from "react";
 import { initialMockState, mockAdminStaff, vendorCategories, type AdminStaff, type AdminStaffRole, type Booking, type BookingStatus, type Customer, type FeeStatement, type Inquiry, type InquiryStatus, type Payment, type PaymentStatus, type Venue, type Vendor } from "./mock-data";
+import { extractAmenityTags } from "./venue-filters-v2";
 import type { Locale } from "./i18n";
 
 type DemoRole = "customer" | "vendor" | "admin";
@@ -82,6 +83,22 @@ function mapServerVenue(venue: any): Venue {
       }))
     : [];
 
+  const validSettings = new Set(["indoor", "covered-outdoor", "uncovered-outdoor"]);
+  const settings = Array.isArray(venue.settings)
+    ? venue.settings.filter((s: unknown): s is "indoor" | "covered-outdoor" | "uncovered-outdoor" =>
+        typeof s === "string" && validSettings.has(s)
+      )
+    : [];
+  const primarySetting =
+    typeof venue.setting === "string" && validSettings.has(venue.setting)
+      ? (venue.setting as "indoor" | "covered-outdoor" | "uncovered-outdoor")
+      : settings[0];
+  const amenities = Array.isArray(venue.amenities) ? venue.amenities : [];
+  const amenityTags = extractAmenityTags({
+    amenities,
+    amenityTags: Array.isArray(venue.amenityTags) ? venue.amenityTags : undefined,
+  });
+
   return {
     id: venue.id,
     name: venue.name,
@@ -90,7 +107,8 @@ function mapServerVenue(venue: any): Venue {
     capacity,
     price,
     description: venue.description || "",
-    amenities: venue.amenities || [],
+    amenities,
+    amenityTags,
     packages,
     depositType: venue.depositType === "fixed" ? "fixed" : "percentage",
     depositValue: typeof venue.depositValue === "number" ? venue.depositValue : 25,
@@ -102,6 +120,14 @@ function mapServerVenue(venue: any): Venue {
     photos: Array.isArray(venue.photos) ? venue.photos : [],
     contact: venue.contactPhone || venue.contactEmail || undefined,
     policies: venue.policies || undefined,
+    setting: primarySetting,
+    settings: settings.length > 0 ? settings : primarySetting ? [primarySetting] : undefined,
+    hallCount: typeof venue.hallCount === "number" ? venue.hallCount : undefined,
+    respondsWithin24h:
+      typeof venue.respondsWithin24h === "boolean" ? venue.respondsWithin24h : undefined,
+    popular: typeof venue.popular === "boolean" ? venue.popular : undefined,
+    recommended: typeof venue.recommended === "boolean" ? venue.recommended : undefined,
+    featured: typeof venue.featured === "boolean" ? venue.featured : undefined,
   };
 }
 

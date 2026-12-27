@@ -58,6 +58,9 @@ export function AdminSettlementsTab({
   const [vendorOverrideFloorPct, setVendorOverrideFloorPct] = useState<string>("");
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [section, setSection] = useState<
+    "queues" | "moderation" | "pricing" | "subscriptions" | "all"
+  >("queues");
 
   const loadAll = useCallback(async (flaggedChatsOnly = false, silent = false) => {
     if (!silent) setLoading(true);
@@ -516,105 +519,162 @@ export function AdminSettlementsTab({
   };
 
   const selectedVenue = venues.find((v) => v.id === selectedVenueId) || null;
+  const pendingPaymentsCount = payments.filter((p) => p.status === "pending_verification").length;
+  const openFlagsCount = flags.filter((f) => f.status === "open").length;
+  const queuesBadge = callQueue.length + pendingPaymentsCount;
+
+  const showQueues = section === "all" || section === "queues";
+  const showModeration = section === "all" || section === "moderation";
+  const showPricing = section === "all" || section === "pricing";
+  const showSubscriptions = section === "all" || section === "subscriptions";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+    <div className="adm-bento">
+      <div className="adm-header adm-reveal" style={{ "--stagger": 0 } as React.CSSProperties}>
         <div>
-          <h2 style={{ fontSize: "18px", fontWeight: 700, margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-            <Wallet size={20} style={{ color: "var(--teal)" }} />
-            Credits, Escalations, Anti-Leakage Moderation &amp; Revenue Policy
-          </h2>
-          <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-            Prepaid Commission Credit Wallets, Worker Call Queue, 24h Transfer Escalations, Chat Inspector &amp; 3-Tier Pricing Floors.
+          <p className="adm-eyebrow">Revenue &amp; Risk Controls</p>
+          <h1 className="adm-title">Settlements &amp; Payouts</h1>
+          <p className="adm-subtitle">
+            Prepaid credit wallets, worker call queue, 24-hour transfer escalations, chat moderation, and pricing floors.
           </p>
         </div>
+
         <button
           type="button"
           onClick={() => loadAll()}
           disabled={loading}
-          className="btn btn-secondary"
-          style={{ fontSize: "12px", padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+          className="adm-action-btn"
         >
           <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-          Refresh Command Center
+          <span>Refresh</span>
         </button>
       </div>
 
-      {settings && (
-        <PlatformSettingsCard
-          settings={settings}
-          setSettings={setSettings}
-          isSuperAdmin={isSuperAdmin}
-          savingSettings={savingSettings}
-          onSave={handleSaveGlobalSettings}
-        />
-      )}
+      {/* Sub-section segmented pill bar */}
+      <div className="adm-reveal" style={{ "--stagger": 1 } as React.CSSProperties}>
+        <div
+          className="adm-toggle-group"
+          role="tablist"
+          aria-label="Settlements sections"
+          style={{ flexWrap: "wrap" }}
+        >
+          {[
+            { id: "queues" as const, label: "Queues & Approvals", count: queuesBadge },
+            { id: "moderation" as const, label: "Moderation", count: openFlagsCount },
+            { id: "pricing" as const, label: "Pricing & Overrides", count: null },
+            { id: "subscriptions" as const, label: "Subscriptions", count: subscriptions.length },
+            { id: "all" as const, label: "All Sections", count: null },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={section === item.id}
+              className={`adm-toggle-btn ${section === item.id ? "is-active" : ""}`}
+              onClick={() => setSection(item.id)}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                {item.id === "queues" && <Wallet size={12} />}
+                <span>{item.label}</span>
+                {item.count !== null && (
+                  <span className="adm-mono" style={{ opacity: 0.72 }}>
+                    {item.count}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <CreditCallQueueCard
-        queue={callQueue}
-        busyId={busyId}
-        onLogCall={handleLogCall}
-        onAdjustCredit={handleAdjustCredit}
-      />
+      <div className="adm-settlements-body">
+        {showQueues && (
+          <>
+            <CreditCallQueueCard
+              queue={callQueue}
+              busyId={busyId}
+              onLogCall={handleLogCall}
+              onAdjustCredit={handleAdjustCredit}
+            />
 
-      <PaymentsQueueCard
-        payments={payments}
-        busyId={busyId}
-        onVerifyPayment={handleVerifyPayment}
-      />
+            <PaymentsQueueCard
+              payments={payments}
+              busyId={busyId}
+              onVerifyPayment={handleVerifyPayment}
+            />
+          </>
+        )}
 
-      <ModerationInspectorCard
-        chats={chats}
-        flags={flags}
-        rules={rules}
-        isSuperAdmin={isSuperAdmin}
-        busyId={busyId}
-        onRefreshChats={(flaggedOnly) => loadAll(flaggedOnly)}
-        onReviewFlag={handleReviewFlag}
-        onCreateRule={handleCreateRule}
-        onToggleRule={handleToggleRule}
-        onDeleteRule={handleDeleteRule}
-      />
+        {showModeration && (
+          <ModerationInspectorCard
+            chats={chats}
+            flags={flags}
+            rules={rules}
+            isSuperAdmin={isSuperAdmin}
+            busyId={busyId}
+            onRefreshChats={(flaggedOnly) => loadAll(flaggedOnly)}
+            onReviewFlag={handleReviewFlag}
+            onCreateRule={handleCreateRule}
+            onToggleRule={handleToggleRule}
+            onDeleteRule={handleDeleteRule}
+          />
+        )}
 
-      <VenueOverridesCard
-        venues={venues}
-        selectedVenue={selectedVenue}
-        selectedVenueId={selectedVenueId}
-        setSelectedVenueId={setSelectedVenueId}
-        venueOverrideCommType={venueOverrideCommType}
-        setVenueOverrideCommType={setVenueOverrideCommType}
-        venueOverrideCommVal={venueOverrideCommVal}
-        setVenueOverrideCommVal={setVenueOverrideCommVal}
-        venueOverrideFloorPct={venueOverrideFloorPct}
-        setVenueOverrideFloorPct={setVenueOverrideFloorPct}
-        venueReceivingAccounts={venueReceivingAccounts}
-        vendorsList={vendorsList}
-        selectedVendorId={selectedVendorId}
-        setSelectedVendorId={setSelectedVendorId}
-        vendorOverrideCommType={vendorOverrideCommType}
-        setVendorOverrideCommType={setVendorOverrideCommType}
-        vendorOverrideCommVal={vendorOverrideCommVal}
-        setVendorOverrideCommVal={setVendorOverrideCommVal}
-        vendorOverrideFloorPct={vendorOverrideFloorPct}
-        setVendorOverrideFloorPct={setVendorOverrideFloorPct}
-        categoryConfigs={categoryConfigs}
-        isSuperAdmin={isSuperAdmin}
-        busyId={busyId}
-        onSaveVenueOverride={handleSaveVenueOverride}
-        onSaveVendorOverride={handleSaveVendorOverride}
-        onSaveCategoryConfig={handleSaveCategoryConfig}
-        onDeleteCategoryConfig={handleDeleteCategoryConfig}
-        onToggleVerifyOrBoost={handleToggleVenueVerifyOrBoost}
-      />
+        {showPricing && (
+          <>
+            {settings && (
+              <PlatformSettingsCard
+                settings={settings}
+                setSettings={setSettings}
+                isSuperAdmin={isSuperAdmin}
+                savingSettings={savingSettings}
+                onSave={handleSaveGlobalSettings}
+              />
+            )}
 
-      <StatementsAndSubscriptionsCard
-        subscriptions={subscriptions}
-        selectedVenue={selectedVenue}
-        isSuperAdmin={isSuperAdmin}
-        busyId={busyId}
-        onSubscriptionStatusChange={handleSubscriptionStatusChange}
-      />
+            <VenueOverridesCard
+              venues={venues}
+              selectedVenue={selectedVenue}
+              selectedVenueId={selectedVenueId}
+              setSelectedVenueId={setSelectedVenueId}
+              venueOverrideCommType={venueOverrideCommType}
+              setVenueOverrideCommType={setVenueOverrideCommType}
+              venueOverrideCommVal={venueOverrideCommVal}
+              setVenueOverrideCommVal={setVenueOverrideCommVal}
+              venueOverrideFloorPct={venueOverrideFloorPct}
+              setVenueOverrideFloorPct={setVenueOverrideFloorPct}
+              venueReceivingAccounts={venueReceivingAccounts}
+              vendorsList={vendorsList}
+              selectedVendorId={selectedVendorId}
+              setSelectedVendorId={setSelectedVendorId}
+              vendorOverrideCommType={vendorOverrideCommType}
+              setVendorOverrideCommType={setVendorOverrideCommType}
+              vendorOverrideCommVal={vendorOverrideCommVal}
+              setVendorOverrideCommVal={setVendorOverrideCommVal}
+              vendorOverrideFloorPct={vendorOverrideFloorPct}
+              setVendorOverrideFloorPct={setVendorOverrideFloorPct}
+              categoryConfigs={categoryConfigs}
+              isSuperAdmin={isSuperAdmin}
+              busyId={busyId}
+              onSaveVenueOverride={handleSaveVenueOverride}
+              onSaveVendorOverride={handleSaveVendorOverride}
+              onSaveCategoryConfig={handleSaveCategoryConfig}
+              onDeleteCategoryConfig={handleDeleteCategoryConfig}
+              onToggleVerifyOrBoost={handleToggleVenueVerifyOrBoost}
+            />
+          </>
+        )}
+
+        {showSubscriptions && (
+          <StatementsAndSubscriptionsCard
+            subscriptions={subscriptions}
+            selectedVenue={selectedVenue}
+            isSuperAdmin={isSuperAdmin}
+            busyId={busyId}
+            onSubscriptionStatusChange={handleSubscriptionStatusChange}
+          />
+        )}
+      </div>
     </div>
   );
 }

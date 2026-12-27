@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Link } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
-import { BookingRequestForm, BookingSubmitted, MyEventDashboard, PaymentScreen, VenueDetails } from "@/components/CoreFlow";
+import { BookingRequestForm, BookingSubmitted, HallDetails, MyEventDashboard, PaymentScreen, VenueDetails } from "@/components/CoreFlow";
 import { LandingPage } from "@/components/LandingPage";
 import { CustomerInquiries, CustomerInquiryDetail, CustomerVendorBrowser, InquiryRequest, InquirySent, VendorProfile } from "@/components/VendorFlow";
 import { ContactPage, CustomerBookingDetail, CustomerBookings, CustomerNotifications, CustomerPayments, CustomerSavedVendors, CustomerSettings, StaticCustomerPage } from "@/components/CustomerExtras";
@@ -40,6 +40,15 @@ export function TgPageRouter() {
 
   // key={queryKey} re-applies ?q=/?area=/?type= when arriving from a chip or the home search.
   if (logical === "/venues") return <TgVenueBrowserGate key={queryKey} />;
+  if (pieces[0] === "venues" && pieces[1] && pieces[2] === "halls" && pieces[3]) {
+    return (
+      <HallDetails
+        venueId={pieces[1]}
+        hallId={pieces[3]}
+        calendar={(slot) => <TgCalendar {...slot} />}
+      />
+    );
+  }
   if (pieces[0] === "venues" && pieces[1]) {
     return <VenueDetails venueId={pieces[1]} calendar={(slot) => <TgCalendar {...slot} />} />;
   }
@@ -69,8 +78,8 @@ export function TgPageRouter() {
   if (logical === "/notifications") return <CustomerNotifications />;
   if (logical === "/profile" || logical === "/settings") return <CustomerSettings />;
 
-  if (["/about", "/faq", "/terms", "/privacy"].includes(logical)) {
-    return <StaticCustomerPage page={logical.slice(1) as "about" | "faq" | "terms" | "privacy"} />;
+  if (["/faq", "/terms", "/privacy"].includes(logical)) {
+    return <StaticCustomerPage page={logical.slice(1) as "faq" | "terms" | "privacy"} />;
   }
   if (logical === "/contact") return <ContactPage />;
 

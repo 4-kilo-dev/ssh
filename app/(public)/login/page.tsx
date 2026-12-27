@@ -3,17 +3,10 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Lock, LogOut, ShieldAlert, UserCheck, UserPlus } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock, ShieldAlert, UserPlus } from "lucide-react";
 import { canRoleAccessPath, getHomeForRole } from "@/components/shell/shell-config";
 import { useSession } from "@/components/SessionProvider";
-
-interface Account {
-  id: string;
-  name: string;
-  phone: string;
-  role: string;
-  telegramId?: string | null;
-}
+import { AuthRedirectSpinner, AuthSplitShell } from "@/components/auth/AuthSplitShell";
 
 /**
  * Returns `raw` as a same-origin path, or null. Browsers treat `\` like `/`, so
@@ -43,33 +36,34 @@ function getRoleRedirectPath(role?: string): string {
     }
   }
 
-  return getHomeForRole(role) === "/" ? "/venues" : getHomeForRole(role);
+  return getHomeForRole(role);
 }
 
 export default function LoginPage() {
   const router = useRouter();
-  const { refresh: refreshSession, adopt: adoptSession } = useSession();
+  const { account: sessionAccount, status: sessionStatus, adopt: adoptSession } = useSession();
+
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [account, setAccount] = useState<Account | null>(null);
 
+  // Prefetch the main destination for snappier transitions.
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.status === "authenticated" && data.account) {
-          setAccount(data.account);
-          const target = getRoleRedirectPath(data.account.role);
-          router.replace(target);
-        }
-      })
-      .catch(() => {});
+    router.prefetch("/");
   }, [router]);
+
+  // If already authenticated via SessionProvider, redirect immediately without re-fetching /api/auth/me.
+  useEffect(() => {
+    if (sessionStatus === "authenticated" && sessionAccount) {
+      setRedirecting(true);
+      router.replace(getRoleRedirectPath(sessionAccount.role));
+    }
+  }, [sessionStatus, sessionAccount, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,14 +94,12 @@ export default function LoginPage() {
         );
       }
 
-      setAccount(data.account);
       setPassword("");
       adoptSession(data.account);
-      await refreshSession();
-
-      const target = getRoleRedirectPath(data.account?.role);
-      router.push(target);
+      setRedirecting(true);
+      router.replace(getRoleRedirectPath(data.account?.role));
     } catch (err) {
+      setLoading(false);
       setError(
         err instanceof TypeError
           ? "Unable to connect. Check your internet connection and try again."
@@ -115,218 +107,194 @@ export default function LoginPage() {
           ? err.message
           : "Authentication failed"
       );
-    } finally {
-      setLoading(false);
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      setAccount(null);
-      await refreshSession();
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  if (redirecting || (sessionStatus === "authenticated" && sessionAccount)) {
+    return (
+      <AuthRedirectSpinner
+        label={
+          sessionAccount?.role === "super_admin" || sessionAccount?.role === "ops_admin"
+            ? "Opening Admin Console…"
+            : sessionAccount?.role === "venue_manager"
+            ? "Opening Venue Workspace…"
+            : sessionAccount?.role === "vendor"
+            ? "Opening Vendor Portal…"
+            : "Signing you in…"
+        }
+      />
+    );
+  }
 
   return (
-    <div className="page-stack narrow-form">
+    <AuthSplitShell>
       <header className="page-heading">
         <p className="eyebrow">
           {mode === "login" ? <Lock size={14} aria-hidden="true" /> : <UserPlus size={14} aria-hidden="true" />}
           <span>Account Authentication</span>
         </p>
-        <h1>{account ? "Redirecting..." : mode === "login" ? "Sign In" : "Create Account"}</h1>
+        <h1>{mode === "login" ? "Welcome back" : "Create account"}</h1>
         <p>
-          {account
-            ? "Redirecting you to your homepage..."
-            : mode === "login"
-            ? "Sign in with your phone number and password to manage bookings and venues."
-            : "Create an Addis Gathering account with your name, Ethiopian phone number, and password."}
+          {mode === "login"
+            ? "Sign in with your phone number and password to continue."
+            : "Join Addis Gathering with your name and Ethiopian mobile number."}
         </p>
       </header>
 
-      {account ? (
-        <div className="card form-card" style={{ textAlign: "center", padding: "32px" }}>
-          <UserCheck size={36} style={{ color: "var(--teal)", margin: "0 auto 16px" }} />
-          <h2 style={{ fontSize: "18px", margin: "0 0 8px" }}>Redirecting to your homepage...</h2>
-          <p style={{ color: "var(--muted)", margin: "0 0 20px", fontSize: "14px" }}>
-            Signed in as <strong>{account.name}</strong> ({account.role}).
-          </p>
-          <div style={{ display: "flex", justifyContent: "center", gap: "10px" }}>
-            <Link href={getRoleRedirectPath(account.role)} className="btn btn-primary">
-              Continue to{" "}
-              {account.role === "super_admin" || account.role === "ops_admin"
-                ? "Admin Console"
-                : account.role === "venue_manager"
-                ? "Venue Workspace"
-                : account.role === "vendor"
-                ? "Vendor Portal"
-                : "Venues"}{" "}
-              &rarr;
-            </Link>
-            <button type="button" onClick={handleLogout} className="btn btn-secondary">
-              <LogOut size={16} aria-hidden="true" />
-              Sign Out
+      <div className="auth-segmented" role="tablist" aria-label="Authentication mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "login"}
+          className={mode === "login" ? "is-active" : undefined}
+          onClick={() => {
+            setMode("login");
+            setError(null);
+          }}
+        >
+          Sign In
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "register"}
+          className={mode === "register" ? "is-active" : undefined}
+          onClick={() => {
+            setMode("register");
+            setError(null);
+          }}
+        >
+          Create Account
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate style={{ display: "grid", gap: "14px" }}>
+        {error && (
+          <div className="conflict-alert" role="alert">
+            <ShieldAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: "2px" }} />
+            <div>
+              <strong>{mode === "login" ? "Unable to sign in" : "Unable to create account"}</strong>
+              <p>{error}</p>
+            </div>
+          </div>
+        )}
+
+        {mode === "register" && (
+          <div>
+            <label className="label" htmlFor="register-name" style={{ marginTop: 0 }}>
+              Full Name <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="register-name"
+              className="field"
+              type="text"
+              required
+              autoComplete="name"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
+              placeholder="Your full name"
+            />
+          </div>
+        )}
+
+        <div>
+          <label className="label" htmlFor="login-phone" style={{ marginTop: 0 }}>
+            Phone Number <span aria-hidden="true">*</span>
+          </label>
+          <input
+            id="login-phone"
+            className="field"
+            type="tel"
+            required
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setError(null);
+            }}
+            placeholder="0911 223344 or +251911223344"
+          />
+        </div>
+
+        <div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              justifyContent: "space-between",
+              gap: "12px",
+              marginBottom: "6px",
+            }}
+          >
+            <label className="label" htmlFor="login-password" style={{ margin: 0 }}>
+              Password <span aria-hidden="true">*</span>
+            </label>
+            {mode === "login" && (
+              <Link
+                href="/forgot-password"
+                style={{ fontSize: "12px", fontWeight: 600, color: "var(--lab-accent, var(--teal))" }}
+              >
+                Forgot password?
+              </Link>
+            )}
+          </div>
+          <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+            <input
+              id="login-password"
+              className="field"
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError(null);
+              }}
+              placeholder={mode === "register" ? "At least 8 characters" : "••••••••"}
+              style={{ paddingRight: "44px", width: "100%" }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              title={showPassword ? "Hide password" : "Show password"}
+              style={{
+                position: "absolute",
+                right: "10px",
+                background: "transparent",
+                border: "none",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "var(--lab-muted, var(--muted))",
+                padding: "4px",
+              }}
+            >
+              {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
           </div>
         </div>
-      ) : (
-        <form className="card form-card" onSubmit={handleSubmit} noValidate>
-          <div style={{ display: "flex", gap: "8px", marginBottom: "20px" }}>
-            <button
-              type="button"
-              className={`btn ${mode === "login" ? "btn-primary" : "btn-secondary"}`}
-              style={{ flex: 1 }}
-              onClick={() => {
-                setMode("login");
-                setError(null);
-              }}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`btn ${mode === "register" ? "btn-primary" : "btn-secondary"}`}
-              style={{ flex: 1 }}
-              onClick={() => {
-                setMode("register");
-                setError(null);
-              }}
-            >
-              Create Account
-            </button>
-          </div>
 
-          {error && (
-            <div className="conflict-alert" role="alert" style={{ marginBottom: "16px" }}>
-              <ShieldAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: "2px" }} />
-              <div>
-                <strong>{mode === "login" ? "Unable to sign in" : "Unable to create account"}</strong>
-                <p>{error}</p>
-              </div>
-            </div>
-          )}
-
-          {mode === "register" && (
-            <div style={{ marginBottom: "16px" }}>
-              <label className="label" htmlFor="register-name">
-                Full Name <span aria-hidden="true">*</span>
-              </label>
-              <input
-                id="register-name"
-                className="field"
-                type="text"
-                required
-                autoComplete="name"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setError(null);
-                }}
-                placeholder="Your full name"
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="label" htmlFor="login-phone">
-              Phone Number <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id="login-phone"
-              className="field"
-              type="tel"
-              required
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                setError(null);
-              }}
-              placeholder="0911 223344 or +251911223344"
-            />
-          </div>
-
-          <div style={{ marginTop: "16px" }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "baseline",
-                justifyContent: "space-between",
-                gap: "12px",
-              }}
-            >
-              <label className="label" htmlFor="login-password">
-                Password <span aria-hidden="true">*</span>
-              </label>
-              {mode === "login" && (
-                <Link
-                  href="/forgot-password"
-                  style={{ fontSize: "13px", fontWeight: 500, color: "var(--teal-dark)" }}
-                >
-                  Forgot password?
-                </Link>
-              )}
-            </div>
-            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-              <input
-                id="login-password"
-                className="field"
-                type={showPassword ? "text" : "password"}
-                required
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setError(null);
-                }}
-                placeholder={mode === "register" ? "At least 8 characters" : "••••••••"}
-                style={{ paddingRight: "44px", width: "100%" }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                title={showPassword ? "Hide password" : "Show password"}
-                style={{
-                  position: "absolute",
-                  right: "12px",
-                  background: "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "var(--muted)",
-                  padding: "4px",
-                }}
-              >
-                {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="form-actions" style={{ marginTop: "24px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={loading || !phone || !password || (mode === "register" && !name.trim())}
-              style={{ marginLeft: "auto" }}
-            >
-              {loading
-                ? mode === "login"
-                  ? "Signing in..."
-                  : "Creating account..."
-                : mode === "login"
-                ? "Sign In"
-                : "Create Account"}
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
-      )}
-    </div>
+        <button
+          type="submit"
+          className="btn btn-primary full-width"
+          disabled={loading || !phone || !password || (mode === "register" && !name.trim())}
+          style={{ minHeight: "46px", marginTop: "6px" }}
+        >
+          {loading
+            ? mode === "login"
+              ? "Signing in..."
+              : "Creating account..."
+            : mode === "login"
+            ? "Sign In"
+            : "Create Account"}
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </form>
+    </AuthSplitShell>
   );
 }

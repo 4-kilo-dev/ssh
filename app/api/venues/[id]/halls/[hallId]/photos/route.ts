@@ -11,6 +11,7 @@ import {
 import { assertPartnerSubscriptionUnlockedForAccount } from "@/lib/services/subscription-guard";
 import { getVenueById } from "@/lib/services/venue-service";
 import { checkVenueAccess } from "@/lib/services/venue-staff-service";
+import { isSafePhotoUrl } from "@/lib/server/url";
 import {
   deleteFromS3,
   extractHallMediaKey,
@@ -47,19 +48,6 @@ const PRESET_IMAGE_MAP: Record<string, string> = {
 type RouteParams = {
   params: Promise<{ id: string; hallId: string }>;
 };
-
-function isSafePhotoUrl(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("/images/") || trimmed.startsWith("/api/media/venues/")) {
-    return !trimmed.includes("..");
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
 
 async function resolveUploadedHallPhotoUrl(
   req: Request,

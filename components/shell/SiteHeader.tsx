@@ -100,6 +100,25 @@ export function SiteHeader() {
               )}
             </React.Fragment>
           ))}
+
+          {(!account || account.role === "user") && (
+            <>
+              <Link
+                href="/venues/apply"
+                className="mobile-profile-link"
+                onClick={() => setMobileOpen(false)}
+              >
+                <span>Apply as a Venue Manager</span>
+              </Link>
+              <Link
+                href="/vendor/apply"
+                className="mobile-profile-link"
+                onClick={() => setMobileOpen(false)}
+              >
+                <span>Apply as a Vendor</span>
+              </Link>
+            </>
+          )}
         </nav>
 
         <HeaderAccountActions />

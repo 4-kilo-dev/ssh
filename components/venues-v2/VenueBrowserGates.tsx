@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { VenueBrowser } from "@/components/CoreFlow";
 import { TgVenueBrowser } from "@/components/tg/TgVenueBrowser";
+import { VenueListSkeleton } from "@/components/LoadingSkeleton";
 import { useDemo } from "@/lib/store";
 
-/** /venues: use the original venue cards and controls with the expanded filters. */
+/** /venues: use the original venue cards and controls with expanded filters hydrated from URL params. */
 export function VenueBrowserGate({ initialVenues = [] }: { initialVenues?: any[] }) {
   const { venues, vendors, hydrateCatalogFromServer } = useDemo();
 
@@ -15,7 +16,11 @@ export function VenueBrowserGate({ initialVenues = [] }: { initialVenues?: any[]
     }
   }, [venues.length, initialVenues, vendors, hydrateCatalogFromServer]);
 
-  return <VenueBrowser />;
+  return (
+    <Suspense fallback={<VenueListSkeleton label="Loading venues..." />}>
+      <VenueBrowser />
+    </Suspense>
+  );
 }
 
 /** /tg/venues: keep the original Mini App venue UI. */

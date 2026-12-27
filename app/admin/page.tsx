@@ -1,12 +1,18 @@
 "use client";
 
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AdminFrame } from "@/components/admin/AdminFrame";
 import { AdminOverviewTab } from "@/components/admin/AdminOverviewTab";
+import { useSession } from "@/components/SessionProvider";
+import { fetchCachedJson, invalidateClientCache } from "@/lib/client-cache";
 import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 
+const AdminVenuesTab = dynamic(
+  () => import("@/components/admin/AdminVenuesTab").then((m) => m.AdminVenuesTab),
+  { ssr: false }
+);
 const AdminSettlementsTab = dynamic(
   () => import("@/components/AdminSettlementsTab").then((m) => m.AdminSettlementsTab),
   { ssr: false }
@@ -47,9 +53,10 @@ import type {
 function SuperAdminContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { account: sessionAccount, status: sessionStatus, clear: clearSession } = useSession();
 
-  const [account, setAccount] = useState<Account | null>(null);
-  const [loading, setLoading] = useState(true);
+  const account = sessionAccount as Account | null;
+  const loading = sessionStatus === "checking";
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -123,22 +130,9 @@ function SuperAdminContent() {
   const isPlatformOps = isSuperAdmin || account?.role === "ops_admin";
 
   useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await fetch("/api/auth/me");
-        setAccount(res.ok ? (await res.json()).account || null : null);
-      } catch {
-        setAccount(null);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
     const validTabs: TabKey[] = [
       "overview",
+      "venues",
       "vendors",
       "settlements",
       "onboard",
@@ -157,80 +151,95 @@ function SuperAdminContent() {
     }
   }, [searchParams]);
 
-  const loadOverview = async () => {
-    setOverviewLoading(true);
+  const hasLoadedOverviewRef = useRef(false);
+  const hasLoadedVenuesRef = useRef(false);
+  const hasLoadedTicketsRef = useRef(false);
+  const hasLoadedPreviewLogsRef = useRef(false);
+  const prefetchedTabsRef = useRef<Set<TabKey>>(new Set());
+
+  const loadOverview = useCallback(async (force = false) => {
+    if (!hasLoadedOverviewRef.current) setOverviewLoading(true);
     try {
-      const res = await fetch("/api/admin/overview");
-      if (res.ok) {
-        const data = await res.json();
-        setOverview(data.overview);
-        setSuperAdminMetrics(data.superAdminMetrics ?? null);
-        setOpsMetrics(data.opsMetrics ?? null);
-      }
+      const data = await fetchCachedJson<{
+        overview: OverviewData;
+        superAdminMetrics?: SuperAdminMetrics | null;
+        opsMetrics?: OpsMetrics | null;
+      }>("/api/admin/overview", { force, ttlMs: 30_000 });
+      hasLoadedOverviewRef.current = true;
+      setOverview(data.overview);
+      setSuperAdminMetrics(data.superAdminMetrics ?? null);
+      setOpsMetrics(data.opsMetrics ?? null);
     } catch (err) {
       console.error("Failed to load admin overview:", err);
     } finally {
       setOverviewLoading(false);
     }
-  };
+  }, []);
 
-  const loadVenuesDirectory = async () => {
-    setVenuesLoading(true);
+  const loadVenuesDirectory = useCallback(async (force = false) => {
+    // keepPreviousData: never flash loading skeleton on subsequent refreshes
+    if (!hasLoadedVenuesRef.current) setVenuesLoading(true);
     try {
-      const res = await fetch("/api/venues?includeDrafts=true");
-      if (res.ok) {
-        const data = await res.json();
-        setVenuesDirectory(data.venues || []);
-      }
+      const data = await fetchCachedJson<{ venues?: VenueDirectoryItem[] }>(
+        "/api/venues?includeDrafts=true",
+        { force, ttlMs: 30_000 }
+      );
+      hasLoadedVenuesRef.current = true;
+      setVenuesDirectory(data.venues || []);
     } catch (err) {
       console.error("Failed to load venues directory:", err);
     } finally {
       setVenuesLoading(false);
     }
-  };
+  }, []);
 
-  const loadOpsStaff = async () => {
+  const loadOpsStaff = useCallback(async () => {
     setOpsStaffLoading(true);
     try {
-      const res = await fetch("/api/admin/staff");
-      if (res.ok) {
-        const data = await res.json();
-        setOpsStaff(data.staff || []);
-      }
+      const data = await fetchCachedJson<{ staff?: OpsStaffItem[] }>("/api/admin/staff", {
+        ttlMs: 30_000,
+      });
+      setOpsStaff(data.staff || []);
     } catch (err) {
       console.error("Failed to load ops staff:", err);
     } finally {
       setOpsStaffLoading(false);
     }
-  };
+  }, []);
 
-  const loadAuditLogs = async (targetType = auditTargetFilter, action = auditActionFilter) => {
-    setAuditLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (targetType !== "all") params.set("targetType", targetType);
-      if (action !== "all") params.set("action", action);
-      params.set("limit", "100");
-      const res = await fetch(`/api/admin/audit-logs?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setAuditLogs(data.auditLogs || []);
+  const loadAuditLogs = useCallback(
+    async (targetType = auditTargetFilter, action = auditActionFilter) => {
+      setAuditLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (targetType !== "all") params.set("targetType", targetType);
+        if (action !== "all") params.set("action", action);
+        params.set("limit", "100");
+        const res = await fetch(`/api/admin/audit-logs?${params.toString()}`);
+        if (res.ok) {
+          const data = await res.json();
+          setAuditLogs(data.auditLogs || []);
+        }
+      } catch (err) {
+        console.error("Failed to load audit logs:", err);
+      } finally {
+        setAuditLoading(false);
       }
-    } catch (err) {
-      console.error("Failed to load audit logs:", err);
-    } finally {
-      setAuditLoading(false);
-    }
-  };
+    },
+    [auditTargetFilter, auditActionFilter]
+  );
 
-  const loadTickets = async () => {
-    setTicketsLoading(true);
+  const loadTickets = useCallback(async (force = false) => {
+    // keepPreviousData: avoid skeleton flash once tickets have loaded
+    if (!hasLoadedTicketsRef.current) setTicketsLoading(true);
     setTicketsError(false);
     try {
-      const res = await fetch("/api/support/tickets", { cache: "no-store" });
-      if (!res.ok) throw new Error("Ticket request failed");
-      const data = await res.json();
+      const data = await fetchCachedJson<{ tickets?: SupportTicketItem[] }>(
+        "/api/support/tickets",
+        { force, ttlMs: 30_000, init: { cache: "no-store" } }
+      );
       if (!Array.isArray(data.tickets)) throw new Error("Invalid ticket response");
+      hasLoadedTicketsRef.current = true;
       setTickets(data.tickets);
     } catch (err) {
       setTicketsError(true);
@@ -238,16 +247,19 @@ function SuperAdminContent() {
     } finally {
       setTicketsLoading(false);
     }
-  };
+  }, []);
 
-  const loadPreviewLogs = async () => {
-    setPreviewLogsLoading(true);
+  const loadPreviewLogs = useCallback(async (force = false) => {
+    // keepPreviousData: avoid skeleton flash once activity preview has loaded
+    if (!hasLoadedPreviewLogsRef.current) setPreviewLogsLoading(true);
     setPreviewLogsError(false);
     try {
-      const res = await fetch("/api/admin/audit-logs?limit=4", { cache: "no-store" });
-      if (!res.ok) throw new Error("Activity request failed");
-      const data = await res.json();
+      const data = await fetchCachedJson<{ auditLogs?: AuditLogItem[] }>(
+        "/api/admin/audit-logs?limit=4",
+        { force, ttlMs: 30_000, init: { cache: "no-store" } }
+      );
       if (!Array.isArray(data.auditLogs)) throw new Error("Invalid activity response");
+      hasLoadedPreviewLogsRef.current = true;
       setPreviewLogs(data.auditLogs);
     } catch (err) {
       setPreviewLogsError(true);
@@ -255,7 +267,7 @@ function SuperAdminContent() {
     } finally {
       setPreviewLogsLoading(false);
     }
-  };
+  }, []);
 
   const loadedTabsRef = useRef<Set<TabKey>>(new Set());
 
@@ -264,9 +276,15 @@ function SuperAdminContent() {
     if (!loadedTabsRef.current.has("overview")) {
       loadedTabsRef.current.add("overview");
       loadOverview();
-      loadVenuesDirectory();
       loadTickets();
       if (account.role === "super_admin") loadPreviewLogs();
+    }
+    if (
+      (activeTab === "venues" || activeTab === "settlements") &&
+      !loadedTabsRef.current.has("venues")
+    ) {
+      loadedTabsRef.current.add("venues");
+      loadVenuesDirectory();
     }
     if (activeTab === "audit" && account.role === "super_admin" && !loadedTabsRef.current.has("audit")) {
       loadedTabsRef.current.add("audit");
@@ -279,16 +297,57 @@ function SuperAdminContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, activeTab]);
 
-  const switchTab = (tab: TabKey) => {
-    setActiveTab(tab);
-    router.push(`/admin?tab=${tab}`);
-  };
+  const switchTab = useCallback(
+    (tab: TabKey) => {
+      setActiveTab(tab);
+      router.push(`/admin?tab=${tab}`);
+    },
+    [router]
+  );
+
+  const prefetchTab = useCallback(
+    (tab: TabKey) => {
+      if (prefetchedTabsRef.current.has(tab)) return;
+      prefetchedTabsRef.current.add(tab);
+      router.prefetch(`/admin?tab=${tab}`);
+
+      if (tab === "venues") {
+        void import("@/components/admin/AdminVenuesTab");
+        void fetchCachedJson("/api/venues?includeDrafts=true", { ttlMs: 30_000 }).catch(() => {});
+      } else if (tab === "settlements") {
+        void import("@/components/AdminSettlementsTab");
+      } else if (tab === "onboard") {
+        void import("@/components/admin/AdminOnboardTab");
+      } else if (tab === "vendors") {
+        void import("@/components/admin/AdminVendorsTab");
+      } else if (tab === "ops") {
+        void import("@/components/admin/AdminOpsStaffTab");
+        void fetchCachedJson("/api/admin/staff", { ttlMs: 30_000 }).catch(() => {});
+      } else if (tab === "tickets") {
+        void import("@/components/admin/AdminTicketsTab");
+        void fetchCachedJson("/api/support/tickets", { ttlMs: 30_000 }).catch(() => {});
+      } else if (tab === "audit") {
+        void import("@/components/admin/AdminAuditTab");
+        void fetchCachedJson("/api/admin/audit-logs?limit=100", { ttlMs: 30_000 }).catch(() => {});
+      }
+    },
+    [router]
+  );
 
   const refreshAll = () => {
-    loadOverview();
-    loadVenuesDirectory();
-    loadTickets();
-    if (isSuperAdmin) loadPreviewLogs();
+    invalidateClientCache("/api/admin/");
+    invalidateClientCache("/api/venues?includeDrafts=true");
+    invalidateClientCache("/api/support/tickets");
+    loadOverview(true);
+    if (
+      activeTab === "venues" ||
+      activeTab === "settlements" ||
+      loadedTabsRef.current.has("venues")
+    ) {
+      loadVenuesDirectory(true);
+    }
+    loadTickets(true);
+    if (isSuperAdmin) loadPreviewLogs(true);
     if (isSuperAdmin && (activeTab === "audit" || loadedTabsRef.current.has("audit"))) {
       loadAuditLogs();
     }
@@ -336,6 +395,8 @@ function SuperAdminContent() {
       setOpsName("");
       setOpsPhone("");
       setOpsTelegramId("");
+      invalidateClientCache("/api/admin/staff");
+      invalidateClientCache("/api/admin/audit-logs");
       loadOpsStaff();
       loadAuditLogs();
     } catch (err: unknown) {
@@ -359,6 +420,8 @@ function SuperAdminContent() {
         type: "success",
         text: `Staff status updated to ${!currentActive ? "Active" : "Deactivated"}.`,
       });
+      invalidateClientCache("/api/admin/staff");
+      invalidateClientCache("/api/admin/audit-logs");
       loadOpsStaff();
       loadAuditLogs();
     } catch (err: unknown) {
@@ -366,35 +429,38 @@ function SuperAdminContent() {
     }
   };
 
-  const handleUpdateTicket = async (
-    ticketId: string,
-    newStatus: "open" | "in_progress" | "resolved"
-  ) => {
-    setUpdatingTicketId(ticketId);
-    setStatusMessage(null);
-    try {
-      const notes = editingNotes[ticketId] !== undefined ? editingNotes[ticketId] : undefined;
-      const res = await fetch(`/api/support/tickets/${ticketId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus, adminNotes: notes }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setStatusMessage({ type: "success", text: `Ticket updated to '${newStatus}' successfully!` });
-        loadTickets();
-        loadOverview();
-        loadAuditLogs();
-        if (isSuperAdmin) loadPreviewLogs();
-      } else {
-        setStatusMessage({ type: "error", text: data.error || "Failed to update ticket" });
+  const handleUpdateTicket = useCallback(
+    async (ticketId: string, newStatus: "open" | "in_progress" | "resolved") => {
+      setUpdatingTicketId(ticketId);
+      setStatusMessage(null);
+      try {
+        const notes = editingNotes[ticketId] !== undefined ? editingNotes[ticketId] : undefined;
+        const res = await fetch(`/api/support/tickets/${ticketId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus, adminNotes: notes }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setStatusMessage({ type: "success", text: `Ticket updated to '${newStatus}' successfully!` });
+          invalidateClientCache("/api/support/tickets");
+          invalidateClientCache("/api/admin/overview");
+          invalidateClientCache("/api/admin/audit-logs");
+          loadTickets(true);
+          loadOverview(true);
+          loadAuditLogs();
+          if (isSuperAdmin) loadPreviewLogs(true);
+        } else {
+          setStatusMessage({ type: "error", text: data.error || "Failed to update ticket" });
+        }
+      } catch (err: unknown) {
+        setStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
+      } finally {
+        setUpdatingTicketId(null);
       }
-    } catch (err: unknown) {
-      setStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setUpdatingTicketId(null);
-    }
-  };
+    },
+    [editingNotes, isSuperAdmin, loadAuditLogs, loadOverview, loadPreviewLogs, loadTickets]
+  );
 
   const handleOnboardPartner = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -448,8 +514,10 @@ function SuperAdminContent() {
       setPartnerManagerName("");
       setPartnerManagerPhone("");
       setPartnerStartingPrice("0");
-      loadOverview();
-      loadVenuesDirectory();
+      invalidateClientCache("/api/admin/overview");
+      invalidateClientCache("/api/venues?includeDrafts=true");
+      loadOverview(true);
+      loadVenuesDirectory(true);
       if (isSuperAdmin) loadAuditLogs();
     } catch (err: unknown) {
       setStatusMessage({ type: "error", text: err instanceof Error ? err.message : String(err) });
@@ -460,7 +528,7 @@ function SuperAdminContent() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    setAccount(null);
+    clearSession();
     window.location.href = "/login";
   };
 
@@ -472,6 +540,7 @@ function SuperAdminContent() {
       isSuperAdmin={isSuperAdmin}
       activeTab={activeTab}
       switchTab={switchTab}
+      onPrefetchTab={prefetchTab}
       mobileSidebarOpen={mobileSidebarOpen}
       setMobileSidebarOpen={setMobileSidebarOpen}
       overview={overview}
@@ -499,7 +568,18 @@ function SuperAdminContent() {
           auditError={previewLogsError}
           updatingTicketId={updatingTicketId}
           switchTab={switchTab}
+          onPrefetchTab={prefetchTab}
           onUpdateTicket={handleUpdateTicket}
+        />
+      )}
+
+      {activeTab === "venues" && (
+        <AdminVenuesTab
+          accountRole={account?.role}
+          venuesDirectory={venuesDirectory}
+          venuesLoading={venuesLoading}
+          switchTab={switchTab}
+          onPrefetchTab={prefetchTab}
         />
       )}
 

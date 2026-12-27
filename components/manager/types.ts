@@ -1,13 +1,50 @@
-export type ManagerTabKey =
+import type { BookingTrendData } from "@/components/admin/types";
+
+export type ManagerSectionKey =
   | "overview"
+  | "calendar"
+  | "inquiries"
+  | "spaces"
+  | "settlements"
+  | "staff";
+
+export type ManagerSpacesSubTab = "halls" | "packages" | "photos" | "profile";
+
+// Keeps compatibility with callers passing legacy tab keys
+export type ManagerTabKey =
+  | ManagerSectionKey
   | "halls"
   | "packages"
   | "photos"
-  | "calendar"
-  | "inquiries"
-  | "settlements"
-  | "staff"
   | "all";
+
+export function resolveManagerTab(rawTab: string | null): {
+  section: ManagerSectionKey;
+  spacesSubTab?: ManagerSpacesSubTab;
+} {
+  switch (rawTab) {
+    case "calendar":
+      return { section: "calendar" };
+    case "inquiries":
+      return { section: "inquiries" };
+    case "spaces":
+      return { section: "spaces" };
+    case "halls":
+      return { section: "spaces", spacesSubTab: "halls" };
+    case "packages":
+      return { section: "spaces", spacesSubTab: "packages" };
+    case "photos":
+      return { section: "spaces", spacesSubTab: "photos" };
+    case "profile":
+      return { section: "spaces", spacesSubTab: "profile" };
+    case "settlements":
+      return { section: "settlements" };
+    case "staff":
+      return { section: "staff" };
+    default:
+      return { section: "overview" };
+  }
+}
 
 export interface Account {
   id: string;
@@ -61,12 +98,23 @@ export interface Hall {
   photos?: string[] | null;
 }
 
+export interface CalendarClaimItem {
+  id: string;
+  hallId: string;
+  type: "block" | "booking";
+  startTime: string;
+  endTime: string;
+  reason: string | null;
+  bookingId: string | null;
+}
+
 export interface MonthAvailabilityDay {
   date: string;
   halls: Array<{
     hallId: string;
     free: { morning: boolean; evening: boolean; fullDay: boolean };
   }>;
+  claims?: CalendarClaimItem[];
 }
 
 export interface PackageItem {
@@ -212,4 +260,5 @@ export interface VenueKpisData {
     creditBalanceEtb?: number;
     isCreditListed?: boolean;
   };
+  bookingTrend?: BookingTrendData;
 }

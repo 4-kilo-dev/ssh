@@ -10,6 +10,7 @@ import { apiSend } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
 import { getRoleConfig } from "./shell-config";
+import { PartnerApplyMenu } from "./PartnerApplyMenu";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function HeaderAccountActions() {
@@ -142,8 +143,12 @@ export function HeaderAccountActions() {
     );
   };
 
+  const showPartnerMenu = !account || account.role === "user";
+
   return (
     <div className="header-actions">
+      {showPartnerMenu && <PartnerApplyMenu />}
+
       <label className="sr-only" htmlFor="locale-select">
         {t("ariaLanguage", locale)}
       </label>

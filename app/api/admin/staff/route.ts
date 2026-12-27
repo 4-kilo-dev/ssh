@@ -7,15 +7,7 @@ import { getAccountById, getAccountByPhone, hasCredentials } from "@/lib/service
 import { issueOnboardingToken } from "@/lib/auth/tokens";
 import { revokeAllAccountSessions } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/services/audit-service";
-import { normalizeEthiopianPhone } from "@/lib/phone";
-
-function normalizeRequiredMobilePhone(raw: string): string | null {
-  if (typeof raw !== "string") return null;
-  const eth = normalizeEthiopianPhone(raw);
-  if (eth) return eth;
-  const compact = raw.replace(/[\s\-().]/g, "");
-  return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
-}
+import { normalizeRequiredMobilePhone } from "@/lib/phone";
 
 /**
  * GET /api/admin/staff

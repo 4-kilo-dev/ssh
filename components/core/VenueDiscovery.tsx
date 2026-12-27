@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Link } from "@/lib/nav";
 import {
   ArrowRight,
@@ -21,7 +22,7 @@ import { t } from "@/lib/i18n";
 import { ListState } from "@/components/StatePatterns";
 import { VenueListSkeleton } from "@/components/LoadingSkeleton";
 import { amenityLabel, venueTypeLabel } from "@/lib/venues";
-import { useVenueFiltersV2, type SortKey } from "@/lib/venue-filters-v2";
+import { searchParamsToFilters, useVenueFiltersV2, type SortKey } from "@/lib/venue-filters-v2";
 import { tv2, type V2CopyKey } from "@/lib/venue-filters-v2-copy";
 import { VenueFiltersV2 } from "@/components/venues-v2/VenueFiltersV2";
 import { venueImage } from "@/lib/images";
@@ -122,10 +123,22 @@ export function VenueCard({ venue }: { venue: Venue }) {
 
 export function VenueBrowser() {
   const { locale, venues, bookings } = useDemo();
+  const searchParams = useSearchParams();
   const loading = useDemoLoading();
   const [view, setView] = useState<"grid" | "list">("grid");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const controller = useVenueFiltersV2(venues, bookings);
+  const initialFromUrl = useMemo(
+    () => searchParamsToFilters(searchParams),
+    // Initialize from URL query parameters once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const controller = useVenueFiltersV2(
+    venues,
+    bookings,
+    initialFromUrl.filters,
+    initialFromUrl.sort
+  );
   const { results, activeCount, clear, sort, setSort } = controller;
 
   const filterContent = (idPrefix: string, withClear = true) => (
