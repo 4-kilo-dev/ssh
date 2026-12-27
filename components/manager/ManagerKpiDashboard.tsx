@@ -2,27 +2,36 @@
 
 import React from "react";
 import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
   Calendar,
   CheckCircle2,
   Clock,
-  DollarSign,
   DoorOpen,
   MessageSquare,
+  Plus,
   Sparkles,
   TrendingUp,
   Wallet,
 } from "lucide-react";
 import type { InquiryItem, ManagerTabKey, VenueKpisData } from "./types";
 import { venueRequestStage } from "@/lib/venue-request-stage";
+import { formatEtbAmount } from "@/lib/format";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
-import { useSession } from "@/components/SessionProvider";
 import { BookingTrendChart } from "@/components/admin/charts/BookingTrendChart";
 
-const subscriptionLabels: Record<string, string> = {
-  onboarding_grace: "Onboarding grace period",
+const SUBSCRIPTION_LABELS: Record<string, string> = {
+  onboarding_grace: "Onboarding grace",
   active: "Active",
   past_due: "Payment overdue",
   suspended: "Suspended",
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: "Owner",
+  manager: "Manager",
+  receptionist: "Receptionist",
 };
 
 interface ManagerKpiDashboardProps {
@@ -41,9 +50,8 @@ export function ManagerKpiDashboard({
   inquiries,
   onOpenInquiry,
 }: ManagerKpiDashboardProps) {
-  const { account } = useSession();
   if (loading && !kpis) {
-    return <LoadingSkeleton label="Loading venue overview and recent activity…" rows={4} compact />;
+    return <LoadingSkeleton label="Loading today's overview…" rows={4} compact />;
   }
 
   if (!kpis) return null;
@@ -58,360 +66,598 @@ export function ManagerKpiDashboard({
     return "profile" as ManagerTabKey;
   };
 
+  const isCreditDelisted = canViewFinancials && readiness.isCreditListed === false;
+  const hasExpiring = capacity.expiringHoldsCount > 0;
+  const hasUnread = funnel.unreadInquiriesCount > 0;
+  const hasMissing = readiness.missingItems.length > 0;
+  const pendingInquiries = inquiries
+    .filter((inq) => capacity.pendingInquiryIds?.includes(inq.id))
+    .slice(0, 3);
+
+  const hasAttention =
+    isCreditDelisted ||
+    hasExpiring ||
+    pendingInquiries.length > 0 ||
+    hasUnread ||
+    hasMissing;
+
+  const listingStatusRaw = readiness.listingStatus || "published";
+  const listingStatusLabel =
+    listingStatusRaw.charAt(0).toUpperCase() + listingStatusRaw.slice(1).replaceAll("_", " ");
+  const hallCount = capacity.hallUtilization.length;
+  const subscriptionLabel =
+    SUBSCRIPTION_LABELS[readiness.subscriptionStatus] || "Status unavailable";
+
   return (
-    <div className="kpi-band-stack">
-      <p className="mgr-role-summary">
-        <span>{account?.role?.replaceAll("_", " ") || "Account"}</span>
-        <span>·</span>
-        <span>Venue role: {kpis.memberRole}</span>
-        <span>·</span>
-        <span
-          className={`mgr-pill ${readiness.listingStatus === "published" ? "is-published" : "is-draft"}`}
+    <div className="adm-bento mgr-home">
+      {/* 1. Status & Quick Actions Bar */}
+      <div className="mgr-home-bar">
+        <div className="mgr-home-status-group">
+          <span
+            className={`adm-pill ${listingStatusRaw === "published" ? "adm-pill-success" : "adm-pill-warning"}`}
+          >
+            {listingStatusLabel}
+          </span>
+          <span
+            className={`adm-pill ${readiness.verified ? "adm-pill-accent" : "adm-pill-neutral"}`}
+          >
+            {readiness.verified ? "Verified" : "Verification pending"}
+          </span>
+          <span className="adm-pill adm-pill-neutral">
+            {ROLE_LABELS[kpis.memberRole] || kpis.memberRole}
+          </span>
+          {isCreditDelisted && (
+            <span className="adm-pill adm-pill-danger">
+              Listing paused · Top up credit
+            </span>
+          )}
+        </div>
+
+        <div className="mgr-home-quick-actions">
+          <button
+            type="button"
+            className="adm-action-btn"
+            onClick={() => onSelectTab("calendar")}
+          >
+            <Calendar size={14} aria-hidden="true" />
+            Open Calendar
+          </button>
+          <button
+            type="button"
+            className="adm-action-btn"
+            onClick={() => onSelectTab("inquiries")}
+          >
+            <MessageSquare size={14} aria-hidden="true" />
+            Open Inbox
+            {hasUnread && (
+              <span className="mgr-home-action-count">{funnel.unreadInquiriesCount}</span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Needs Attention */}
+      {hasAttention ? (
+        <section
+          className={`mgr-attention ${isCreditDelisted ? "is-urgent" : ""}`}
+          aria-label="Needs attention"
         >
-          {readiness.listingStatus?.replaceAll("_", " ") || "Unknown"}
-        </span>
-        <span>{readiness.verified ? "Verified" : "Verification pending"}</span>
-      </p>
-
-      {/* Band 1: Financials & Payments (shown to owners/managers, omitted cleanly for receptionists) */}
-      {canViewFinancials && financials && (
-        <div>
-          <div className="kpi-band-header" style={{ marginBottom: "10px" }}>
-            <h2 className="kpi-band-title">
-              <DollarSign size={14} style={{ color: "var(--teal)" }} />
-              Financials &amp; Payments
+          <div className="mgr-attention-head">
+            <h2 className="mgr-attention-title">
+              <AlertTriangle
+                size={15}
+                style={{ color: isCreditDelisted ? "var(--danger)" : "var(--warning)" }}
+                aria-hidden="true"
+              />
+              Needs Attention
             </h2>
-            <button
-              type="button"
-              onClick={() => onSelectTab("settlements")}
-              className="text-link mgr-link-btn"
-            >
-              Open Payments &amp; Wallet &rarr;
-            </button>
-          </div>
-          <div className="kpi-grid-4">
-            <div className="kpi-metric-card accent-teal">
-              <div className="kpi-metric-label">
-                <span>Confirmed Gross Value</span>
-                <TrendingUp size={14} style={{ color: "var(--teal)" }} />
-              </div>
-              <div className="kpi-metric-value">
-                ETB {financials.confirmedGrossEtb.toLocaleString()}
-              </div>
-              <div className="kpi-metric-sub">
-                Avg event: ETB {financials.avgRevenuePerEventEtb.toLocaleString()}
-                {financials.topPackageName ? ` • Top: ${financials.topPackageName}` : ""}
-              </div>
-            </div>
-
-            <div className="kpi-metric-card accent-teal">
-              <div className="kpi-metric-label">
-                <span>Deposits Collected</span>
-                <Wallet size={14} style={{ color: "var(--teal)" }} />
-              </div>
-              <div className="kpi-metric-value">
-                ETB {financials.depositsCollectedEtb.toLocaleString()}
-              </div>
-              <div className="kpi-metric-sub">
-                Remaining due: ETB {financials.remainingBalanceDueEtb.toLocaleString()}
-              </div>
-            </div>
-
-            <div className="kpi-metric-card accent-gold">
-              <div className="kpi-metric-label">
-                <span>Net Payouts Disbursed</span>
-                <CheckCircle2 size={14} style={{ color: "var(--warning)" }} />
-              </div>
-              <div className="kpi-metric-value">
-                ETB {financials.netPayoutsDisbursedEtb.toLocaleString()}
-              </div>
-              <div className="kpi-metric-sub">
-                Pending payout: <strong>ETB {financials.pendingPayoutsEtb.toLocaleString()}</strong>
-              </div>
-            </div>
-
-            <div className="kpi-metric-card accent-amber">
-              <div className="kpi-metric-label">
-                <span>Open Commission Balance</span>
-                <DollarSign size={14} style={{ color: "var(--warning)" }} />
-              </div>
-              <div className="kpi-metric-value">
-                ETB {financials.unbilledOrOpenCommissionEtb.toLocaleString()}
-              </div>
-              <div className="kpi-metric-sub">
-                Direct-to-venue fee statements &amp; unbilled ledger
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {kpis.bookingTrend && (
-        <div className="adm-bento">
-          <BookingTrendChart
-            trend={kpis.bookingTrend}
-            canViewValue={canViewFinancials}
-            title={canViewFinancials ? "Venue Booking & Value Trend" : "Venue Booking Activity Trend"}
-          />
-        </div>
-      )}
-
-      <div className="kpi-grid-2">
-        {/* Capacity & Utilization */}
-        <div className="card" style={{ padding: "18px 20px", display: "grid", gap: "14px" }}>
-          <div className="kpi-band-header">
-            <h3 className="kpi-band-title">
-              <DoorOpen size={14} style={{ color: "var(--teal)" }} />
-              Capacity &amp; 30-Day Utilization
-            </h3>
-            <button
-              type="button"
-              onClick={() => onSelectTab("calendar")}
-              className="text-link mgr-link-btn"
-            >
-              Manage Calendar &rarr;
-            </button>
           </div>
 
-          <div className="kpi-grid-3">
-            <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
-              <span className="kpi-metric-label">30d Occupancy</span>
-              <strong className="kpi-metric-value" style={{ fontSize: "1.35rem" }}>
-                {capacity.occupancy30dPct}%
-              </strong>
-              <span className="kpi-metric-sub">
-                {capacity.hallUtilization.length} hall(s) tracked
-              </span>
-            </div>
+          <div className="mgr-attention-list">
+            {isCreditDelisted && (
+              <div className="mgr-attention-row">
+                <div className="mgr-attention-main">
+                  <span className="mgr-attention-icon is-danger" aria-hidden="true">
+                    <Wallet size={14} />
+                  </span>
+                  <div className="mgr-attention-copy">
+                    <strong>Listing paused from search</strong>
+                    <span>
+                      Your venue is hidden from search until credit is topped up.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="mgr-attention-cta"
+                  onClick={() => onSelectTab("settlements")}
+                >
+                  Top Up Wallet <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
-            <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
-              <span className="kpi-metric-label">Upcoming Events</span>
-              <strong className="kpi-metric-value" style={{ fontSize: "1.35rem" }}>
-                {capacity.upcomingEvents7dCount} / {capacity.upcomingEvents30dCount}
-              </strong>
-              <span className="kpi-metric-sub">Next 7d / Next 30d</span>
-            </div>
+            {hasExpiring && (
+              <div className="mgr-attention-row">
+                <div className="mgr-attention-main">
+                  <span className="mgr-attention-icon" aria-hidden="true">
+                    <Clock size={14} />
+                  </span>
+                  <div className="mgr-attention-copy">
+                    <strong>
+                      {capacity.expiringHoldsCount} booking hold
+                      {capacity.expiringHoldsCount === 1 ? "" : "s"} expiring within 24 hours
+                    </strong>
+                    <span>Review the calendar to confirm or release these holds.</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="mgr-attention-cta"
+                  onClick={() => onSelectTab("calendar")}
+                >
+                  Review Calendar <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
-            <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
-              <span className="kpi-metric-label">Pending requests &amp; inquiries</span>
-              <strong className="kpi-metric-value" style={{ fontSize: "1.35rem" }}>
-                {capacity.pendingRequestsCount}
-              </strong>
-              <span
-                className="kpi-metric-sub"
-                style={{ color: capacity.expiringHoldsCount > 0 ? "var(--warning)" : undefined }}
-              >
-                {capacity.expiringHoldsCount} expiring &le; 24h
-              </span>
-              <button
-                type="button"
-                className="text-link mgr-link-btn"
-                onClick={() => onSelectTab("inquiries")}
-              >
-                Review inquiries &rarr;
-              </button>
-            </div>
-          </div>
-
-          {inquiries
-            .filter((inq) => capacity.pendingInquiryIds?.includes(inq.id))
-            .slice(0, 3)
-            .map((inq) => {
+            {pendingInquiries.map((inq) => {
               const stage = venueRequestStage(
                 inq.bookingDecision,
                 capacity.pendingInquiryBookings?.[inq.id],
                 inq.hasQuote
               );
               return (
-                <div key={inq.id} className="kpi-metric-card">
-                  <strong>{inq.subject || "Venue inquiry"}</strong>
-                  <span>
-                    {stage.label} · {stage.next}
-                  </span>
+                <div key={inq.id} className="mgr-attention-row">
+                  <div className="mgr-attention-main">
+                    <span className="mgr-attention-icon is-teal" aria-hidden="true">
+                      <MessageSquare size={14} />
+                    </span>
+                    <div className="mgr-attention-copy">
+                      <strong>{inq.customer?.name || inq.subject || "Customer inquiry"}</strong>
+                      <span>
+                        {stage.label} · {stage.next}
+                      </span>
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    className="text-link mgr-link-btn"
+                    className="mgr-attention-cta"
                     onClick={() => onOpenInquiry(inq)}
                   >
-                    Open conversation &rarr;
+                    Open Chat <ArrowRight size={13} aria-hidden="true" />
                   </button>
                 </div>
               );
             })}
 
-          {capacity.hallUtilization.length > 0 && (
-            <div style={{ display: "grid", gap: "8px" }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: "11px",
-                  color: "var(--muted)",
-                  fontWeight: 600,
-                }}
-              >
-                <span>Per-Hall 30-Day Occupancy</span>
-                <span>
-                  Day-part split: {capacity.dayPartSplit.morningCount} Morning •{" "}
-                  {capacity.dayPartSplit.eveningCount} Evening •{" "}
-                  {capacity.dayPartSplit.fullDayCount} Full-Day
-                </span>
-              </div>
-              {capacity.hallUtilization.map((hu) => (
-                <div key={hu.hallId} style={{ display: "grid", gap: "4px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
-                    <span style={{ fontWeight: 600 }}>
-                      {hu.hallName}{" "}
-                      <small style={{ color: "var(--muted)" }}>({hu.capacity} cap)</small>
-                    </span>
-                    <span className="mgr-tabular" style={{ fontWeight: 700, color: "var(--teal)" }}>
-                      {hu.utilizationPct}% ({hu.bookedDays30d}/30d)
-                    </span>
-                  </div>
-                  <div className="utilization-bar-track">
-                    <div
-                      className="utilization-bar-fill"
-                      style={{ width: `${hu.utilizationPct}%` }}
-                    />
+            {hasUnread && (
+              <div className="mgr-attention-row">
+                <div className="mgr-attention-main">
+                  <span className="mgr-attention-icon" aria-hidden="true">
+                    <MessageSquare size={14} />
+                  </span>
+                  <div className="mgr-attention-copy">
+                    <strong>
+                      {funnel.unreadInquiriesCount} unread customer message
+                      {funnel.unreadInquiriesCount === 1 ? "" : "s"}
+                    </strong>
+                    <span>Quick replies help turn inquiries into confirmed events.</span>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Lead Funnel & Listing Readiness */}
-        <div className="card" style={{ padding: "18px 20px", display: "grid", gap: "14px" }}>
-          <div className="kpi-band-header">
-            <h3 className="kpi-band-title">
-              <MessageSquare size={14} style={{ color: "var(--teal)" }} />
-              Lead Funnel &amp; Listing Readiness
-            </h3>
-            <button
-              type="button"
-              onClick={() => onSelectTab("inquiries")}
-              className="text-link mgr-link-btn"
-            >
-              Open Inbox &rarr;
-            </button>
-          </div>
-
-          <div className="kpi-grid-3">
-            <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
-              <span className="kpi-metric-label">Unread Inquiries</span>
-              <strong
-                className="kpi-metric-value"
-                style={{
-                  fontSize: "1.35rem",
-                  color: funnel.unreadInquiriesCount > 0 ? "var(--warning)" : undefined,
-                }}
-              >
-                {funnel.unreadInquiriesCount}
-              </strong>
-              <span className="kpi-metric-sub">{funnel.totalInquiriesCount} total threads</span>
-            </div>
-
-            <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
-              <span className="kpi-metric-label">Lead-to-Book</span>
-              <strong className="kpi-metric-value" style={{ fontSize: "1.35rem" }}>
-                {funnel.inquiryToBookingConversionPct}%
-              </strong>
-              <span className="kpi-metric-sub">
-                <Clock size={11} style={{ display: "inline", verticalAlign: "-1px" }} /> Avg reply:{" "}
-                {funnel.avgFirstResponseHours}h
-              </span>
-            </div>
-
-            <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
-              <span className="kpi-metric-label">Completeness</span>
-              <strong
-                className="kpi-metric-value"
-                style={{ fontSize: "1.35rem", color: "var(--teal)" }}
-              >
-                {readiness.completenessPct}%
-              </strong>
-              <span className="kpi-metric-sub">
-                {readiness.verified ? "Verified" : "Unverified"} • {readiness.boostStatus}
-              </span>
-            </div>
-          </div>
-
-          <div style={{ display: "grid", gap: "8px" }}>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                fontSize: "12px",
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>
-                <Sparkles
-                  size={12}
-                  style={{ display: "inline", marginRight: "5px", color: "var(--teal)" }}
-                />
-                Content completeness ·{" "}
-                {subscriptionLabels[readiness.subscriptionStatus] || "Other subscription status"}
-              </span>
-              <span
-                className="mgr-tabular"
-                style={{
-                  fontWeight: 700,
-                  color: readiness.completenessPct === 100 ? "var(--success)" : "var(--warning)",
-                }}
-              >
-                {readiness.completenessPct}% complete
-              </span>
-            </div>
-            <div className="utilization-bar-track">
-              <div
-                className="utilization-bar-fill"
-                style={{
-                  width: `${readiness.completenessPct}%`,
-                  background:
-                    readiness.completenessPct === 100 ? "var(--teal)" : "var(--warning)",
-                }}
-              />
-            </div>
-
-            {readiness.missingItems.length > 0 ? (
-              <div
-                style={{
-                  display: "flex",
-                  gap: "6px",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  marginTop: "2px",
-                }}
-              >
-                <span style={{ fontSize: "11px", color: "var(--muted)" }}>Missing:</span>
-                {readiness.missingItems.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => onSelectTab(mapMissingToTab(item))}
-                    className="mgr-missing-chip"
-                  >
-                    + {item}
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  className="mgr-attention-cta"
+                  onClick={() => onSelectTab("inquiries")}
+                >
+                  Reply <ArrowRight size={13} aria-hidden="true" />
+                </button>
               </div>
-            ) : (
-              <div
-                style={{
-                  fontSize: "12px",
-                  color: "var(--success)",
-                  fontWeight: 600,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "5px",
-                }}
-              >
-                <Calendar size={13} /> All venue profile, hall, photo, and package checks passed.
+            )}
+
+            {hasMissing && (
+              <div className="mgr-attention-row">
+                <div className="mgr-attention-main">
+                  <span className="mgr-attention-icon is-teal" aria-hidden="true">
+                    <Sparkles size={14} />
+                  </span>
+                  <div className="mgr-attention-copy">
+                    <strong>Complete your venue listing ({readiness.completenessPct}%)</strong>
+                    <span>Add the missing details below to get more inquiries.</span>
+                    <div className="mgr-attention-chips">
+                      {readiness.missingItems.map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => onSelectTab(mapMissingToTab(item))}
+                          className="mgr-missing-chip"
+                        >
+                          + {item}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
+        </section>
+      ) : (
+        <div className="mgr-caught-up" role="status">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          <span>You&apos;re all caught up — no pending requests or missing listing details.</span>
         </div>
+      )}
+
+      {/* 3. Four Calm Bento KPI Cards */}
+      {canViewFinancials && financials ? (
+        <div className="adm-kpi-4">
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("settlements")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <TrendingUp size={14} aria-hidden="true" />
+                Confirmed Revenue
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">
+                {formatEtbAmount(financials.confirmedGrossEtb)}
+              </span>
+              <span className="mgr-home-kpi-sub mgr-tabular">
+                Avg {formatEtbAmount(financials.avgRevenuePerEventEtb)} / event
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("settlements")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <Wallet size={14} aria-hidden="true" />
+                Deposits Collected
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">
+                {formatEtbAmount(financials.depositsCollectedEtb)}
+              </span>
+              <span className="mgr-home-kpi-sub mgr-tabular">
+                {financials.remainingBalanceDueEtb > 0
+                  ? `${formatEtbAmount(financials.remainingBalanceDueEtb)} remaining due`
+                  : "All balances settled"}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("calendar")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <Calendar size={14} aria-hidden="true" />
+                Upcoming (7 Days)
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">{capacity.upcomingEvents7dCount}</span>
+              <span className="adm-pill adm-pill-accent">
+                {capacity.upcomingEvents30dCount} in next 30d
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("calendar")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <DoorOpen size={14} aria-hidden="true" />
+                30-Day Occupancy
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">{capacity.occupancy30dPct}%</span>
+              <span className="adm-pill adm-pill-neutral">
+                {hallCount} {hallCount === 1 ? "hall" : "halls"}
+              </span>
+            </div>
+          </button>
+        </div>
+      ) : (
+        <div className="adm-kpi-4">
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("calendar")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <Calendar size={14} aria-hidden="true" />
+                Upcoming (7 Days)
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">{capacity.upcomingEvents7dCount}</span>
+              <span className="adm-pill adm-pill-accent">
+                {capacity.upcomingEvents30dCount} in next 30d
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("calendar")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <DoorOpen size={14} aria-hidden="true" />
+                30-Day Occupancy
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">{capacity.occupancy30dPct}%</span>
+              <span className="adm-pill adm-pill-neutral">
+                {hallCount} {hallCount === 1 ? "hall" : "halls"}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("inquiries")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <Clock size={14} aria-hidden="true" />
+                Pending Requests
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">{capacity.pendingRequestsCount}</span>
+              <span
+                className={`adm-pill ${hasExpiring ? "adm-pill-warning" : "adm-pill-neutral"}`}
+              >
+                {capacity.expiringHoldsCount} expiring &le; 24h
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="adm-kpi-card"
+            onClick={() => onSelectTab("inquiries")}
+          >
+            <div className="adm-kpi-top">
+              <span className="adm-kpi-label-row">
+                <MessageSquare size={14} aria-hidden="true" />
+                Unread Messages
+              </span>
+              <span className="adm-icon-circle" aria-hidden="true">
+                <ArrowUpRight size={14} />
+              </span>
+            </div>
+            <div className="adm-kpi-bottom">
+              <span className="adm-mono mgr-home-kpi-val">{funnel.unreadInquiriesCount}</span>
+              <span className="adm-pill adm-pill-neutral">
+                {funnel.totalInquiriesCount} total threads
+              </span>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* 4. Booking & Revenue Trend */}
+      {kpis.bookingTrend && (
+        <BookingTrendChart
+          trend={kpis.bookingTrend}
+          canViewValue={canViewFinancials}
+          title={canViewFinancials ? "Booking & Revenue Trend" : "Booking Activity Trend"}
+        />
+      )}
+
+      {/* 5. Bottom 2-Column Bento Row */}
+      <div className="adm-bento-12">
+        {/* Left: Hall Occupancy */}
+        <section className="adm-col-6 adm-panel" aria-label="Hall occupancy">
+          <div className="adm-panel-head">
+            <div>
+              <h3 className="adm-panel-title">
+                <DoorOpen size={15} style={{ color: "var(--adm-accent)" }} aria-hidden="true" />
+                Hall Occupancy
+              </h3>
+              <p className="adm-panel-sub">Next 30 days</p>
+            </div>
+            <button
+              type="button"
+              className="mgr-panel-link"
+              onClick={() => onSelectTab("calendar")}
+            >
+              Calendar <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          </div>
+
+          {hallCount === 0 ? (
+            <div className="mgr-hall-empty">
+              <span>No halls added yet. Add your first space to start tracking bookings.</span>
+              <button
+                type="button"
+                className="adm-action-btn is-primary"
+                onClick={() => onSelectTab("halls")}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add a Hall
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="mgr-hall-list">
+                {capacity.hallUtilization.map((hu) => (
+                  <div key={hu.hallId} className="mgr-hall-row">
+                    <div className="mgr-hall-row-top">
+                      <span className="mgr-hall-name">
+                        {hu.hallName}{" "}
+                        <span className="mgr-hall-cap">({hu.capacity} guests)</span>
+                      </span>
+                      <span className="adm-mono mgr-hall-pct">
+                        {hu.utilizationPct}% ({hu.bookedDays30d}/30d)
+                      </span>
+                    </div>
+                    <div className="mgr-bar-track">
+                      <div
+                        className="mgr-bar-fill"
+                        style={{ width: `${Math.min(100, Math.max(0, hu.utilizationPct))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mgr-daypart-strip">
+                <span>Bookings by slot</span>
+                <span className="mgr-daypart-values mgr-tabular">
+                  <span>{capacity.dayPartSplit.morningCount} Morning</span>
+                  <span>·</span>
+                  <span>{capacity.dayPartSplit.eveningCount} Evening</span>
+                  <span>·</span>
+                  <span>{capacity.dayPartSplit.fullDayCount} Full Day</span>
+                </span>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* Right: Inquiries & Venue Health */}
+        <section className="adm-col-6 adm-panel" aria-label="Inquiries and venue health">
+          <div className="adm-panel-head">
+            <div>
+              <h3 className="adm-panel-title">
+                <MessageSquare
+                  size={15}
+                  style={{ color: "var(--adm-accent)" }}
+                  aria-hidden="true"
+                />
+                Inquiries &amp; Venue Health
+              </h3>
+              <p className="adm-panel-sub">Response speed &amp; listing readiness</p>
+            </div>
+            <button
+              type="button"
+              className="mgr-panel-link"
+              onClick={() => onSelectTab("inquiries")}
+            >
+              Inbox <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="mgr-stat-trio">
+            <div className="mgr-stat-cell">
+              <span className="mgr-stat-label">Lead-to-Book</span>
+              <strong className="adm-mono mgr-stat-value">
+                {funnel.inquiryToBookingConversionPct}%
+              </strong>
+            </div>
+            <div className="mgr-stat-cell">
+              <span className="mgr-stat-label">Avg First Reply</span>
+              <strong className="adm-mono mgr-stat-value">
+                {funnel.avgFirstResponseHours}h
+              </strong>
+            </div>
+            <div className="mgr-stat-cell">
+              <span className="mgr-stat-label">Listing Score</span>
+              <strong className="adm-mono mgr-stat-value">{readiness.completenessPct}%</strong>
+            </div>
+          </div>
+
+          <div className="mgr-health-block">
+            <div className="mgr-health-row">
+              <span className="mgr-health-label">
+                Listing completeness · <strong>{subscriptionLabel}</strong>
+              </span>
+              {readiness.completenessPct === 100 ? (
+                <span className="mgr-health-ready">
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                  Ready for bookings
+                </span>
+              ) : (
+                <span className="adm-mono" style={{ fontSize: "12px", fontWeight: 600, color: "var(--warning)" }}>
+                  {readiness.completenessPct}%
+                </span>
+              )}
+            </div>
+            <div className="mgr-bar-track">
+              <div
+                className={`mgr-bar-fill ${readiness.completenessPct === 100 ? "is-success" : "is-warning"}`}
+                style={{ width: `${Math.min(100, Math.max(0, readiness.completenessPct))}%` }}
+              />
+            </div>
+          </div>
+
+          {canViewFinancials && financials && (
+            <div className="mgr-wallet-strip">
+              <div className="mgr-wallet-metrics">
+                <div className="mgr-wallet-metric">
+                  <span>Disbursed</span>
+                  <strong className="adm-mono">
+                    {formatEtbAmount(financials.netPayoutsDisbursedEtb)}
+                  </strong>
+                </div>
+                <div className="mgr-wallet-metric">
+                  <span>Pending Payout</span>
+                  <strong className="adm-mono">
+                    {formatEtbAmount(financials.pendingPayoutsEtb)}
+                  </strong>
+                </div>
+                <div className="mgr-wallet-metric">
+                  <span>Open Commission</span>
+                  <strong className="adm-mono">
+                    {formatEtbAmount(financials.unbilledOrOpenCommissionEtb)}
+                  </strong>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mgr-panel-link"
+                onClick={() => onSelectTab("settlements")}
+              >
+                Payments &amp; Wallet <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
