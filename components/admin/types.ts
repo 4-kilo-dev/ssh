@@ -16,9 +16,22 @@ export interface BookingTrendBucket {
   confirmedValueEtb: number;
 }
 
+export interface YearTrendSeries {
+  year: number;
+  totalBookings: number;
+  confirmedCount: number;
+  confirmedValueEtb: number;
+  monthly: BookingTrendBucket[];
+  weekly: BookingTrendBucket[];
+}
+
 export interface BookingTrendData {
   monthly: BookingTrendBucket[];
   weekly: BookingTrendBucket[];
+  availableYears?: number[];
+  yearly?: BookingTrendBucket[];
+  allYearsMonthly?: BookingTrendBucket[];
+  byYear?: Record<string, YearTrendSeries>;
 }
 
 export interface OverviewData {

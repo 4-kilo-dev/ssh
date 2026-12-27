@@ -754,26 +754,116 @@ button.adm-kpi-card {
   color: var(--adm-tooltip-muted);
 }
 
+.adm-tooltip-hint {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 10.5px;
+  color: var(--adm-tooltip-muted);
+}
+
+/* Trend Multi-Year Toolbar & Comparison Strip */
+.adm-trend-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.adm-year-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-row-divider);
+}
+
+.adm-year-chip {
+  text-align: left;
+  background: var(--adm-recessed);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-md);
+  padding: 10px 13px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: inherit;
+  transition:
+    border-color 180ms var(--adm-ease),
+    background-color 180ms var(--adm-ease),
+    transform 180ms var(--adm-ease);
+}
+
+.adm-year-chip:hover {
+  border-color: var(--adm-border-strong);
+  background: var(--adm-card-hover);
+  transform: translateY(-1px);
+}
+
+.adm-year-chip.is-active {
+  border-color: var(--adm-accent);
+  background: var(--adm-accent-soft);
+}
+
+.adm-year-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-year-chip-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--adm-text);
+}
+
+.adm-year-chip-val {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--adm-text);
+  letter-spacing: -0.02em;
+}
+
+.adm-year-chip-sub {
+  font-size: 11px;
+  color: var(--adm-muted);
+}
+
 .adm-tooltip-val {
   color: #ffffff;
   font-weight: 600;
 }
 
-/* Segmented Arc Gauge (Fixed height for CLS = 0) */
+/* Segmented Arc Gauge (Balanced flex fill, CLS-stable) */
+.adm-gauge-panel {
+  justify-content: space-between;
+}
+
 .adm-gauge-wrap {
   position: relative;
+  flex: 1;
+  min-height: 214px;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 168px;
+  padding: 8px 0;
 }
 
-.adm-gauge-seg {
-  transition:
-    opacity 380ms var(--adm-ease),
-    fill 380ms var(--adm-ease),
-    transform 380ms var(--adm-ease);
-  transition-delay: calc(var(--seg-i, 0) * 22ms);
+@keyframes adm-gauge-sweep {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.adm-gauge-fill-arc {
+  stroke-dasharray: 100;
+  animation: adm-gauge-sweep 720ms var(--adm-ease) both;
 }
 
 .adm-gauge-center {
@@ -783,13 +873,13 @@ button.adm-kpi-card {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-top: 22px;
+  padding-top: 34px;
   pointer-events: none;
   text-align: center;
 }
 
 .adm-gauge-pct {
-  font-size: 2.15rem;
+  font-size: 2.5rem;
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -798,16 +888,23 @@ button.adm-kpi-card {
 }
 
 .adm-gauge-caption {
-  margin-top: 5px;
-  font-size: 12px;
+  margin-top: 6px;
+  font-size: 12.5px;
   color: var(--adm-muted);
+}
+
+.adm-gauge-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
 }
 
 .adm-gauge-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid var(--adm-row-divider);
 }
 

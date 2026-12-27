@@ -7,9 +7,16 @@ import type { BookingTrendBucket, BookingTrendData } from "../types";
 interface BookingTrendChartProps {
   trend?: BookingTrendData;
   canViewValue: boolean;
+  title?: string;
+  valueLabel?: string;
+  countLabel?: string;
+  entitySingular?: string;
+  entityPlural?: string;
+  confirmedLabel?: string;
 }
 
-type Granularity = "monthly" | "weekly";
+type AllGranularity = "allMonthly" | "yearly" | "last6m" | "last12w";
+type YearGranularity = "monthly" | "weekly";
 type Metric = "value" | "count";
 
 const DEFAULT_WIDTH = 760;
@@ -38,7 +45,7 @@ function formatCompactAxis(value: number, metric: Metric): string {
 function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
   if (points.length === 0) return "";
   if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
-  const tension = 0.24;
+  const tension = points.length > 24 ? 0.16 : 0.24;
   let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
   for (let i = 0; i < points.length - 1; i += 1) {
     const p0 = points[Math.max(0, i - 1)];
@@ -63,13 +70,58 @@ function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
+function computeVisibleLabelIndices(
+  points: Array<{ x: number }>,
+  minGapPx: number
+): Set<number> {
+  const visible = new Set<number>();
+  if (points.length === 0) return visible;
+  visible.add(0);
+  let lastX = points[0].x;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    if (points[i].x - lastX >= minGapPx) {
+      visible.add(i);
+      lastX = points[i].x;
+    }
+  }
+  if (points.length > 1) {
+    const lastIdx = points.length - 1;
+    if (points[lastIdx].x - lastX >= 38) {
+      visible.add(lastIdx);
+    }
+  }
+  return visible;
+}
+
+function computeYoyPct(current: number, previous: number): number | null {
+  if (previous <= 0) return null;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
 export const BookingTrendChart = React.memo(function BookingTrendChart({
   trend,
   canViewValue,
+  title,
+  valueLabel = "Booking Value",
+  countLabel = "Bookings",
+  entitySingular = "booking",
+  entityPlural = "bookings",
+  confirmedLabel = "Confirmed",
 }: BookingTrendChartProps) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
-  const [granularity, setGranularity] = useState<Granularity>("monthly");
+
+  const availableYears = useMemo(() => trend?.availableYears ?? [], [trend]);
+  const yearlyBuckets = useMemo(() => trend?.yearly ?? [], [trend]);
+  const hasMultiYear =
+    availableYears.length > 0 && yearlyBuckets.length > 0 && Boolean(trend?.byYear);
+  const hasMultipleYears = availableYears.length > 1;
+
+  const [selectedYear, setSelectedYear] = useState<"all" | number>("all");
+  const [allGranularity, setAllGranularity] = useState<AllGranularity>(() =>
+    hasMultipleYears ? "allMonthly" : "last6m"
+  );
+  const [yearGranularity, setYearGranularity] = useState<YearGranularity>("monthly");
   const [metric, setMetric] = useState<Metric>(canViewValue ? "value" : "count");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [chartWidth, setChartWidth] = useState<number>(DEFAULT_WIDTH);
@@ -82,8 +134,20 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
   const [drawn, setDrawn] = useState(true);
 
   const effectiveMetric: Metric = canViewValue ? metric : "count";
-  const padLeft = effectiveMetric === "count" ? 34 : 46;
+  const padLeft = effectiveMetric === "count" ? 36 : 48;
   const plotW = Math.max(180, chartWidth - padLeft - PAD_RIGHT);
+
+  // If data upgrades from empty/single-year to multi-year after async fetch, upgrade default once cleanly
+  const effectiveAllGranularity: AllGranularity = useMemo(() => {
+    if (!hasMultiYear) {
+      return allGranularity === "last12w" ? "last12w" : "last6m";
+    }
+    return allGranularity;
+  }, [hasMultiYear, allGranularity]);
+
+  // Ensure selectedYear still exists in availableYears
+  const effectiveYear: "all" | number =
+    selectedYear !== "all" && trend?.byYear?.[String(selectedYear)] ? selectedYear : "all";
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -105,13 +169,37 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
     };
   }, []);
 
+  const activeYearSeries =
+    effectiveYear !== "all" ? trend?.byYear?.[String(effectiveYear)] ?? null : null;
+
   const buckets: BookingTrendBucket[] = useMemo(() => {
     if (!trend) return [];
-    return granularity === "monthly" ? trend.monthly : trend.weekly;
-  }, [trend, granularity]);
+    if (effectiveYear !== "all" && activeYearSeries) {
+      return yearGranularity === "weekly" ? activeYearSeries.weekly : activeYearSeries.monthly;
+    }
+    if (hasMultiYear) {
+      if (effectiveAllGranularity === "allMonthly") {
+        return trend.allYearsMonthly && trend.allYearsMonthly.length > 0
+          ? trend.allYearsMonthly
+          : trend.monthly;
+      }
+      if (effectiveAllGranularity === "yearly") {
+        return trend.yearly ?? trend.monthly;
+      }
+      if (effectiveAllGranularity === "last12w") {
+        return trend.weekly;
+      }
+      return trend.monthly;
+    }
+    return effectiveAllGranularity === "last12w" ? trend.weekly : trend.monthly;
+  }, [trend, effectiveYear, activeYearSeries, yearGranularity, hasMultiYear, effectiveAllGranularity]);
+
+  const isYearlyDotsView = effectiveYear === "all" && effectiveAllGranularity === "yearly" && hasMultiYear;
 
   const series = useMemo(() => {
-    const vals = buckets.map((b) => (effectiveMetric === "value" ? b.confirmedValueEtb : b.bookingCount));
+    const vals = buckets.map((b) =>
+      effectiveMetric === "value" ? b.confirmedValueEtb : b.bookingCount
+    );
     const maxRaw = vals.length > 0 ? Math.max(...vals, 0) : 0;
     const niceMax =
       maxRaw === 0
@@ -120,7 +208,7 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
           : 4
         : effectiveMetric === "count"
         ? Math.max(4, Math.ceil(maxRaw / 4) * 4)
-        : Math.ceil(maxRaw * 1.15 / 10_000) * 10_000;
+        : Math.ceil((maxRaw * 1.15) / 10_000) * 10_000;
 
     const points = buckets.map((bucket, idx) => {
       const value = effectiveMetric === "value" ? bucket.confirmedValueEtb : bucket.bookingCount;
@@ -148,23 +236,44 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
     return { points, linePath, areaPath, yTicks, niceMax, total };
   }, [buckets, effectiveMetric, padLeft, plotW]);
 
+  // Compute YoY delta when viewing a specific year that has a prior year
+  const activeYoyPct = useMemo(() => {
+    if (effectiveYear === "all" || !trend?.byYear) return null;
+    const cur = trend.byYear[String(effectiveYear)];
+    const prev = trend.byYear[String(effectiveYear - 1)];
+    if (!cur || !prev) return null;
+    return effectiveMetric === "value"
+      ? computeYoyPct(cur.confirmedValueEtb, prev.confirmedValueEtb)
+      : computeYoyPct(cur.totalBookings, prev.totalBookings);
+  }, [effectiveYear, trend, effectiveMetric]);
+
+  const visibleLabelIndices = useMemo(
+    () => computeVisibleLabelIndices(series.points, effectiveYear !== "all" && yearGranularity === "weekly" ? 48 : 54),
+    [series.points, effectiveYear, yearGranularity]
+  );
+
   useEffect(() => {
     const el = pathRef.current;
     if (!el || typeof el.getTotalLength !== "function") return;
     if (hasAnimatedMountRef.current) {
-      // Keep SVG path alive without resetting strokeDashoffset on pill toggles
       setPathLen(0);
       setDrawn(true);
       return;
     }
-    hasAnimatedMountRef.current = true;
     const length = el.getTotalLength();
     setPathLen(length);
     setDrawn(false);
-    const frame = requestAnimationFrame(() => {
-      requestAnimationFrame(() => setDrawn(true));
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        hasAnimatedMountRef.current = true;
+        setDrawn(true);
+      });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
   }, [series.linePath]);
 
   useEffect(() => {
@@ -173,8 +282,24 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
     };
   }, []);
 
-  const activePoint = hoverIdx !== null && series.points[hoverIdx] ? series.points[hoverIdx] : null;
-  const xLabelStride = granularity === "weekly" ? 2 : 1;
+  const handleSelectYear = (next: "all" | number) => {
+    if (next === "all") {
+      setSelectedYear("all");
+      if (hasMultiYear && allGranularity !== "last6m" && allGranularity !== "last12w" && allGranularity !== "yearly") {
+        setAllGranularity("allMonthly");
+      }
+      setHoverIdx(null);
+      return;
+    }
+    // Preserve weekly intent across year switches so comparing 2024 vs 2025 vs 2026 week-by-week is 1 click
+    if (effectiveYear === "all" && effectiveAllGranularity === "last12w") {
+      setYearGranularity("weekly");
+    } else if (effectiveYear === "all" && effectiveAllGranularity !== "last12w") {
+      setYearGranularity("monthly");
+    }
+    setSelectedYear(next);
+    setHoverIdx(null);
+  };
 
   const handlePointerMove = (e: React.MouseEvent<SVGRectElement>) => {
     if (series.points.length === 0) return;
@@ -188,93 +313,260 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
     });
   };
 
+  const handleChartClick = () => {
+    if (!isYearlyDotsView || hoverIdx === null) return;
+    const pt = series.points[hoverIdx];
+    const yr = Number(pt?.bucket.key);
+    if (Number.isFinite(yr) && trend?.byYear?.[String(yr)]) {
+      handleSelectYear(yr);
+    }
+  };
+
+  const activePoint = hoverIdx !== null && series.points[hoverIdx] ? series.points[hoverIdx] : null;
+  const resolvedTitle =
+    title ?? (canViewValue ? "Booking & Value Trend" : "Booking Activity Trend");
+
+  const scopeDescription = (() => {
+    if (effectiveYear !== "all") {
+      return yearGranularity === "weekly"
+        ? `Week-by-week across ${effectiveYear}`
+        : `Month-by-month across ${effectiveYear}`;
+    }
+    if (!hasMultiYear) {
+      return `over the last ${effectiveAllGranularity === "last12w" ? "12 weeks" : "6 months"}`;
+    }
+    if (effectiveAllGranularity === "yearly") {
+      const first = yearlyBuckets[0]?.label;
+      const last = yearlyBuckets[yearlyBuckets.length - 1]?.label;
+      return first && last && first !== last
+        ? `Year-over-year totals (${first} – ${last})`
+        : "Year-over-year totals";
+    }
+    if (effectiveAllGranularity === "allMonthly") {
+      const first = yearlyBuckets[0]?.label;
+      const last = yearlyBuckets[yearlyBuckets.length - 1]?.label;
+      return first && last && first !== last
+        ? `Monthly trajectory (${first} – ${last})`
+        : `Monthly trajectory across ${first ?? "all years"}`;
+    }
+    return `over the last ${effectiveAllGranularity === "last12w" ? "12 weeks" : "6 months"}`;
+  })();
+
+  const yearMonthlyLen = activeYearSeries?.monthly.length ?? 12;
+  const yearWeeklyLen = activeYearSeries?.weekly.length ?? 52;
+
   return (
     <div className="adm-panel adm-reveal" style={{ "--stagger": 4 } as React.CSSProperties}>
       <div className="adm-panel-head">
         <div>
-          <h2 className="adm-panel-title">
-            {canViewValue ? "Booking & Value Trend" : "Booking Activity Trend"}
-          </h2>
+          <h2 className="adm-panel-title">{resolvedTitle}</h2>
           <p className="adm-panel-sub">
             {effectiveMetric === "value"
-              ? `Confirmed booking value over the last ${granularity === "monthly" ? "6 months" : "12 weeks"}`
-              : `Total bookings created over the last ${granularity === "monthly" ? "6 months" : "12 weeks"}`}
+              ? `${confirmedLabel} ${valueLabel.toLowerCase()} ${scopeDescription}`
+              : `Total ${entityPlural} ${scopeDescription}`}
             {buckets.length > 0 && (
               <>
                 {" · "}
                 <strong className="adm-mono" style={{ color: "var(--adm-text)" }}>
                   {effectiveMetric === "value"
                     ? formatEtbAmount(series.total)
-                    : `${series.total} ${series.total === 1 ? "booking" : "bookings"}`}
+                    : `${series.total} ${series.total === 1 ? entitySingular : entityPlural}`}
                 </strong>
+              </>
+            )}
+            {activeYoyPct !== null && (
+              <>
+                {" "}
+                <span
+                  className={`adm-pill adm-mono ${
+                    activeYoyPct >= 0 ? "adm-pill-success" : "adm-pill-danger"
+                  }`}
+                  style={{ marginLeft: "4px", verticalAlign: "middle" }}
+                >
+                  {activeYoyPct >= 0 ? "+" : ""}
+                  {activeYoyPct}% vs {Number(effectiveYear) - 1}
+                </span>
               </>
             )}
           </p>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          {canViewValue && (
-            <div className="adm-toggle-group" role="tablist" aria-label="Trend metric">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveMetric === "value"}
-                className={`adm-toggle-btn ${effectiveMetric === "value" ? "is-active" : ""}`}
-                onClick={() => {
-                  setMetric("value");
-                  setHoverIdx(null);
-                }}
-              >
-                Booking Value
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveMetric === "count"}
-                className={`adm-toggle-btn ${effectiveMetric === "count" ? "is-active" : ""}`}
-                onClick={() => {
-                  setMetric("count");
-                  setHoverIdx(null);
-                }}
-              >
-                Bookings
-              </button>
-            </div>
-          )}
-
-          <div className="adm-toggle-group" role="tablist" aria-label="Trend period">
+        {canViewValue && (
+          <div className="adm-toggle-group" role="tablist" aria-label="Trend metric">
             <button
               type="button"
               role="tab"
-              aria-selected={granularity === "monthly"}
-              className={`adm-toggle-btn ${granularity === "monthly" ? "is-active" : ""}`}
+              aria-selected={effectiveMetric === "value"}
+              className={`adm-toggle-btn ${effectiveMetric === "value" ? "is-active" : ""}`}
               onClick={() => {
-                setGranularity("monthly");
+                setMetric("value");
                 setHoverIdx(null);
               }}
             >
-              Monthly (6m)
+              {valueLabel}
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={granularity === "weekly"}
-              className={`adm-toggle-btn ${granularity === "weekly" ? "is-active" : ""}`}
+              aria-selected={effectiveMetric === "count"}
+              className={`adm-toggle-btn ${effectiveMetric === "count" ? "is-active" : ""}`}
               onClick={() => {
-                setGranularity("weekly");
+                setMetric("count");
                 setHoverIdx(null);
               }}
             >
-              Weekly (12w)
+              {countLabel}
             </button>
           </div>
-        </div>
+        )}
+      </div>
+
+      {/* Year scope & granularity toolbar */}
+      <div className="adm-trend-toolbar">
+        {hasMultiYear ? (
+          <div className="adm-toggle-group adm-mono" role="tablist" aria-label="Year filter">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveYear === "all"}
+              className={`adm-toggle-btn ${effectiveYear === "all" ? "is-active" : ""}`}
+              onClick={() => handleSelectYear("all")}
+            >
+              All Years
+            </button>
+            {availableYears.map((yr) => (
+              <button
+                key={yr}
+                type="button"
+                role="tab"
+                aria-selected={effectiveYear === yr}
+                className={`adm-toggle-btn ${effectiveYear === yr ? "is-active" : ""}`}
+                onClick={() => handleSelectYear(yr)}
+              >
+                {yr}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span />
+        )}
+
+        {effectiveYear === "all" ? (
+          <div className="adm-toggle-group" role="tablist" aria-label="Trend period">
+            {hasMultiYear ? (
+              <>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveAllGranularity === "allMonthly"}
+                  className={`adm-toggle-btn ${effectiveAllGranularity === "allMonthly" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setAllGranularity("allMonthly");
+                    setHoverIdx(null);
+                  }}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveAllGranularity === "yearly"}
+                  className={`adm-toggle-btn ${effectiveAllGranularity === "yearly" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setAllGranularity("yearly");
+                    setHoverIdx(null);
+                  }}
+                >
+                  Yearly
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveAllGranularity === "last6m"}
+                  className={`adm-toggle-btn ${effectiveAllGranularity === "last6m" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setAllGranularity("last6m");
+                    setHoverIdx(null);
+                  }}
+                >
+                  Last 6m
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveAllGranularity === "last12w"}
+                  className={`adm-toggle-btn ${effectiveAllGranularity === "last12w" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setAllGranularity("last12w");
+                    setHoverIdx(null);
+                  }}
+                >
+                  Last 12w
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveAllGranularity === "last6m"}
+                  className={`adm-toggle-btn ${effectiveAllGranularity === "last6m" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setAllGranularity("last6m");
+                    setHoverIdx(null);
+                  }}
+                >
+                  Monthly (6m)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveAllGranularity === "last12w"}
+                  className={`adm-toggle-btn ${effectiveAllGranularity === "last12w" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setAllGranularity("last12w");
+                    setHoverIdx(null);
+                  }}
+                >
+                  Weekly (12w)
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="adm-toggle-group" role="tablist" aria-label="Year granularity">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={yearGranularity === "monthly"}
+              className={`adm-toggle-btn ${yearGranularity === "monthly" ? "is-active" : ""}`}
+              onClick={() => {
+                setYearGranularity("monthly");
+                setHoverIdx(null);
+              }}
+            >
+              Monthly ({yearMonthlyLen}m)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={yearGranularity === "weekly"}
+              className={`adm-toggle-btn ${yearGranularity === "weekly" ? "is-active" : ""}`}
+              onClick={() => {
+                setYearGranularity("weekly");
+                setHoverIdx(null);
+              }}
+            >
+              Weekly ({yearWeeklyLen}w)
+            </button>
+          </div>
+        )}
       </div>
 
       <div ref={wrapRef} className="adm-chart-wrap" onMouseLeave={() => setHoverIdx(null)}>
         {buckets.length === 0 ? (
           <div className="adm-empty-box" style={{ padding: "2.4rem 1rem" }}>
-            Booking trend data will appear once bookings are recorded.
+            Trend data will appear once {entityPlural} are recorded.
           </div>
         ) : (
           <>
@@ -284,14 +576,21 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
               height={HEIGHT}
               className="adm-chart-svg"
               role="img"
-              aria-label={canViewValue ? "Booking value trend chart" : "Booking count trend chart"}
+              aria-label={canViewValue ? `${resolvedTitle} value chart` : `${resolvedTitle} count chart`}
             >
               <defs>
                 <linearGradient id={`adm-area-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--adm-accent)" stopOpacity="0.4" />
                   <stop offset="100%" stopColor="var(--adm-accent)" stopOpacity="0.01" />
                 </linearGradient>
-                <filter id={`adm-line-glow-${uid}`} x="-10%" y="-25%" width="120%" height="150%">
+                <filter
+                  id={`adm-line-glow-${uid}`}
+                  filterUnits="userSpaceOnUse"
+                  x="0"
+                  y="0"
+                  width={chartWidth}
+                  height={HEIGHT}
+                >
                   <feDropShadow
                     dx="0"
                     dy="3"
@@ -346,9 +645,26 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
                 }
               />
 
-              {/* X-Axis Labels */}
+              {/* Milestone dots in Yearly view */}
+              {isYearlyDotsView &&
+                series.points.length <= 5 &&
+                series.points.map((pt, idx) => (
+                  <circle
+                    key={`dot-${pt.bucket.key}`}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={hoverIdx === idx ? 5.5 : 4}
+                    className="adm-dot-active"
+                    style={{
+                      opacity: hoverIdx === idx ? 1 : 0.85,
+                      transition: "r 160ms ease, opacity 160ms ease",
+                    }}
+                  />
+                ))}
+
+              {/* X-Axis Labels (non-overlapping) */}
               {series.points.map((pt, idx) =>
-                idx % xLabelStride === 0 || idx === series.points.length - 1 ? (
+                visibleLabelIndices.has(idx) ? (
                   <text
                     key={pt.bucket.key}
                     x={pt.x}
@@ -389,9 +705,10 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
                 width={plotW}
                 height={PLOT_H + 16}
                 fill="transparent"
-                style={{ cursor: "crosshair" }}
+                style={{ cursor: isYearlyDotsView ? "pointer" : "crosshair" }}
                 onMouseMove={handlePointerMove}
                 onMouseLeave={() => setHoverIdx(null)}
+                onClick={handleChartClick}
               />
             </svg>
 
@@ -413,25 +730,77 @@ export const BookingTrendChart = React.memo(function BookingTrendChart({
                 <div className="adm-tooltip-title">{activePoint.bucket.fullLabel}</div>
                 {canViewValue && (
                   <div className="adm-tooltip-row">
-                    <span>Confirmed value</span>
+                    <span>{confirmedLabel} value</span>
                     <span className="adm-tooltip-val adm-mono">
                       {formatEtbAmount(activePoint.bucket.confirmedValueEtb)}
                     </span>
                   </div>
                 )}
                 <div className="adm-tooltip-row">
-                  <span>Total bookings</span>
+                  <span>Total {entityPlural}</span>
                   <span className="adm-tooltip-val adm-mono">{activePoint.bucket.bookingCount}</span>
                 </div>
                 <div className="adm-tooltip-row">
-                  <span>Confirmed</span>
+                  <span>{confirmedLabel}</span>
                   <span className="adm-tooltip-val adm-mono">{activePoint.bucket.confirmedCount}</span>
                 </div>
+                {isYearlyDotsView && (
+                  <div className="adm-tooltip-hint">Click to inspect {activePoint.bucket.label}</div>
+                )}
               </div>
             )}
           </>
         )}
       </div>
+
+      {/* Clickable Yearly Comparison Strip */}
+      {yearlyBuckets.length >= 2 && (
+        <div className="adm-year-strip" role="group" aria-label="Yearly breakdown">
+          {yearlyBuckets.map((yb, idx) => {
+            const yrNum = Number(yb.key);
+            const prev = idx > 0 ? yearlyBuckets[idx - 1] : null;
+            const yoy = prev
+              ? effectiveMetric === "value"
+                ? computeYoyPct(yb.confirmedValueEtb, prev.confirmedValueEtb)
+                : computeYoyPct(yb.bookingCount, prev.bookingCount)
+              : null;
+            const isSelected = effectiveYear === yrNum;
+            return (
+              <button
+                key={yb.key}
+                type="button"
+                aria-pressed={isSelected}
+                className={`adm-year-chip ${isSelected ? "is-active" : ""}`}
+                onClick={() => handleSelectYear(isSelected ? "all" : yrNum)}
+              >
+                <div className="adm-year-chip-top">
+                  <span className="adm-year-chip-label adm-mono">{yb.label}</span>
+                  {yoy !== null && (
+                    <span
+                      className={`adm-pill adm-mono ${
+                        yoy >= 0 ? "adm-pill-success" : "adm-pill-danger"
+                      }`}
+                    >
+                      {yoy >= 0 ? "+" : ""}
+                      {yoy}%
+                    </span>
+                  )}
+                </div>
+                <div className="adm-year-chip-val adm-mono">
+                  {effectiveMetric === "value"
+                    ? formatEtbAmount(yb.confirmedValueEtb)
+                    : `${yb.bookingCount} ${yb.bookingCount === 1 ? entitySingular : entityPlural}`}
+                </div>
+                <div className="adm-year-chip-sub">
+                  {effectiveMetric === "value"
+                    ? `${yb.bookingCount} ${yb.bookingCount === 1 ? entitySingular : entityPlural} · ${yb.confirmedCount} confirmed`
+                    : `${yb.confirmedCount} confirmed`}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 });

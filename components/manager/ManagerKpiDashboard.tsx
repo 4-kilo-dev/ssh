@@ -17,6 +17,7 @@ import type { InquiryItem, ManagerTabKey, VenueKpisData } from "./types";
 import { venueRequestStage } from "@/lib/venue-request-stage";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { useSession } from "@/components/SessionProvider";
+import { BookingTrendChart } from "@/components/admin/charts/BookingTrendChart";
 
 const subscriptionLabels: Record<string, string> = {
   onboarding_grace: "Onboarding grace period", active: "Active", past_due: "Payment overdue", suspended: "Suspended",
@@ -148,6 +149,16 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
       )}
 
       {/* Band 2 & 3: Capacity & Lead Funnel Side-by-Side on Desktop */}
+      {kpis.bookingTrend && (
+        <div className="adm-bento">
+          <BookingTrendChart
+            trend={kpis.bookingTrend}
+            canViewValue={canViewFinancials}
+            title={canViewFinancials ? "Venue Booking & Value Trend" : "Venue Booking Activity Trend"}
+          />
+        </div>
+      )}
+
       <div className="kpi-grid-2">
         {/* Capacity & Utilization */}
         <div className="card" style={{ padding: "18px 20px", display: "grid", gap: "14px" }}>

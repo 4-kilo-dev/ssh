@@ -1,115 +1,14 @@
 import { sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { bookings } from "../../db/schema";
+import {
+  buildBookingTrend,
+  type BookingTrendBucket,
+  type BookingTrendData,
+  type YearTrendSeries,
+} from "./trend-builder";
 
-const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const LONG_MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-export interface BookingTrendBucket {
-  key: string;
-  label: string;
-  fullLabel: string;
-  bookingCount: number;
-  confirmedCount: number;
-  confirmedValueEtb: number;
-}
-
-export interface BookingTrendData {
-  monthly: BookingTrendBucket[];
-  weekly: BookingTrendBucket[];
-}
-
-export function buildBookingTrend(
-  rows: Array<{ status: string; subtotalEtb: number; createdAt: Date }>,
-  now = new Date()
-): BookingTrendData {
-  const monthly: BookingTrendBucket[] = [];
-  const monthIndex = new Map<string, BookingTrendBucket>();
-
-  for (let offset = 5; offset >= 0; offset -= 1) {
-    const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
-    const y = dt.getUTCFullYear();
-    const m = dt.getUTCMonth();
-    const key = `${y}-${String(m + 1).padStart(2, "0")}`;
-    const bucket: BookingTrendBucket = {
-      key,
-      label: SHORT_MONTHS[m],
-      fullLabel: `${LONG_MONTHS[m]} ${y}`,
-      bookingCount: 0,
-      confirmedCount: 0,
-      confirmedValueEtb: 0,
-    };
-    monthly.push(bucket);
-    monthIndex.set(key, bucket);
-  }
-
-  const DAY_MS = 24 * 3600 * 1000;
-  const WEEK_MS = 7 * DAY_MS;
-  const endOfTodayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + DAY_MS;
-  const weeklyStartMs = endOfTodayUtc - 12 * WEEK_MS;
-  const weekly: BookingTrendBucket[] = [];
-
-  for (let i = 0; i < 12; i += 1) {
-    const startDt = new Date(weeklyStartMs + i * WEEK_MS);
-    const endDt = new Date(weeklyStartMs + (i + 1) * WEEK_MS - DAY_MS);
-    const startLabel = `${SHORT_MONTHS[startDt.getUTCMonth()]} ${startDt.getUTCDate()}`;
-    const endLabel = `${SHORT_MONTHS[endDt.getUTCMonth()]} ${endDt.getUTCDate()}`;
-    weekly.push({
-      key: `${startDt.getUTCFullYear()}-${String(startDt.getUTCMonth() + 1).padStart(2, "0")}-${String(
-        startDt.getUTCDate()
-      ).padStart(2, "0")}`,
-      label: startLabel,
-      fullLabel: `${startLabel} – ${endLabel}`,
-      bookingCount: 0,
-      confirmedCount: 0,
-      confirmedValueEtb: 0,
-    });
-  }
-
-  for (const row of rows) {
-    const created = row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt);
-    const ts = created.getTime();
-    if (Number.isNaN(ts)) continue;
-
-    const isConfirmed = row.status === "confirmed";
-    const value = isConfirmed ? row.subtotalEtb : 0;
-
-    const monthKey = `${created.getUTCFullYear()}-${String(created.getUTCMonth() + 1).padStart(2, "0")}`;
-    const mBucket = monthIndex.get(monthKey);
-    if (mBucket) {
-      mBucket.bookingCount += 1;
-      if (isConfirmed) {
-        mBucket.confirmedCount += 1;
-        mBucket.confirmedValueEtb += value;
-      }
-    }
-
-    if (ts >= weeklyStartMs && ts < endOfTodayUtc) {
-      const weekIdx = Math.min(11, Math.max(0, Math.floor((ts - weeklyStartMs) / WEEK_MS)));
-      const wBucket = weekly[weekIdx];
-      wBucket.bookingCount += 1;
-      if (isConfirmed) {
-        wBucket.confirmedCount += 1;
-        wBucket.confirmedValueEtb += value;
-      }
-    }
-  }
-
-  return { monthly, weekly };
-}
+export { buildBookingTrend, type BookingTrendBucket, type BookingTrendData, type YearTrendSeries };
 
 interface VenueAggRow {
   id: string;
@@ -509,7 +408,7 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     delistedPartnersCount: Number(ops.delistedPartnersCount ?? 0),
     escalatedPaymentsCount: Number(ops.escalatedPaymentsCount ?? 0),
     openModerationFlagsCount: Number(ops.openModerationFlagsCount ?? 0),
-    bookingTrend: buildBookingTrend(allBookings, now),
+    bookingTrend: buildBookingTrend(allBookings, now, { includeValue: isSuperAdmin }),
   };
 
   const opsMetrics = {

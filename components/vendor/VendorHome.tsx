@@ -18,6 +18,8 @@ import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Heading, localCategory } from "./shared";
+import { BookingTrendChart } from "@/components/admin/charts/BookingTrendChart";
+import type { BookingTrendData } from "@/components/admin/types";
 
 interface VendorBackendKpis {
   vendorId: string;
@@ -59,6 +61,7 @@ interface VendorBackendKpis {
     conversionRatePct: number;
     outstandingCustomerBalanceEtb: number;
   };
+  inquiryTrend?: BookingTrendData;
 }
 
 interface OwnedVendor {
@@ -286,6 +289,21 @@ export function VendorHome() {
           </article>
         </div>
       </section>
+
+      {backendKpis?.inquiryTrend && (
+        <div className="adm-bento">
+          <BookingTrendChart
+            trend={backendKpis.inquiryTrend}
+            canViewValue
+            title="Inquiry & Deal Value Trend"
+            valueLabel="Deal Value"
+            countLabel="Inquiries"
+            entitySingular="inquiry"
+            entityPlural="inquiries"
+            confirmedLabel="Confirmed deals"
+          />
+        </div>
+      )}
 
       <div className="stats-grid">
         <article className="card stat-card">

@@ -1,3 +1,5 @@
+import type { BookingTrendData } from "@/components/admin/types";
+
 export type ManagerTabKey =
   | "overview"
   | "halls"
@@ -212,4 +214,5 @@ export interface VenueKpisData {
     creditBalanceEtb?: number;
     isCreditListed?: boolean;
   };
+  bookingTrend?: BookingTrendData;
 }

@@ -82,6 +82,7 @@ import { createSlotBlock } from "../lib/services/slot-block-service";
 import { createTicket, updateTicketStatus } from "../lib/services/ticket-service";
 import { createVendor } from "../lib/services/vendor-service";
 import { createVenue } from "../lib/services/venue-service";
+import { seedMultiYearRichData } from "./seed-multiyear";
 
 function getRelativeDate(daysOffset: number, hour: number = 10, minute: number = 0): Date {
   const d = new Date();
@@ -3743,6 +3744,9 @@ async function main() {
     },
   });
   console.log("✓ 6 Support tickets verified");
+
+  // Multi-year rich dataset (2024 – 2026 + upcoming 2027)
+  await seedMultiYearRichData();
 
   // Suppress unused import warnings while keeping type coverage
   void bookingHalls;

@@ -51,6 +51,88 @@ describe("buildBookingTrend", () => {
     const totalWeeklyCount = trend.weekly.reduce((s, b) => s + b.bookingCount, 0);
     expect(totalWeeklyCount).toBe(4);
   });
+
+  it("computes multi-year yearly, continuous monthly, and per-year 52-week series including leap-year Dec 31", () => {
+    const now = new Date("2026-12-27T12:00:00.000Z");
+    const rows = [
+      // 2024 leap year Dec 31 must fold cleanly into W52 (index 51)
+      { status: "confirmed", subtotalEtb: 100_000, createdAt: new Date("2024-01-03T10:00:00.000Z") },
+      { status: "confirmed", subtotalEtb: 200_000, createdAt: new Date("2024-12-31T10:00:00.000Z") },
+      // 2025
+      { status: "confirmed", subtotalEtb: 450_000, createdAt: new Date("2025-06-15T10:00:00.000Z") },
+      { status: "cancelled", subtotalEtb: 90_000, createdAt: new Date("2025-06-20T10:00:00.000Z") },
+      // 2026
+      { status: "confirmed", subtotalEtb: 600_000, createdAt: new Date("2026-03-10T10:00:00.000Z") },
+    ];
+
+    const trend = buildBookingTrend(rows, now);
+    expect(trend.availableYears).toEqual([2026, 2025, 2024]);
+    expect(trend.yearly?.map((y) => y.key)).toEqual(["2024", "2025", "2026"]);
+    expect(trend.yearly?.map((y) => y.confirmedValueEtb)).toEqual([300_000, 450_000, 600_000]);
+    expect(trend.yearly?.map((y) => y.bookingCount)).toEqual([2, 2, 1]);
+    expect(trend.allYearsMonthly).toHaveLength(36);
+
+    const y2024 = trend.byYear?.["2024"];
+    expect(y2024?.monthly).toHaveLength(12);
+    expect(y2024?.weekly).toHaveLength(52);
+    expect(y2024?.weekly[0].confirmedValueEtb).toBe(100_000);
+    expect(y2024?.weekly[51].confirmedValueEtb).toBe(200_000);
+    expect(y2024?.weekly[51].fullLabel).toContain("Dec 31, 2024");
+
+    const y2025 = trend.byYear?.["2025"];
+    expect(y2025?.monthly).toHaveLength(12);
+    expect(y2025?.weekly).toHaveLength(52);
+    expect(y2025?.totalBookings).toBe(2);
+    expect(y2025?.confirmedCount).toBe(1);
+
+    // Restricted role (includeValue: false) zeroes out all confirmed ETB values
+    const restricted = buildBookingTrend(rows, now, { includeValue: false });
+    expect(restricted.yearly?.every((y) => y.confirmedValueEtb === 0)).toBe(true);
+    expect(restricted.byYear?.["2024"].weekly[51].confirmedValueEtb).toBe(0);
+    expect(restricted.byYear?.["2024"].weekly[51].bookingCount).toBe(1);
+    expect(restricted.allYearsMonthly?.every((m) => m.confirmedValueEtb === 0)).toBe(true);
+  });
+});
+
+describe("BookingTrendChart multi-year rendering", () => {
+  it("renders year pills, granularity toggles, YoY summary chips, and custom vendor labels", () => {
+    const multiTrend = buildBookingTrend(
+      [
+        { status: "confirmed", subtotalEtb: 1_000_000, createdAt: new Date("2024-05-10T10:00:00.000Z") },
+        { status: "confirmed", subtotalEtb: 1_500_000, createdAt: new Date("2025-05-10T10:00:00.000Z") },
+        { status: "confirmed", subtotalEtb: 3_000_000, createdAt: new Date("2026-05-10T10:00:00.000Z") },
+      ],
+      new Date("2026-12-27T12:00:00.000Z")
+    );
+
+    const adminHtml = renderToStaticMarkup(<BookingTrendChart trend={multiTrend} canViewValue />);
+    expect(adminHtml).toContain("All Years");
+    expect(adminHtml).toContain("2026");
+    expect(adminHtml).toContain("2025");
+    expect(adminHtml).toContain("2024");
+    expect(adminHtml).toContain("Monthly");
+    expect(adminHtml).toContain("Yearly");
+    expect(adminHtml).toContain("Last 6m");
+    expect(adminHtml).toContain("Last 12w");
+    expect(adminHtml).toContain("+50%");
+    expect(adminHtml).toContain("+100%");
+
+    const vendorHtml = renderToStaticMarkup(
+      <BookingTrendChart
+        trend={multiTrend}
+        canViewValue
+        title="Inquiry & Deal Value Trend"
+        valueLabel="Deal Value"
+        countLabel="Inquiries"
+        entitySingular="inquiry"
+        entityPlural="inquiries"
+        confirmedLabel="Confirmed deals"
+      />
+    );
+    expect(vendorHtml).toContain("Inquiry &amp; Deal Value Trend");
+    expect(vendorHtml).toContain("Deal Value");
+    expect(vendorHtml).toContain("Inquiries");
+  });
 });
 
 const sampleOverview: OverviewData = {
