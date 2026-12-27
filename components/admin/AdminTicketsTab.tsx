@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { CheckCircle2 } from "lucide-react";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
+import { CheckCircle2, Ticket } from "lucide-react";
 import type { SupportTicketItem } from "./types";
 
 interface AdminTicketsTabProps {
@@ -31,192 +31,237 @@ export function AdminTicketsTab({
   onSelectFilter,
   onUpdateTicket,
 }: AdminTicketsTabProps) {
-  return (
-    <div className="card" style={{ padding: "20px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "12px",
-          marginBottom: "16px",
-          paddingBottom: "14px",
-          borderBottom: "1px solid var(--line)",
-        }}
-      >
-        <div>
-          <h2 style={{ fontSize: "16px", fontWeight: 600, margin: 0 }}>Support tickets</h2>
-          <p style={{ color: "var(--muted)", fontSize: "12px", margin: "2px 0 0" }}>
-            Review customer inquiries, update resolution status, and add notes.
-          </p>
-        </div>
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [isPending, startTransition] = useTransition();
 
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-          {[
-            { id: "all", label: "All" },
-            { id: "open", label: `Open (${openTicketsCount})` },
-            { id: "in_progress", label: `In progress (${inProgressTicketsCount})` },
-            { id: "resolved", label: "Resolved" },
-          ].map((filter) => (
-            <button
-              key={filter.id}
-              type="button"
-              onClick={() => onSelectFilter(filter.id)}
-              className={ticketStatusFilter === filter.id ? "btn btn-primary" : "btn btn-secondary"}
-              style={{ fontSize: "11px", padding: "5px 10px" }}
-            >
-              {filter.label}
-            </button>
-          ))}
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      startTransition(() => {
+        setDebouncedQuery(searchInput.trim().toLowerCase());
+      });
+    }, 150);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  const visibleTickets = useMemo(() => {
+    if (!debouncedQuery) return tickets;
+    return tickets.filter(
+      (t) =>
+        t.subject.toLowerCase().includes(debouncedQuery) ||
+        t.category.toLowerCase().includes(debouncedQuery) ||
+        t.message.toLowerCase().includes(debouncedQuery)
+    );
+  }, [tickets, debouncedQuery]);
+
+  return (
+    <div className="adm-bento">
+      <div className="adm-header adm-reveal" style={{ "--stagger": 0 } as React.CSSProperties}>
+        <div>
+          <p className="adm-eyebrow">Mediation Queue</p>
+          <h1 className="adm-title">Support Tickets</h1>
+          <p className="adm-subtitle">
+            Review customer and partner inquiries, update resolution status, and keep internal notes.
+          </p>
         </div>
       </div>
 
-      {ticketsLoading ? (
-        <div style={{ padding: "3rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
-          Loading support tickets...
+      <section className="adm-panel adm-reveal" style={{ "--stagger": 1 } as React.CSSProperties}>
+        <div className="adm-panel-head">
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <h2 className="adm-panel-title">
+              <Ticket size={16} style={{ color: "var(--adm-accent)" }} />
+              <span>Tickets ({visibleTickets.length})</span>
+            </h2>
+
+            <div className="adm-toggle-group" role="tablist" aria-label="Filter tickets by status">
+              {[
+                { id: "all", label: "All", count: null as number | null },
+                { id: "open", label: "Open", count: openTicketsCount },
+                { id: "in_progress", label: "In Progress", count: inProgressTicketsCount },
+                { id: "resolved", label: "Resolved", count: null as number | null },
+              ].map((filter) => (
+                <button
+                  key={filter.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={ticketStatusFilter === filter.id}
+                  onClick={() => onSelectFilter(filter.id)}
+                  className={`adm-toggle-btn ${ticketStatusFilter === filter.id ? "is-active" : ""}`}
+                >
+                  {filter.label}
+                  {filter.count !== null && (
+                    <>
+                      {" "}
+                      <span className="adm-mono" style={{ opacity: 0.72 }}>
+                        {filter.count}
+                      </span>
+                    </>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="adm-table-toolbar">
+            {tickets.length > 0 && (
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Filter by subject, category, or message…"
+                aria-label="Filter support tickets"
+                className="adm-table-search"
+              />
+            )}
+          </div>
         </div>
-      ) : ticketsError ? (
-        <p role="alert">Unable to load support tickets. Refresh data to try again.</p>
-      ) : tickets.length === 0 ? (
-        <div
-          style={{
-            padding: "2.5rem 1.5rem",
-            textAlign: "center",
-            color: "var(--muted)",
-            fontSize: "13px",
-            background: "#fafbf9",
-            borderRadius: "8px",
-            border: "1px dashed var(--line)",
-          }}
-        >
-          <CheckCircle2 size={32} style={{ color: "var(--teal)", margin: "0 auto 8px" }} />
-          <div style={{ fontWeight: 600, fontSize: "14px" }}>No tickets matching this filter</div>
-          <div style={{ marginTop: "4px" }}>Select another filter to view tickets.</div>
-        </div>
-      ) : (
-        <div className="kpi-grid-2">
-          {tickets.map((t) => (
-            <div
-              key={t.id}
-              style={{
-                padding: "14px",
-                borderRadius: "8px",
-                border: "1px solid var(--line)",
-                background: "#fafbf9",
-                display: "flex",
-                flexDirection: "column",
-                gap: "8px",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "8px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  <span
-                    className="pill"
+
+        {ticketsLoading && tickets.length === 0 ? (
+          <div className="adm-empty-box">Loading support tickets...</div>
+        ) : ticketsError ? (
+          <p role="alert" className="adm-alert-text">
+            Unable to load support tickets. Refresh data to try again.
+          </p>
+        ) : visibleTickets.length === 0 ? (
+          <div className="adm-empty-box">
+            <CheckCircle2
+              size={30}
+              style={{ color: "var(--adm-accent)", margin: "0 auto 8px" }}
+            />
+            <div style={{ fontWeight: 600, fontSize: "14px", color: "var(--adm-text)" }}>
+              No tickets matching this filter
+            </div>
+            <div style={{ marginTop: "4px", fontSize: "12px" }}>
+              Try another status filter or clear your search query.
+            </div>
+          </div>
+        ) : (
+          <div
+            className="adm-entity-grid"
+            style={{ opacity: isPending ? 0.72 : 1, transition: "opacity 160ms ease" }}
+          >
+            {visibleTickets.map((t) => {
+              const statusClass =
+                t.status === "open"
+                  ? "adm-pill-warning"
+                  : t.status === "in_progress"
+                  ? "adm-pill-info"
+                  : "adm-pill-success";
+
+              return (
+                <article key={t.id} className="adm-ticket-card">
+                  <div
                     style={{
-                      fontSize: "10px",
-                      fontWeight: 600,
-                      background:
-                        t.status === "open"
-                          ? "rgba(245, 158, 11, 0.12)"
-                          : t.status === "in_progress"
-                          ? "rgba(59, 130, 246, 0.12)"
-                          : "rgba(16, 185, 129, 0.12)",
-                      color:
-                        t.status === "open"
-                          ? "#b45309"
-                          : t.status === "in_progress"
-                          ? "#1d4ed8"
-                          : "#065f46",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      flexWrap: "wrap",
+                      gap: "8px",
                     }}
                   >
-                    {t.status.replace("_", " ")}
-                  </span>
-                  <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                    Category: <strong style={{ color: "var(--ink)" }}>{t.category}</strong> • ID:{" "}
-                    <code>#{t.id.slice(0, 8)}</code>
-                  </span>
-                </div>
-                <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                  {new Date(t.createdAt).toLocaleString()}
-                </span>
-              </div>
-
-              <div>
-                <h3 style={{ fontSize: "14px", fontWeight: 600, margin: "0 0 3px", color: "var(--ink)" }}>
-                  {t.subject}
-                </h3>
-                <p style={{ fontSize: "12px", color: "#334155", margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>
-                  {t.message}
-                </p>
-              </div>
-
-              {t.resolvedAt && (
-                <div style={{ fontSize: "11px", color: "#059669", fontWeight: 500 }}>
-                  ✓ Resolved on {new Date(t.resolvedAt).toLocaleString()}
-                </div>
-              )}
-
-              <div
-                style={{
-                  marginTop: "auto",
-                  paddingTop: "10px",
-                  borderTop: "1px dashed var(--line)",
-                  display: "flex",
-                  gap: "8px",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                }}
-              >
-                <input
-                  type="text"
-                  placeholder="Add internal note..."
-                  value={editingNotes[t.id] !== undefined ? editingNotes[t.id] : t.adminNotes || ""}
-                  onChange={(e) => setEditingNotes({ ...editingNotes, [t.id]: e.target.value })}
-                  className="field"
-                  style={{ flex: 1, minWidth: 180, padding: "6px 10px", fontSize: "12px" }}
-                />
-
-                <div style={{ display: "flex", gap: "6px" }}>
-                  {t.status !== "in_progress" && (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateTicket(t.id, "in_progress")}
-                      disabled={updatingTicketId === t.id}
-                      className="btn btn-secondary"
-                      style={{ fontSize: "11px", padding: "5px 10px" }}
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <span className={`adm-pill ${statusClass}`} style={{ textTransform: "capitalize" }}>
+                        {t.status.replace("_", " ")}
+                      </span>
+                      <span style={{ fontSize: "11.5px", color: "var(--adm-muted)" }}>
+                        {t.category.replace(/_/g, " ")} ·{" "}
+                        <span className="adm-mono">#{t.id.slice(0, 8)}</span>
+                      </span>
+                    </div>
+                    <span
+                      className="adm-mono"
+                      style={{ fontSize: "11px", color: "var(--adm-muted)", whiteSpace: "nowrap" }}
                     >
-                      In progress
-                    </button>
-                  )}
-                  {t.status !== "resolved" && (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateTicket(t.id, "resolved")}
-                      disabled={updatingTicketId === t.id}
-                      className="btn btn-primary"
-                      style={{ fontSize: "11px", padding: "5px 12px", background: "#059669" }}
+                      {new Date(t.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 style={{ fontSize: "14.5px", fontWeight: 600, margin: "0 0 4px", color: "var(--adm-text)" }}>
+                      {t.subject}
+                    </h3>
+                    <p
+                      style={{
+                        fontSize: "12.5px",
+                        color: "var(--adm-muted)",
+                        margin: 0,
+                        whiteSpace: "pre-wrap",
+                        lineHeight: 1.5,
+                      }}
                     >
-                      Resolve
-                    </button>
+                      {t.message}
+                    </p>
+                  </div>
+
+                  {t.resolvedAt && (
+                    <div style={{ fontSize: "11.5px", color: "var(--adm-success)", fontWeight: 600 }}>
+                      Resolved on <span className="adm-mono">{new Date(t.resolvedAt).toLocaleString()}</span>
+                    </div>
                   )}
-                  {t.status === "resolved" && (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateTicket(t.id, "open")}
-                      disabled={updatingTicketId === t.id}
-                      className="btn btn-secondary"
-                      style={{ fontSize: "11px", padding: "5px 10px" }}
-                    >
-                      Reopen
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+
+                  <div
+                    style={{
+                      marginTop: "auto",
+                      paddingTop: "10px",
+                      borderTop: "1px solid var(--adm-row-divider)",
+                      display: "flex",
+                      gap: "8px",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <input
+                      type="text"
+                      placeholder="Add internal note…"
+                      value={editingNotes[t.id] !== undefined ? editingNotes[t.id] : t.adminNotes || ""}
+                      onChange={(e) => setEditingNotes({ ...editingNotes, [t.id]: e.target.value })}
+                      className="adm-field"
+                      style={{ flex: 1, minWidth: "180px", padding: "7px 10px", fontSize: "12px" }}
+                    />
+
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                      {t.status !== "in_progress" && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateTicket(t.id, "in_progress")}
+                          disabled={updatingTicketId === t.id}
+                          className="adm-action-btn"
+                          style={{ fontSize: "11.5px", padding: "6px 11px" }}
+                        >
+                          In Progress
+                        </button>
+                      )}
+                      {t.status !== "resolved" && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateTicket(t.id, "resolved")}
+                          disabled={updatingTicketId === t.id}
+                          className="adm-action-btn is-primary"
+                          style={{ fontSize: "11.5px", padding: "6px 12px" }}
+                        >
+                          Resolve
+                        </button>
+                      )}
+                      {t.status === "resolved" && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateTicket(t.id, "open")}
+                          disabled={updatingTicketId === t.id}
+                          className="adm-action-btn"
+                          style={{ fontSize: "11.5px", padding: "6px 11px" }}
+                        >
+                          Reopen
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

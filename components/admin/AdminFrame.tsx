@@ -29,6 +29,7 @@ interface AdminFrameProps {
   isSuperAdmin: boolean;
   activeTab: TabKey;
   switchTab: (tab: TabKey) => void;
+  onPrefetchTab?: (tab: TabKey) => void;
   mobileSidebarOpen: boolean;
   setMobileSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
   overview: OverviewData | null;
@@ -43,6 +44,7 @@ interface AdminFrameProps {
 
 const TAB_TITLES: Record<TabKey, string> = {
   overview: "Dashboard",
+  venues: "Partner & Concierge Venues",
   vendors: "Vendors & Applications",
   settlements: "Settlements, Payouts & Revenue Controls",
   onboard: "Venue & Concierge Onboarding",
@@ -58,6 +60,7 @@ export function AdminFrame({
   isSuperAdmin,
   activeTab,
   switchTab,
+  onPrefetchTab,
   mobileSidebarOpen,
   setMobileSidebarOpen,
   overview,
@@ -227,9 +230,28 @@ export function AdminFrame({
           <button
             type="button"
             onClick={() => {
+              switchTab("venues");
+              setMobileSidebarOpen(false);
+            }}
+            onMouseEnter={() => onPrefetchTab?.("venues")}
+            onFocus={() => onPrefetchTab?.("venues")}
+            className={`admin-frame-nav-link ${activeTab === "venues" ? "active" : ""}`}
+          >
+            <Building2 size={16} />
+            <span>Venues</span>
+            {typeof overview?.venuesCount === "number" && (
+              <span className="admin-nav-badge">{overview.venuesCount}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               switchTab("onboard");
               setMobileSidebarOpen(false);
             }}
+            onMouseEnter={() => onPrefetchTab?.("onboard")}
+            onFocus={() => onPrefetchTab?.("onboard")}
             className={`admin-frame-nav-link ${activeTab === "onboard" ? "active" : ""}`}
           >
             <UserPlus size={16} />
@@ -242,6 +264,8 @@ export function AdminFrame({
               switchTab("vendors");
               setMobileSidebarOpen(false);
             }}
+            onMouseEnter={() => onPrefetchTab?.("vendors")}
+            onFocus={() => onPrefetchTab?.("vendors")}
             className={`admin-frame-nav-link ${activeTab === "vendors" ? "active" : ""}`}
           >
             <Sparkles size={16} />
@@ -254,6 +278,8 @@ export function AdminFrame({
               switchTab("settlements");
               setMobileSidebarOpen(false);
             }}
+            onMouseEnter={() => onPrefetchTab?.("settlements")}
+            onFocus={() => onPrefetchTab?.("settlements")}
             className={`admin-frame-nav-link ${activeTab === "settlements" ? "active" : ""}`}
           >
             <Wallet size={16} />
@@ -271,6 +297,8 @@ export function AdminFrame({
                   switchTab("ops");
                   setMobileSidebarOpen(false);
                 }}
+                onMouseEnter={() => onPrefetchTab?.("ops")}
+                onFocus={() => onPrefetchTab?.("ops")}
                 className={`admin-frame-nav-link ${activeTab === "ops" ? "active" : ""}`}
               >
                 <ShieldCheck size={16} />
@@ -286,6 +314,8 @@ export function AdminFrame({
                   switchTab("tickets");
                   setMobileSidebarOpen(false);
                 }}
+                onMouseEnter={() => onPrefetchTab?.("tickets")}
+                onFocus={() => onPrefetchTab?.("tickets")}
                 className={`admin-frame-nav-link ${activeTab === "tickets" ? "active" : ""}`}
               >
                 <Ticket size={16} />
@@ -301,6 +331,8 @@ export function AdminFrame({
                   switchTab("audit");
                   setMobileSidebarOpen(false);
                 }}
+                onMouseEnter={() => onPrefetchTab?.("audit")}
+                onFocus={() => onPrefetchTab?.("audit")}
                 className={`admin-frame-nav-link ${activeTab === "audit" ? "active" : ""}`}
               >
                 <FileText size={16} />

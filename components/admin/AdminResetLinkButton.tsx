@@ -58,20 +58,18 @@ export function AdminResetLinkButton({
     <>
       <button
         type="button"
-        className="btn btn-secondary"
+        className="adm-action-btn"
         disabled={busy}
         onClick={generateLink}
-        title={accountLabel ? `Generate one-time password reset link for ${accountLabel}` : "Generate one-time password reset link"}
-        style={{
-          fontSize: "11px",
-          padding: "4px 9px",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "4px",
-        }}
+        title={
+          accountLabel
+            ? `Generate one-time password reset link for ${accountLabel}`
+            : "Generate one-time password reset link"
+        }
+        style={{ fontSize: "11.5px", padding: "5px 10px" }}
       >
         <KeyRound size={12} aria-hidden="true" />
-        {busy ? "Generating..." : "Reset Link"}
+        <span>{busy ? "Generating…" : "Reset Link"}</span>
       </button>
 
       {(result || error) &&
@@ -81,38 +79,17 @@ export function AdminResetLinkButton({
             role="dialog"
             aria-modal="true"
             aria-label="One-time password reset link"
+            className="adm-modal-backdrop"
             onClick={() => {
               setResult(null);
               setError(null);
             }}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(15, 23, 42, 0.6)",
-              zIndex: 9999,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "20px",
-            }}
           >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                background: "#fff",
-                borderRadius: "12px",
-                width: "100%",
-                maxWidth: "560px",
-                padding: "20px",
-                boxShadow: "0 20px 50px rgba(0, 0, 0, 0.28)",
-                display: "grid",
-                gap: "12px",
-              }}
-            >
+            <div className="adm-modal-card adm-bento" onClick={(e) => e.stopPropagation()}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                <strong style={{ fontSize: "15px", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <KeyRound size={16} style={{ color: "var(--teal)" }} />
-                  One-Time Password Reset Link
+                <strong style={{ fontSize: "15px", display: "flex", alignItems: "center", gap: "7px", color: "var(--adm-text)" }}>
+                  <KeyRound size={16} style={{ color: "var(--adm-accent)" }} />
+                  <span>One-Time Password Reset Link</span>
                 </strong>
                 <button
                   type="button"
@@ -120,46 +97,50 @@ export function AdminResetLinkButton({
                     setResult(null);
                     setError(null);
                   }}
-                  className="btn btn-secondary"
+                  className="adm-action-btn"
                   aria-label="Close"
-                  style={{ padding: "4px 8px", fontSize: "12px" }}
+                  style={{ padding: "5px 8px" }}
                 >
                   <X size={14} />
                 </button>
               </div>
 
               {error ? (
-                <div className="conflict-alert" role="alert">
-                  <div>
-                    <strong>Cannot generate link</strong>
-                    <p>{error}</p>
-                  </div>
+                <div className="adm-alert-text" role="alert">
+                  <strong>Cannot generate link:</strong> {error}
                 </div>
               ) : result ? (
                 <>
-                  <p style={{ margin: 0, fontSize: "13px", color: "var(--muted)" }}>
+                  <p style={{ margin: 0, fontSize: "13px", color: "var(--adm-muted)", lineHeight: 1.5 }}>
                     Share this single-use link with{" "}
-                    <strong>{result.targetAccount.name}</strong> ({result.targetAccount.phone} ·{" "}
-                    {result.targetAccount.role}). It expires in 15 minutes at{" "}
-                    {new Date(result.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Staff never see or choose the password.
+                    <strong style={{ color: "var(--adm-text)" }}>{result.targetAccount.name}</strong>{" "}
+                    (<span className="adm-mono">{result.targetAccount.phone}</span> ·{" "}
+                    {result.targetAccount.role.replace("_", " ")}). It expires in 15 minutes at{" "}
+                    <span className="adm-mono">
+                      {new Date(result.expiresAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                    . Staff never see or choose the password.
                   </p>
-                  <div style={{ display: "flex", gap: "8px" }}>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     <input
                       type="text"
                       readOnly
-                      className="field"
+                      className="adm-field adm-mono"
                       value={result.resetUrl}
                       onFocus={(e) => e.currentTarget.select()}
-                      style={{ flex: 1, fontFamily: "monospace", fontSize: "12px" }}
+                      style={{ flex: 1, minWidth: "240px", fontSize: "12px" }}
                     />
                     <button
                       type="button"
                       onClick={copyLink}
-                      className="btn btn-primary"
-                      style={{ fontSize: "12px", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                      className="adm-action-btn is-primary"
+                      style={{ whiteSpace: "nowrap" }}
                     >
                       {copied ? <Check size={13} /> : <Copy size={13} />}
-                      {copied ? "Copied" : "Copy"}
+                      <span>{copied ? "Copied" : "Copy"}</span>
                     </button>
                   </div>
                 </>
@@ -213,81 +194,77 @@ export function AdminPhoneResetCard() {
   };
 
   return (
-    <div
-      className="card"
-      style={{
-        padding: "16px",
-        background: "#fff",
-        border: "1px solid var(--line)",
-        borderRadius: "10px",
-        display: "grid",
-        gap: "10px",
-      }}
-    >
+    <section className="adm-panel">
       <div>
-        <h3 style={{ margin: "0 0 4px", fontSize: "15px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-          <KeyRound size={16} style={{ color: "var(--teal)" }} />
-          Account Password Reset Assistance (15-Min One-Time Link)
-        </h3>
-        <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>
-          For verified customers, venue managers, or vendors who forgot their password without Telegram linked. All reset links are audit-logged and never expose passwords to staff.
+        <h2 className="adm-panel-title">
+          <KeyRound size={16} style={{ color: "var(--adm-accent)" }} />
+          <span>Account Password Reset Assistance (15-Minute One-Time Link)</span>
+        </h2>
+        <p className="adm-panel-sub">
+          For verified customers, venue managers, or vendors without Telegram linked. All reset links are audit-logged and never expose passwords to staff.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+      <form
+        onSubmit={handleSubmit}
+        style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}
+      >
         <input
           type="tel"
-          className="field"
+          className="adm-field adm-mono"
           value={phone}
           onChange={(e) => {
             setPhone(e.target.value);
             setError(null);
           }}
           placeholder="Registered phone (e.g. 0911223344)"
-          style={{ flex: 1, minWidth: "220px", fontSize: "12px" }}
+          style={{ flex: 1, minWidth: "240px" }}
         />
         <button
           type="submit"
-          className="btn btn-secondary"
+          className="adm-action-btn is-primary"
           disabled={busy || !phone.trim()}
-          style={{ fontSize: "12px" }}
         >
-          {busy ? "Generating..." : "Generate 15-Min Reset Link"}
+          <KeyRound size={13} />
+          <span>{busy ? "Generating…" : "Generate 15-Min Reset Link"}</span>
         </button>
       </form>
 
       {error && (
-        <div style={{ fontSize: "12px", color: "#b91c1c" }}>{error}</div>
+        <p role="alert" className="adm-alert-text">
+          {error}
+        </p>
       )}
 
       {result && (
-        <div style={{ padding: "10px 12px", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "8px", display: "grid", gap: "6px" }}>
-          <div style={{ fontSize: "12px", color: "#065f46" }}>
-            <strong>Reset link ready for {result.targetAccount.name}</strong> ({result.targetAccount.phone} ·{" "}
-            {result.targetAccount.role}) — expires{" "}
-            {new Date(result.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        <div className="adm-banner-success">
+          <div style={{ fontSize: "12.5px" }}>
+            <strong>Reset link ready for {result.targetAccount.name}</strong>{" "}
+            (<span className="adm-mono">{result.targetAccount.phone}</span> ·{" "}
+            {result.targetAccount.role.replace("_", " ")}) — expires{" "}
+            <span className="adm-mono">
+              {new Date(result.expiresAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
           </div>
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <input
               type="text"
               readOnly
-              className="field"
+              className="adm-field adm-mono"
               value={result.resetUrl}
               onFocus={(e) => e.currentTarget.select()}
-              style={{ flex: 1, background: "#fff", fontFamily: "monospace", fontSize: "12px" }}
+              style={{ flex: 1, minWidth: "240px", fontSize: "12px" }}
             />
-            <button
-              type="button"
-              onClick={copyLink}
-              className="btn btn-primary"
-              style={{ fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "4px" }}
-            >
+            <button type="button" onClick={copyLink} className="adm-action-btn is-primary">
               {copied ? <Check size={13} /> : <Copy size={13} />}
-              {copied ? "Copied" : "Copy"}
+              <span>{copied ? "Copied" : "Copy"}</span>
             </button>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

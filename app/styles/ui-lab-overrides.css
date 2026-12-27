@@ -140,8 +140,6 @@ html[data-ui-lab="on"] :is(
   .manager-dashboard-layout .manager-overview-grid > .card,
   .manager-dashboard-layout .manager-cards-grid > div,
   .manager-dashboard-layout .manager-split-layout > .card,
-  .admin-frame-sidebar,
-  .workspace-sidebar,
   .vendor-sidebar,
   .filter-panel,
   .availability-panel,
@@ -208,6 +206,7 @@ html[data-ui-lab="on"] :is(.admin-frame-sidebar, .workspace-sidebar) {
   border-radius: 0;
   background: var(--lab-surface);
   border-color: var(--lab-line);
+  color: var(--lab-ink);
 }
 
 html[data-ui-lab="on"] .admin-frame-topbar {

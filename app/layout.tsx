@@ -3,6 +3,7 @@ import {
   DM_Sans,
   Fraunces,
   Inter,
+  JetBrains_Mono,
   Noto_Sans_Ethiopic,
   Plus_Jakarta_Sans,
 } from "next/font/google";
@@ -35,6 +36,13 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-mono",
+});
+
 const fraunces = Fraunces({
   subsets: ["latin"],
   display: "swap",
@@ -52,6 +60,7 @@ const fontClasses = [
   plusJakartaSans.variable,
   dmSans.variable,
   inter.variable,
+  jetbrainsMono.variable,
   fraunces.variable,
   notoSansEthiopic.variable,
 ].join(" ");
