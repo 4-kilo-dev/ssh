@@ -22,7 +22,6 @@ export function isNavActive(pathname: string, item: NavItem): boolean {
 export const MARKETPLACE_NAV: NavItem[] = [
   { href: "/", labelKey: "venues", exact: true },
   { href: "/vendors", labelKey: "vendors" },
-  { href: "/about", labelKey: "about", exact: true },
 ];
 
 const GUEST_NAV: NavItem[] = MARKETPLACE_NAV;

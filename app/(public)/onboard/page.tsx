@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Check, KeyRound, ShieldAlert } from "lucide-react";
+import { AuthRedirectSpinner, AuthSplitShell } from "@/components/auth/AuthSplitShell";
 
 function OnboardContent() {
   const searchParams = useSearchParams();
@@ -63,7 +64,7 @@ function OnboardContent() {
   };
 
   return (
-    <div className="page-stack narrow-form">
+    <AuthSplitShell>
       <header className="page-heading">
         <p className="eyebrow">
           <KeyRound size={14} aria-hidden="true" />
@@ -74,7 +75,7 @@ function OnboardContent() {
       </header>
 
       {successAccount ? (
-        <div className="card form-card" style={{ gap: "20px" }}>
+        <div style={{ display: "grid", gap: "20px" }}>
           <div
             className="demo-notice"
             style={{
@@ -101,7 +102,7 @@ function OnboardContent() {
           </div>
         </div>
       ) : (
-        <form className="card form-card" onSubmit={handleSubmit} noValidate>
+        <form style={{ display: "grid", gap: "12px" }} onSubmit={handleSubmit} noValidate>
           {error && (
             <div className="conflict-alert" role="alert" style={{ marginBottom: "16px" }}>
               <ShieldAlert size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: "2px" }} />
@@ -185,19 +186,13 @@ function OnboardContent() {
           </div>
         </form>
       )}
-    </div>
+    </AuthSplitShell>
   );
 }
 
 export default function OnboardPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="page-stack narrow-form">
-          <p className="muted">Loading onboarding form...</p>
-        </div>
-      }
-    >
+    <Suspense fallback={<AuthRedirectSpinner label="Loading onboarding form…" />}>
       <OnboardContent />
     </Suspense>
   );

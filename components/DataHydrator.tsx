@@ -9,7 +9,7 @@ import { fetchCachedJson } from "@/lib/client-cache";
 
 export function DataHydrator() {
   const pathname = usePathname();
-  const { hydrateFromServer, hydrateCatalogFromServer, setRole, setSavedState } = useDemo();
+  const { venues, hydrateFromServer, hydrateCatalogFromServer, setRole, setSavedState } = useDemo();
   const { status: sessionStatus, account } = useSession();
 
   const isTg = pathname === "/tg" || pathname.startsWith("/tg/");
@@ -65,6 +65,9 @@ export function DataHydrator() {
   const refreshCatalog = useCallback(
     (force = false) => {
       if (!needsCatalog) return;
+      if (!force && pathname === "/" && venues.length > 0 && !needsVendors) {
+        return;
+      }
       Promise.all([
         needsVenues
           ? fetchCachedJson<{ venues?: any[] }>("/api/venues", { force }).catch(() => ({ venues: [] }))
@@ -90,7 +93,7 @@ export function DataHydrator() {
           })
         );
     },
-    [needsCatalog, needsVenues, needsVendors, hydrateCatalogFromServer]
+    [needsCatalog, needsVenues, needsVendors, pathname, venues.length, hydrateCatalogFromServer]
   );
 
   const refreshSaved = useCallback(

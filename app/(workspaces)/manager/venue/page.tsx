@@ -24,6 +24,7 @@ import {
 import { PartnerSubscriptionLockGate } from "@/components/PartnerSubscriptionLockGate";
 import { ManagerKpiDashboard } from "@/components/manager/ManagerKpiDashboard";
 import { ManagerOverviewTab } from "@/components/manager/ManagerOverviewTab";
+import { useSession } from "@/components/SessionProvider";
 
 const VenueSettlementPanel = dynamic(
   () => import("@/components/VenueSettlementPanel").then((m) => m.VenueSettlementPanel),
@@ -85,6 +86,7 @@ const VALID_TABS: ManagerTabKey[] = [
 
 function ManagerVenueContent() {
   const searchParams = useSearchParams();
+  const { account: sessionAccount, status: sessionStatus } = useSession();
   const [activeTab, setActiveTab] = useState<ManagerTabKey>("overview");
 
   const [account, setAccount] = useState<Account | null>(null);
@@ -351,8 +353,20 @@ function ManagerVenueContent() {
     setLoading(true);
     setStatusMessage(null);
     try {
-      const meRes = await fetch("/api/auth/me");
-      if (!meRes.ok) {
+      let resolvedAccount: Account | null = null;
+      if (sessionStatus === "authenticated" && sessionAccount) {
+        resolvedAccount = sessionAccount as Account;
+      } else if (sessionStatus === "unauthenticated") {
+        resolvedAccount = null;
+      } else {
+        const meRes = await fetch("/api/auth/me");
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          resolvedAccount = meData.account || null;
+        }
+      }
+
+      if (!resolvedAccount) {
         setAccount(null);
         setVenue(null);
         setManagedVenues([]);
@@ -363,8 +377,7 @@ function ManagerVenueContent() {
         return;
       }
 
-      const meData = await meRes.json();
-      setAccount(meData.account);
+      setAccount(resolvedAccount);
 
       const urlVenueId =
         typeof window !== "undefined"
@@ -373,9 +386,9 @@ function ManagerVenueContent() {
       const effectiveTargetVenueId = targetVenueId || urlVenueId;
 
       if (
-        meData.account?.role === "venue_manager" ||
-        meData.account?.role === "super_admin" ||
-        meData.account?.role === "ops_admin"
+        resolvedAccount.role === "venue_manager" ||
+        resolvedAccount.role === "super_admin" ||
+        resolvedAccount.role === "ops_admin"
       ) {
         const managedUrl = effectiveTargetVenueId
           ? `/api/venues/managed?venueId=${encodeURIComponent(effectiveTargetVenueId)}`
@@ -392,11 +405,11 @@ function ManagerVenueContent() {
           }
         }
 
-        if (!myVenue && meData.account.role === "venue_manager") {
+        if (!myVenue && resolvedAccount.role === "venue_manager") {
           const listRes = await fetch("/api/venues");
           if (listRes.ok) {
             const { venues } = await listRes.json();
-            myVenue = venues.find((v: Venue) => v.managerId === meData.account.id) || null;
+            myVenue = venues.find((v: Venue) => v.managerId === resolvedAccount!.id) || null;
             if (myVenue) setManagedVenues([myVenue]);
           }
         }
@@ -461,8 +474,10 @@ function ManagerVenueContent() {
   };
 
   useEffect(() => {
+    if (sessionStatus === "checking") return;
     refreshData();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionStatus, sessionAccount?.id]);
 
   useEffect(() => {
     const vid = venue?.id;

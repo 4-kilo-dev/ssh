@@ -146,7 +146,7 @@ export function AdminFrame({
             {account ? (
               <>
                 <Link
-                  href={getHomeForRole(account.role) === "/" ? "/venues" : getHomeForRole(account.role)}
+                  href={getHomeForRole(account.role)}
                   className="btn btn-primary"
                   style={{ padding: "0.75rem 1.5rem" }}
                 >

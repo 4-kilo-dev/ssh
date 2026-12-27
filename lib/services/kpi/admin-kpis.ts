@@ -31,14 +31,8 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
   const twentyFourHoursAgo = new Date(now.getTime() - 24 * 3600 * 1000);
 
   const [
-    [venuesRow],
-    [hallsRow],
-    [bookingsRow],
-    [ticketsRow],
     [auditLogsRow],
-    [pendingPayRow],
     [pendingPayoutRow],
-    [settledCommissionRow],
     allVenues,
     allHalls,
     allPackages,
@@ -55,15 +49,7 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     openModFlagsRow,
     settingsRows,
   ] = await Promise.all([
-    db.select({ count: count() }).from(venues),
-    db.select({ count: count() }).from(halls),
-    db.select({ count: count() }).from(bookings),
-    db.select({ count: count() }).from(supportTickets),
     db.select({ count: count() }).from(auditLogs),
-    db
-      .select({ count: count() })
-      .from(paymentTransactions)
-      .where(eq(paymentTransactions.status, "pending_verification")),
     db
       .select({
         count: count(),
@@ -71,12 +57,6 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
       })
       .from(venuePayouts)
       .where(inArray(venuePayouts.status, ["pending_payout", "processing"])),
-    db
-      .select({
-        totalEtb: sql<number>`COALESCE(SUM(${commissionLedger.commissionEtb}), 0)::int`,
-      })
-      .from(commissionLedger)
-      .where(eq(commissionLedger.status, "settled")),
     db
       .select({
         id: venues.id,
@@ -206,19 +186,26 @@ export async function getAdminOverviewWithKpis(callerRole: string) {
     .filter((p) => p.purpose === "premium_boost" && p.status === "succeeded")
     .reduce((s, p) => s + p.amountEtb, 0);
 
+  const settledCommissionTotalEtb = allLedger
+    .filter((entry) => entry.status === "settled")
+    .reduce((sum, entry) => sum + entry.commissionEtb, 0);
+  const pendingVerificationCount = allPayments.filter(
+    (p) => p.status === "pending_verification"
+  ).length;
+
   const overview = {
-    venuesCount: Number(venuesRow?.count ?? 0),
-    hallsCount: Number(hallsRow?.count ?? 0),
-    bookingsCount: Number(bookingsRow?.count ?? 0),
+    venuesCount: allVenues.length,
+    hallsCount: allHalls.length,
+    bookingsCount: allBookings.length,
     bookingsByStatus,
-    ticketsCount: Number(ticketsRow?.count ?? 0),
+    ticketsCount: allTickets.length,
     ticketsByStatus,
     auditLogsCount: Number(auditLogsRow?.count ?? 0),
-    pendingPaymentsCount: Number(pendingPayRow?.count ?? 0),
+    pendingPaymentsCount: pendingVerificationCount,
     pendingPayoutsCount: Number(pendingPayoutRow?.count ?? 0),
     pendingPayoutsEtb: Number(pendingPayoutRow?.totalEtb ?? 0),
     settledPlatformRevenueEtb:
-      Number(settledCommissionRow?.totalEtb ?? 0) +
+      settledCommissionTotalEtb +
       creditTopupsSettledEtb +
       subscriptionsSettledCashEtb +
       boostsSettledCashEtb,

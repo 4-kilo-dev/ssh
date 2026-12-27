@@ -69,8 +69,8 @@ export function TgPageRouter() {
   if (logical === "/notifications") return <CustomerNotifications />;
   if (logical === "/profile" || logical === "/settings") return <CustomerSettings />;
 
-  if (["/about", "/faq", "/terms", "/privacy"].includes(logical)) {
-    return <StaticCustomerPage page={logical.slice(1) as "about" | "faq" | "terms" | "privacy"} />;
+  if (["/faq", "/terms", "/privacy"].includes(logical)) {
+    return <StaticCustomerPage page={logical.slice(1) as "faq" | "terms" | "privacy"} />;
   }
   if (logical === "/contact") return <ContactPage />;
 

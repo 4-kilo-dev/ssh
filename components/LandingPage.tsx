@@ -535,7 +535,8 @@ export function LandingPage({
           isVendorMode={isVendorMode}
           query={isVendorMode ? vendorQuery : filters.query}
           area={isVendorMode ? vendorFilters.area : filters.area}
-          date={filters.dateFrom}
+          dateFrom={filters.dateFrom}
+          dateTo={filters.dateTo}
           minGuests={filters.minGuests}
           vendorCategory={vendorFilters.categories[0] ?? ""}
           areas={isVendorMode ? vendorAreas : venueAreas}
@@ -548,7 +549,8 @@ export function LandingPage({
               ? setVendorFilters((prev) => ({ ...prev, area: val }))
               : updateVenueFilter("area", val)
           }
-          onDateChange={(val) => updateVenueFilter("dateFrom", val)}
+          onDateFromChange={(val) => updateVenueFilter("dateFrom", val)}
+          onDateToChange={(val) => updateVenueFilter("dateTo", val)}
           onMinGuestsChange={(val) => updateVenueFilter("minGuests", val)}
           onVendorCategoryChange={(val) =>
             setVendorFilters((prev) => ({ ...prev, categories: val ? [val] : [] }))

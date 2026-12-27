@@ -6,12 +6,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, ShieldAlert } from "lucide-react";
 import { getHomeForRole } from "@/components/shell/shell-config";
 import { useSession } from "@/components/SessionProvider";
+import { AuthRedirectSpinner, AuthSplitShell } from "@/components/auth/AuthSplitShell";
 
 function ResetPasswordContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
-  const { refresh: refreshSession, adopt: adoptSession } = useSession();
+  const { adopt: adoptSession } = useSession();
 
   const [checking, setChecking] = useState(true);
   const [tokenValid, setTokenValid] = useState(false);
@@ -89,10 +90,8 @@ function ResetPasswordContent() {
 
       if (data.account) {
         adoptSession(data.account);
-        await refreshSession();
       }
-      const home = getHomeForRole(data.account?.role);
-      router.push(home === "/" ? "/venues" : home);
+      router.replace(getHomeForRole(data.account?.role));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to reset password.");
     } finally {
@@ -101,7 +100,7 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div className="page-stack narrow-form">
+    <AuthSplitShell>
       <header className="page-heading">
         <p className="eyebrow">
           <KeyRound size={14} aria-hidden="true" />
@@ -115,7 +114,7 @@ function ResetPasswordContent() {
         </p>
       </header>
 
-      <div className="card form-card">
+      <div style={{ display: "grid", gap: "14px" }}>
         {checking ? (
           <p className="muted" style={{ margin: 0, textAlign: "center", padding: "16px 0" }}>
             Verifying your one-time reset link...
@@ -226,23 +225,13 @@ function ResetPasswordContent() {
           </form>
         )}
       </div>
-    </div>
+    </AuthSplitShell>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="page-stack narrow-form">
-          <div className="card form-card" style={{ textAlign: "center", padding: "32px" }}>
-            <p className="muted" style={{ margin: 0 }}>
-              Loading reset page...
-            </p>
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<AuthRedirectSpinner label="Loading reset page…" />}>
       <ResetPasswordContent />
     </Suspense>
   );
