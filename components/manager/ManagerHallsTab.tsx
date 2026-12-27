@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useState } from "react";
-import { Calendar, DoorOpen, Edit3, Image as ImageIcon, Plus, Save, Trash2, X } from "lucide-react";
+import {
+  Calendar,
+  Camera,
+  DoorOpen,
+  Edit3,
+  Plus,
+  Save,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 import { summarizeHallMonthAvailability } from "./HallPhotoManager";
 import { formatEtbAmount } from "@/lib/format";
 import type { ActiveSlotBlock, Hall, MonthAvailabilityDay, TimelineSlot } from "./types";
@@ -107,9 +117,16 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
   const [editEveningPrice, setEditEveningPrice] = useState("");
   const [editNotes, setEditNotes] = useState("");
 
+  const editingHall = editingHallId ? halls.find((h) => h.id === editingHallId) || null : null;
+
   const startEdit = (hall: Hall) => {
-    setEditingHallId(hall.id);
+    if (editingHallId === hall.id) {
+      setEditingHallId(null);
+      return;
+    }
+    setShowAddForm(false);
     setConfirmDeleteId(null);
+    setEditingHallId(hall.id);
     setEditName(hall.name);
     setEditCapacity(String(hall.capacity));
     setEditSetting(hall.setting);
@@ -117,13 +134,16 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
     setEditMorningPrice(hall.morningPriceEtb != null ? String(hall.morningPriceEtb) : "");
     setEditEveningPrice(hall.eveningPriceEtb != null ? String(hall.eveningPriceEtb) : "");
     setEditNotes(hall.notes || "");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
-  const handleSaveEdit = async (e: React.FormEvent, hallId: string) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onUpdateHall) return;
+    if (!onUpdateHall || !editingHallId) return;
     setSavingHall(true);
-    const ok = await onUpdateHall(hallId, {
+    const ok = await onUpdateHall(editingHallId, {
       name: editName.trim(),
       capacity: Number(editCapacity),
       setting: editSetting,
@@ -136,29 +156,23 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
     if (ok) setEditingHallId(null);
   };
 
-  const handleAddSubmit = async (e: React.FormEvent) => {
-    onCreateHall(e);
-  };
-
   return (
-    <div className="card" style={{ padding: "22px", display: "grid", gap: "18px" }}>
-      <div className="mgr-section-head">
-        <div>
-          <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-            <DoorOpen size={20} style={{ color: "var(--teal)" }} aria-hidden="true" />
-            Halls &amp; Pricing ({halls.length})
-          </h3>
-          <p style={{ margin: "3px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-            Each hall can be booked and priced independently. Edit rates anytime.
-          </p>
-        </div>
+    <div className="mgr-list-stack">
+      <div className="mgr-list-toolbar">
+        <p className="mgr-list-summary">
+          {halls.length} bookable space{halls.length === 1 ? "" : "s"} · Click any photo to manage
+          images, or open the availability pill for Calendar.
+        </p>
 
         {canEdit && (
           <button
             type="button"
             className={`btn ${showAddForm ? "btn-secondary" : "btn-primary"}`}
             style={{ fontSize: "12.5px" }}
-            onClick={() => setShowAddForm((v) => !v)}
+            onClick={() => {
+              setEditingHallId(null);
+              setShowAddForm((v) => !v);
+            }}
           >
             {showAddForm ? (
               <>
@@ -173,9 +187,10 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
         )}
       </div>
 
+      {/* Spacious Full-Width Add Form */}
       {canEdit && showAddForm && (
-        <form className="mgr-space-form" onSubmit={handleAddSubmit}>
-          <h4 style={{ margin: 0, fontSize: "14.5px", color: "var(--ink)" }}>Add a New Hall</h4>
+        <form className="card mgr-space-form" onSubmit={onCreateHall}>
+          <h4 style={{ margin: 0, fontSize: "15px", color: "var(--ink)" }}>Add a New Hall</h4>
           <div className="form-grid-3col">
             <div>
               <label className="label" htmlFor="hall-name">Hall Name *</label>
@@ -247,7 +262,7 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
               />
             </div>
             <div className="form-grid-full">
-              <label className="label" htmlFor="hall-notes">Notes (optional)</label>
+              <label className="label" htmlFor="hall-notes">Description / Notes (optional)</label>
               <input
                 id="hall-notes"
                 className="field"
@@ -270,269 +285,286 @@ export function ManagerHallsTab(props: ManagerHallsTabProps) {
         </form>
       )}
 
+      {/* Spacious Full-Width Edit Panel */}
+      {canEdit && editingHall && onUpdateHall && (
+        <form className="card mgr-space-form mgr-hall-edit-panel" onSubmit={handleSaveEdit}>
+          <div className="mgr-section-head">
+            <h4 style={{ margin: 0, fontSize: "15px", color: "var(--ink)" }}>
+              Editing {editingHall.name}
+            </h4>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ padding: "4px 8px" }}
+              onClick={() => setEditingHallId(null)}
+              aria-label="Close edit form"
+            >
+              <X size={14} />
+            </button>
+          </div>
+
+          <div className="form-grid-3col">
+            <div>
+              <label className="label" style={{ fontSize: "11.5px" }}>Hall Name *</label>
+              <input
+                className="field"
+                required
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label" style={{ fontSize: "11.5px" }}>Capacity (guests) *</label>
+              <input
+                className="field"
+                type="number"
+                min={1}
+                required
+                value={editCapacity}
+                onChange={(e) => setEditCapacity(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label" style={{ fontSize: "11.5px" }}>Setting *</label>
+              <select
+                className="field"
+                value={editSetting}
+                onChange={(e) => setEditSetting(e.target.value)}
+              >
+                <option value="indoor">Indoor</option>
+                <option value="covered-outdoor">Covered outdoor</option>
+                <option value="uncovered-outdoor">Uncovered outdoor</option>
+              </select>
+            </div>
+            <div>
+              <label className="label" style={{ fontSize: "11.5px" }}>Full-Day Rate (ETB)</label>
+              <input
+                className="field"
+                type="number"
+                min={0}
+                value={editDayPrice}
+                onChange={(e) => setEditDayPrice(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label" style={{ fontSize: "11.5px" }}>Morning Rate (ETB)</label>
+              <input
+                className="field"
+                type="number"
+                min={0}
+                value={editMorningPrice}
+                onChange={(e) => setEditMorningPrice(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+            <div>
+              <label className="label" style={{ fontSize: "11.5px" }}>Evening Rate (ETB)</label>
+              <input
+                className="field"
+                type="number"
+                min={0}
+                value={editEveningPrice}
+                onChange={(e) => setEditEveningPrice(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+            <div className="form-grid-full">
+              <label className="label" style={{ fontSize: "11.5px" }}>Description / Notes</label>
+              <input
+                className="field"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="mgr-space-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setEditingHallId(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={savingHall || !editName.trim()}
+            >
+              <Save size={14} aria-hidden="true" />
+              {savingHall ? "Saving…" : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      )}
+
       {halls.length === 0 ? (
-        <div
-          style={{
-            textAlign: "center",
-            padding: "32px 16px",
-            background: "var(--paper)",
-            borderRadius: "10px",
-            border: "1px dashed var(--line)",
-            color: "var(--muted)",
-          }}
-        >
-          <DoorOpen size={28} style={{ margin: "0 auto 8px", opacity: 0.6 }} />
+        <div className="card mgr-empty-card">
+          <DoorOpen size={28} className="mgr-empty-icon" aria-hidden="true" />
           <p style={{ margin: 0, fontWeight: 600, color: "var(--ink)" }}>No halls added yet</p>
-          <p style={{ margin: "4px 0 0", fontSize: "13px" }}>
+          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
             Add your first hall above so customers can discover and book it.
           </p>
         </div>
       ) : (
-        <div className="manager-cards-grid">
+        <div className="mgr-hall-grid" data-count={halls.length}>
           {halls.map((hall) => {
             const hallPhotos = Array.isArray(hall.photos) ? hall.photos : [];
             const coverPhoto = hallPhotos[0] || null;
-            const summary = summarizeHallMonthAvailability(hall.id, monthAvailability, scheduleDate);
-            const isEditing = editingHallId === hall.id;
+            const summary = summarizeHallMonthAvailability(
+              hall.id,
+              monthAvailability,
+              scheduleDate
+            );
             const isConfirmingDelete = confirmDeleteId === hall.id;
 
             return (
-              <div key={hall.id} className="mgr-space-card">
-                {isEditing ? (
-                  <form
-                    onSubmit={(e) => handleSaveEdit(e, hall.id)}
-                    style={{ display: "grid", gap: "10px" }}
-                  >
-                    <strong style={{ fontSize: "14px", color: "var(--ink)" }}>
-                      Edit {hall.name}
-                    </strong>
-                    <div className="form-grid-2col">
-                      <div className="form-grid-full">
-                        <label className="label" style={{ fontSize: "11px" }}>Hall Name</label>
-                        <input
-                          className="field"
-                          required
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <label className="label" style={{ fontSize: "11px" }}>Capacity</label>
-                        <input
-                          className="field"
-                          type="number"
-                          min={1}
-                          required
-                          value={editCapacity}
-                          onChange={(e) => setEditCapacity(e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <label className="label" style={{ fontSize: "11px" }}>Setting</label>
-                        <select
-                          className="field"
-                          value={editSetting}
-                          onChange={(e) => setEditSetting(e.target.value)}
-                        >
-                          <option value="indoor">Indoor</option>
-                          <option value="covered-outdoor">Covered outdoor</option>
-                          <option value="uncovered-outdoor">Uncovered outdoor</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="label" style={{ fontSize: "11px" }}>Full-Day (ETB)</label>
-                        <input
-                          className="field"
-                          type="number"
-                          min={0}
-                          value={editDayPrice}
-                          onChange={(e) => setEditDayPrice(e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <label className="label" style={{ fontSize: "11px" }}>Morning (ETB)</label>
-                        <input
-                          className="field"
-                          type="number"
-                          min={0}
-                          value={editMorningPrice}
-                          onChange={(e) => setEditMorningPrice(e.target.value)}
-                          placeholder="Optional"
-                        />
-                      </div>
-                      <div>
-                        <label className="label" style={{ fontSize: "11px" }}>Evening (ETB)</label>
-                        <input
-                          className="field"
-                          type="number"
-                          min={0}
-                          value={editEveningPrice}
-                          onChange={(e) => setEditEveningPrice(e.target.value)}
-                          placeholder="Optional"
-                        />
-                      </div>
-                      <div className="form-grid-full">
-                        <label className="label" style={{ fontSize: "11px" }}>Notes</label>
-                        <input
-                          className="field"
-                          value={editNotes}
-                          onChange={(e) => setEditNotes(e.target.value)}
-                        />
-                      </div>
+              <article key={hall.id} className="mgr-hall-card">
+                <button
+                  type="button"
+                  className="mgr-hall-media"
+                  onClick={onOpenPhotos}
+                  disabled={!onOpenPhotos}
+                  aria-label={`Manage photos for ${hall.name} (${hallPhotos.length})`}
+                >
+                  {coverPhoto ? (
+                    <img src={coverPhoto} alt={`${hall.name} cover`} />
+                  ) : (
+                    <>
+                      <Camera size={24} aria-hidden="true" />
+                      <span>Add photos</span>
+                    </>
+                  )}
+                  <span className="mgr-hall-media-overlay">
+                    <span className="mgr-hall-overlay-pill">
+                      {hall.setting.replace("-", " ")}
+                    </span>
+                    <span className="mgr-hall-overlay-pill mgr-tabular">
+                      <Camera size={12} aria-hidden="true" />
+                      {hallPhotos.length}
+                    </span>
+                  </span>
+                </button>
+
+                <div className="mgr-hall-body">
+                  <div>
+                    <div className="mgr-hall-head">
+                      <h4>{hall.name}</h4>
+                      <span className="mgr-hall-guests mgr-tabular">
+                        <Users size={13} aria-hidden="true" />
+                        {hall.capacity.toLocaleString()}
+                      </span>
                     </div>
-                    <div className="mgr-space-actions">
+                    {hall.notes && (
+                      <p className="mgr-hall-desc" style={{ marginTop: "6px" }}>
+                        {hall.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mgr-hall-rates">
+                    <div className="mgr-hall-rate-cell">
+                      <span>Full Day</span>
+                      <strong className="mgr-tabular">
+                        {hall.pricePerDayEtb ? formatEtbAmount(hall.pricePerDayEtb) : "—"}
+                      </strong>
+                    </div>
+                    <div className="mgr-hall-rate-cell">
+                      <span>Morning</span>
+                      <strong className="mgr-tabular">
+                        {hall.morningPriceEtb ? formatEtbAmount(hall.morningPriceEtb) : "—"}
+                      </strong>
+                    </div>
+                    <div className="mgr-hall-rate-cell">
+                      <span>Evening</span>
+                      <strong className="mgr-tabular">
+                        {hall.eveningPriceEtb ? formatEtbAmount(hall.eveningPriceEtb) : "—"}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {isConfirmingDelete ? (
+                    <div className="mgr-inline-confirm" style={{ marginTop: "auto" }}>
+                      <span style={{ flex: 1 }}>Delete hall?</span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary mgr-btn-danger"
+                        style={{ padding: "4px 10px", fontSize: "12px" }}
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          onDeleteHall(hall.id, hall.name);
+                        }}
+                      >
+                        Delete
+                      </button>
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        style={{ padding: "5px 10px", fontSize: "12px" }}
-                        onClick={() => setEditingHallId(null)}
+                        style={{ padding: "4px 10px", fontSize: "12px" }}
+                        onClick={() => setConfirmDeleteId(null)}
                       >
                         Cancel
                       </button>
-                      <button
-                        type="submit"
-                        className="btn btn-primary"
-                        disabled={savingHall || !editName.trim()}
-                        style={{ padding: "5px 12px", fontSize: "12px" }}
-                      >
-                        <Save size={13} aria-hidden="true" />
-                        {savingHall ? "Saving…" : "Save"}
-                      </button>
                     </div>
-                  </form>
-                ) : (
-                  <>
-                    <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-                      <div
-                        style={{
-                          width: "76px",
-                          height: "58px",
-                          borderRadius: "8px",
-                          overflow: "hidden",
-                          border: "1px solid var(--line)",
-                          background: "var(--surface)",
-                          flexShrink: 0,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        {coverPhoto ? (
-                          <img
-                            src={coverPhoto}
-                            alt={`${hall.name} cover`}
-                            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                          />
+                  ) : (
+                    <div className="mgr-hall-footer">
+                      {monthAvailabilityLoading ? (
+                        <span style={{ fontSize: "12px", color: "var(--muted)" }}>Updating…</span>
+                      ) : summary.totalDays > 0 ? (
+                        <button
+                          type="button"
+                          className="mgr-avail-btn mgr-tabular"
+                          onClick={() => onOpenHallSchedule?.(hall)}
+                        >
+                          <Calendar size={12} aria-hidden="true" />
+                          {summary.openDays}/{summary.totalDays} days open
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: "12px", color: "var(--muted)" }}>—</span>
+                      )}
+
+                      <div className="mgr-row-actions">
+                        {canEdit ? (
+                          <>
+                            {onUpdateHall && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ padding: "5px 12px", fontSize: "12px" }}
+                                onClick={() => startEdit(hall)}
+                              >
+                                <Edit3 size={13} aria-hidden="true" />
+                                Edit
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-secondary mgr-btn-danger"
+                              style={{ padding: "5px 9px", fontSize: "12px" }}
+                              onClick={() => setConfirmDeleteId(hall.id)}
+                              aria-label={`Delete ${hall.name}`}
+                            >
+                              <Trash2 size={13} aria-hidden="true" />
+                            </button>
+                          </>
                         ) : (
-                          <ImageIcon size={20} style={{ color: "var(--muted)" }} aria-hidden="true" />
+                          onOpenHallSchedule && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ padding: "5px 12px", fontSize: "12px" }}
+                              onClick={() => onOpenHallSchedule(hall)}
+                            >
+                              <Calendar size={13} aria-hidden="true" />
+                              Calendar
+                            </button>
+                          )
                         )}
-                      </div>
-
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
-                          <strong style={{ fontSize: "15px", color: "var(--ink)" }}>{hall.name}</strong>
-                          <span className="mgr-pill is-teal" style={{ textTransform: "capitalize" }}>
-                            {hall.setting.replace("-", " ")}
-                          </span>
-                        </div>
-                        <div className="mgr-tabular" style={{ fontSize: "12.5px", color: "var(--muted)", marginTop: "4px" }}>
-                          <strong>{hall.capacity}</strong> guests
-                          {hall.pricePerDayEtb ? ` · Day ${formatEtbAmount(hall.pricePerDayEtb)}` : ""}
-                          {hall.morningPriceEtb ? ` · AM ${formatEtbAmount(hall.morningPriceEtb)}` : ""}
-                          {hall.eveningPriceEtb ? ` · PM ${formatEtbAmount(hall.eveningPriceEtb)}` : ""}
-                        </div>
-                        {hall.notes && (
-                          <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "4px" }}>
-                            {hall.notes}
-                          </div>
-                        )}
-                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "8px" }}>
-                          <span className={`mgr-pill ${hallPhotos.length > 0 ? "is-published" : "is-draft"}`}>
-                            {hallPhotos.length} photo{hallPhotos.length === 1 ? "" : "s"}
-                          </span>
-                          {!monthAvailabilityLoading && summary.totalDays > 0 && (
-                            <span className="mgr-pill is-teal mgr-tabular">
-                              {summary.openDays}/{summary.totalDays} days open
-                            </span>
-                          )}
-                        </div>
                       </div>
                     </div>
-
-                    {isConfirmingDelete ? (
-                      <div className="mgr-inline-confirm">
-                        <span style={{ flex: 1 }}>Delete <strong>{hall.name}</strong>?</span>
-                        <button
-                          type="button"
-                          className="btn btn-secondary mgr-btn-danger"
-                          style={{ padding: "4px 10px", fontSize: "11.5px" }}
-                          onClick={() => {
-                            setConfirmDeleteId(null);
-                            onDeleteHall(hall.id, hall.name);
-                          }}
-                        >
-                          Confirm Delete
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          style={{ padding: "4px 10px", fontSize: "11.5px" }}
-                          onClick={() => setConfirmDeleteId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="mgr-space-actions">
-                        {onOpenHallSchedule && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ padding: "5px 10px", fontSize: "12px" }}
-                            onClick={() => onOpenHallSchedule(hall)}
-                          >
-                            <Calendar size={13} aria-hidden="true" />
-                            Calendar
-                          </button>
-                        )}
-                        {onOpenPhotos && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ padding: "5px 10px", fontSize: "12px" }}
-                            onClick={onOpenPhotos}
-                          >
-                            <ImageIcon size={13} aria-hidden="true" />
-                            Photos
-                          </button>
-                        )}
-                        {canEdit && onUpdateHall && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ padding: "5px 10px", fontSize: "12px" }}
-                            onClick={() => startEdit(hall)}
-                          >
-                            <Edit3 size={13} aria-hidden="true" />
-                            Edit
-                          </button>
-                        )}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary mgr-btn-danger"
-                            style={{ padding: "5px 9px", fontSize: "12px" }}
-                            onClick={() => setConfirmDeleteId(hall.id)}
-                            aria-label={`Delete ${hall.name}`}
-                          >
-                            <Trash2 size={13} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
+                  )}
+                </div>
+              </article>
             );
           })}
         </div>

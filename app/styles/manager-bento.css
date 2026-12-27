@@ -1832,3 +1832,414 @@
   gap: 6px;
   font-size: 12px;
 }
+
+/* ==========================================================================
+   Full-Width Price Sheet & List Tables (Halls, Packages, Team)
+   ========================================================================== */
+
+.manager-workspace-page .manager-cards-grid {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.mgr-list-stack {
+  display: grid;
+  gap: 14px;
+}
+
+.mgr-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mgr-list-summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mgr-list-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.mgr-list-scroll {
+  overflow-x: auto;
+}
+
+.mgr-list-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.mgr-list-table thead th {
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.mgr-list-table thead th.is-right,
+.mgr-list-table tbody td.is-right {
+  text-align: right;
+}
+
+.mgr-list-table tbody td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--adm-row-divider, var(--line));
+  vertical-align: middle;
+  color: var(--ink);
+}
+
+.mgr-list-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mgr-list-table tbody tr.mgr-list-row:hover td {
+  background: var(--paper);
+}
+
+.mgr-list-table tbody tr.mgr-list-row.is-paused td {
+  opacity: 0.65;
+}
+
+.mgr-space-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 240px;
+}
+
+.mgr-list-thumb {
+  position: relative;
+  width: 64px;
+  height: 48px;
+  padding: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  flex-shrink: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  transition: border-color 140ms ease;
+}
+
+.mgr-list-thumb:hover {
+  border-color: var(--teal);
+}
+
+.mgr-list-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mgr-thumb-count {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.3;
+  opacity: 0.88;
+}
+
+.mgr-space-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mgr-space-title-line strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.mgr-space-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+  max-width: 420px;
+  line-height: 1.35;
+}
+
+.mgr-rate-main {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.mgr-rate-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  margin-top: 2px;
+}
+
+.mgr-avail-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease;
+}
+
+.mgr-avail-btn:hover {
+  border-color: var(--teal);
+}
+
+:root[data-theme="dark"] .mgr-avail-btn {
+  color: var(--ink);
+}
+
+.mgr-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mgr-expand-cell {
+  background: var(--paper);
+  padding: 16px 20px !important;
+}
+
+/* ==========================================================================
+   Modern Visual Hall Cards (Option B — 16:10 Cover Photo on Top)
+   ========================================================================== */
+
+.mgr-hall-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.mgr-hall-grid[data-count="1"],
+.mgr-hall-grid[data-count="2"] {
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.mgr-hall-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 180ms ease, transform 200ms ease;
+}
+
+.mgr-hall-card:hover {
+  border-color: var(--teal);
+  transform: translateY(-2px);
+}
+
+.mgr-hall-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  background: var(--paper);
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.mgr-hall-media:disabled {
+  cursor: default;
+}
+
+.mgr-hall-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 320ms ease;
+}
+
+.mgr-hall-card:hover .mgr-hall-media img {
+  transform: scale(1.03);
+}
+
+.mgr-hall-media-overlay {
+  position: absolute;
+  inset: 12px 12px auto 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mgr-hall-overlay-pill {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.94;
+  text-transform: capitalize;
+}
+
+.mgr-hall-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.mgr-hall-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mgr-hall-head h4 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.mgr-hall-guests {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mgr-hall-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mgr-hall-rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.mgr-hall-rate-cell {
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mgr-hall-rate-cell + .mgr-hall-rate-cell {
+  border-left: 1px solid var(--adm-row-divider, var(--line));
+}
+
+.mgr-hall-rate-cell span {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.mgr-hall-rate-cell strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.mgr-hall-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-row-divider, var(--line));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mgr-hall-edit-panel {
+  border: 1px solid var(--teal);
+}
+
+@media (max-width: 1120px) {
+  .mgr-hall-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .mgr-hall-grid,
+  .mgr-hall-grid[data-count="1"],
+  .mgr-hall-grid[data-count="2"] {
+    grid-template-columns: 1fr;
+  }
+
+  .mgr-hall-rates {
+    grid-template-columns: 1fr;
+  }
+
+  .mgr-hall-rate-cell + .mgr-hall-rate-cell {
+    border-left: 0;
+    border-top: 1px solid var(--adm-row-divider, var(--line));
+  }
+}
