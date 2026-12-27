@@ -4,6 +4,7 @@ import React from "react";
 import { CalendarCheck, CheckCircle2, Clock, Unlock, Users, XCircle } from "lucide-react";
 import { ManagerAvailabilityMonth } from "./ManagerAvailabilityMonth";
 import { ManagerScheduleDatePicker } from "./ManagerScheduleDatePicker";
+import { formatAddisDateShort, formatAddisTime, toAddisDateKey } from "./manager-dates";
 import type { ActiveSlotBlock, BookingItem, Hall, MonthAvailabilityDay, TimelineSlot } from "./types";
 
 interface ManagerCalendarTabProps {
@@ -66,7 +67,7 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
   const activeHall = selectedHall || halls[0] || null;
   const selectedDateBookings = bookings.filter((booking) => {
     if (booking.status === "cancelled") return false;
-    return new Date(booking.startTime).toISOString().slice(0, 10) === scheduleDate;
+    return toAddisDateKey(booking.startTime) === scheduleDate;
   });
   const selectScheduleDate = (value: string) => {
     setScheduleDate(value);
@@ -141,8 +142,8 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
                       padding: "8px 10px",
                       borderRadius: "6px",
                       border: "1px solid",
-                      borderColor: slot.status === "held" ? "#f0c2c2" : "#cce3d8",
-                      background: slot.status === "held" ? "#fff5f5" : "#f0f8f4",
+                      borderColor: slot.status === "held" ? "var(--danger)" : "var(--success)",
+                      background: slot.status === "held" ? "var(--danger-bg)" : "var(--success-bg)",
                       fontSize: "12px",
                     }}
                   >
@@ -154,10 +155,10 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
                           width: "8px",
                           height: "8px",
                           borderRadius: "50%",
-                          background: slot.status === "held" ? "#c53030" : "var(--teal)",
+                          background: slot.status === "held" ? "var(--danger)" : "var(--teal)",
                         }}
                       />
-                      <span style={{ fontWeight: 600, color: slot.status === "held" ? "#c53030" : "var(--teal)" }}>
+                      <span style={{ fontWeight: 600, color: slot.status === "held" ? "var(--danger)" : "var(--teal)" }}>
                         {slot.status === "held" ? "HELD" : "FREE"}
                       </span>
                     </div>
@@ -195,8 +196,8 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
                       >
                         <div>
                           <strong>
-                            {new Date(b.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} -{" "}
-                            {new Date(b.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            {formatAddisDateShort(b.startTime)} · {formatAddisTime(b.startTime)} –{" "}
+                            {formatAddisTime(b.endTime)}
                           </strong>
                           <span style={{ color: "var(--muted)", marginLeft: "8px" }}>{b.reason}</span>
                         </div>
@@ -293,7 +294,7 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
                     <span style={{ color: "var(--muted)", fontSize: "12px" }}>Booking #{booking.id.slice(0, 8)}</span>
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px", fontSize: "12px" }}>
-                    <span><b>Date &amp; time</b><br />{new Date(booking.startTime).toLocaleDateString()} · {new Date(booking.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}–{new Date(booking.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    <span><b>Date &amp; time</b><br />{formatAddisDateShort(booking.startTime)} · {formatAddisTime(booking.startTime)}–{formatAddisTime(booking.endTime)}</span>
                     <span><b>Guests</b><br />{booking.guestCount || "Not specified"}</span>
                     <span><b>Halls</b><br />{hallNames.join(", ") || "Not specified"}</span>
                     <span><b>Package / total</b><br />{booking.packageName || "Custom booking"}{booking.subtotalEtb ? ` · ETB ${Number(booking.subtotalEtb).toLocaleString()}` : ""}</span>
@@ -399,9 +400,9 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
                       <div>
                         <span style={{ color: "var(--muted)", fontSize: "11px", display: "block" }}>Date &amp; Time</span>
                         <strong>
-                          {new Date(b.startTime).toLocaleDateString()} •{" "}
-                          {new Date(b.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} -{" "}
-                          {new Date(b.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          {formatAddisDateShort(b.startTime)} •{" "}
+                          {formatAddisTime(b.startTime)} –{" "}
+                          {formatAddisTime(b.endTime)}
                         </strong>
                       </div>
 

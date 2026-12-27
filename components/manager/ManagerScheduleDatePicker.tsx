@@ -2,16 +2,11 @@
 
 import React, { useRef } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { shiftAddisDate } from "./manager-dates";
 
 interface ManagerScheduleDatePickerProps {
   value: string;
   onChange: (value: string) => void;
-}
-
-function shiftDate(value: string, offset: number) {
-  const date = new Date(`${value}T12:00:00`);
-  date.setDate(date.getDate() + offset);
-  return date.toISOString().slice(0, 10);
 }
 
 function formatGregorian(value: string) {
@@ -43,7 +38,7 @@ export function ManagerScheduleDatePicker({ value, onChange }: ManagerScheduleDa
 
   return (
     <div className="manager-schedule-date-picker" aria-label="Schedule date controls">
-      <button type="button" className="manager-date-step" onClick={() => onChange(shiftDate(value, -1))} aria-label="Previous day">
+      <button type="button" className="manager-date-step" onClick={() => onChange(shiftAddisDate(value, -1))} aria-label="Previous day">
         <ChevronLeft size={16} aria-hidden="true" />
       </button>
       <button type="button" className="manager-date-display" onClick={openPicker} aria-label={`Choose schedule date, currently ${formatGregorian(value)}`}>
@@ -53,7 +48,7 @@ export function ManagerScheduleDatePicker({ value, onChange }: ManagerScheduleDa
           <small>{formatEthiopian(value)}</small>
         </span>
       </button>
-      <button type="button" className="manager-date-step" onClick={() => onChange(shiftDate(value, 1))} aria-label="Next day">
+      <button type="button" className="manager-date-step" onClick={() => onChange(shiftAddisDate(value, 1))} aria-label="Next day">
         <ChevronRight size={16} aria-hidden="true" />
       </button>
       <input

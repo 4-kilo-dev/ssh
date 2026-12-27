@@ -1,15 +1,50 @@
 import type { BookingTrendData } from "@/components/admin/types";
 
-export type ManagerTabKey =
+export type ManagerSectionKey =
   | "overview"
+  | "calendar"
+  | "inquiries"
+  | "spaces"
+  | "settlements"
+  | "staff";
+
+export type ManagerSpacesSubTab = "halls" | "packages" | "photos" | "profile";
+
+// Keeps compatibility with callers passing legacy tab keys
+export type ManagerTabKey =
+  | ManagerSectionKey
   | "halls"
   | "packages"
   | "photos"
-  | "calendar"
-  | "inquiries"
-  | "settlements"
-  | "staff"
   | "all";
+
+export function resolveManagerTab(rawTab: string | null): {
+  section: ManagerSectionKey;
+  spacesSubTab?: ManagerSpacesSubTab;
+} {
+  switch (rawTab) {
+    case "calendar":
+      return { section: "calendar" };
+    case "inquiries":
+      return { section: "inquiries" };
+    case "spaces":
+      return { section: "spaces" };
+    case "halls":
+      return { section: "spaces", spacesSubTab: "halls" };
+    case "packages":
+      return { section: "spaces", spacesSubTab: "packages" };
+    case "photos":
+      return { section: "spaces", spacesSubTab: "photos" };
+    case "profile":
+      return { section: "spaces", spacesSubTab: "profile" };
+    case "settlements":
+      return { section: "settlements" };
+    case "staff":
+      return { section: "staff" };
+    default:
+      return { section: "overview" };
+  }
+}
 
 export interface Account {
   id: string;

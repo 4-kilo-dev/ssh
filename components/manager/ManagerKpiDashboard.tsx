@@ -7,7 +7,6 @@ import {
   Clock,
   DollarSign,
   DoorOpen,
-  Lock,
   MessageSquare,
   Sparkles,
   TrendingUp,
@@ -20,7 +19,10 @@ import { useSession } from "@/components/SessionProvider";
 import { BookingTrendChart } from "@/components/admin/charts/BookingTrendChart";
 
 const subscriptionLabels: Record<string, string> = {
-  onboarding_grace: "Onboarding grace period", active: "Active", past_due: "Payment overdue", suspended: "Suspended",
+  onboarding_grace: "Onboarding grace period",
+  active: "Active",
+  past_due: "Payment overdue",
+  suspended: "Suspended",
 };
 
 interface ManagerKpiDashboardProps {
@@ -32,10 +34,16 @@ interface ManagerKpiDashboardProps {
   onOpenInquiry: (inquiry: InquiryItem) => void;
 }
 
-export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inquiries, onOpenInquiry }: ManagerKpiDashboardProps) {
+export function ManagerKpiDashboard({
+  kpis,
+  loading,
+  onSelectTab,
+  inquiries,
+  onOpenInquiry,
+}: ManagerKpiDashboardProps) {
   const { account } = useSession();
   if (loading && !kpis) {
-    return <LoadingSkeleton label="Loading venue KPIs and operational telemetry…" rows={4} compact />;
+    return <LoadingSkeleton label="Loading venue overview and recent activity…" rows={4} compact />;
   }
 
   if (!kpis) return null;
@@ -47,28 +55,38 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
     if (low.includes("photo")) return "photos";
     if (low.includes("hall")) return "halls";
     if (low.includes("package")) return "packages";
-    return "overview";
+    return "profile" as ManagerTabKey;
   };
 
   return (
     <div className="kpi-band-stack">
-      <p className="small-note">Signed-in role · {account?.role?.replaceAll("_", " ") || "Unknown"} · Venue context · {kpis.memberRole} · Financial totals {canViewFinancials ? "visible" : "restricted"}</p>
-      <p className="small-note">Publication status · {readiness.listingStatus?.replaceAll("_", " ") || "Unknown"} · {readiness.verified ? "Verified" : "Verification pending"}</p>
-      {/* Band 1: Financials & Settlements (Hidden for receptionists) */}
-      {canViewFinancials && financials && (activeTab === "settlements" || activeTab === "all") ? (
+      <p className="mgr-role-summary">
+        <span>{account?.role?.replaceAll("_", " ") || "Account"}</span>
+        <span>·</span>
+        <span>Venue role: {kpis.memberRole}</span>
+        <span>·</span>
+        <span
+          className={`mgr-pill ${readiness.listingStatus === "published" ? "is-published" : "is-draft"}`}
+        >
+          {readiness.listingStatus?.replaceAll("_", " ") || "Unknown"}
+        </span>
+        <span>{readiness.verified ? "Verified" : "Verification pending"}</span>
+      </p>
+
+      {/* Band 1: Financials & Payments (shown to owners/managers, omitted cleanly for receptionists) */}
+      {canViewFinancials && financials && (
         <div>
           <div className="kpi-band-header" style={{ marginBottom: "10px" }}>
             <h2 className="kpi-band-title">
               <DollarSign size={14} style={{ color: "var(--teal)" }} />
-              Financials &amp; Settlements
+              Financials &amp; Payments
             </h2>
             <button
               type="button"
               onClick={() => onSelectTab("settlements")}
-              className="text-link"
-              style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: "12px" }}
+              className="text-link mgr-link-btn"
             >
-              Open Payouts &amp; Bank Accounts &rarr;
+              Open Payments &amp; Wallet &rarr;
             </button>
           </div>
           <div className="kpi-grid-4">
@@ -102,7 +120,7 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
             <div className="kpi-metric-card accent-gold">
               <div className="kpi-metric-label">
                 <span>Net Payouts Disbursed</span>
-                <CheckCircle2 size={14} style={{ color: "#c5851b" }} />
+                <CheckCircle2 size={14} style={{ color: "var(--warning)" }} />
               </div>
               <div className="kpi-metric-value">
                 ETB {financials.netPayoutsDisbursedEtb.toLocaleString()}
@@ -114,8 +132,8 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
 
             <div className="kpi-metric-card accent-amber">
               <div className="kpi-metric-label">
-                <span>Unbilled / Open Commission</span>
-                <DollarSign size={14} style={{ color: "#d97706" }} />
+                <span>Open Commission Balance</span>
+                <DollarSign size={14} style={{ color: "var(--warning)" }} />
               </div>
               <div className="kpi-metric-value">
                 ETB {financials.unbilledOrOpenCommissionEtb.toLocaleString()}
@@ -126,29 +144,8 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
             </div>
           </div>
         </div>
-      ) : (
-        <div
-          className="card"
-          style={{
-            padding: "10px 16px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
-            background: "#f8faf9",
-          }}
-        >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 600, color: "#445c55" }}>
-            <Lock size={14} style={{ color: "var(--teal)" }} />
-            Financial and payout totals are restricted in this venue context.
-          </span>
-          <span className="pill" style={{ fontSize: "11px", background: "var(--teal-soft)", color: "var(--teal-dark)" }}>
-            Role: {kpis.memberRole}
-          </span>
-        </div>
       )}
 
-      {/* Band 2 & 3: Capacity & Lead Funnel Side-by-Side on Desktop */}
       {kpis.bookingTrend && (
         <div className="adm-bento">
           <BookingTrendChart
@@ -170,8 +167,7 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
             <button
               type="button"
               onClick={() => onSelectTab("calendar")}
-              className="text-link"
-              style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: "12px" }}
+              className="text-link mgr-link-btn"
             >
               Manage Calendar &rarr;
             </button>
@@ -201,41 +197,82 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
               <strong className="kpi-metric-value" style={{ fontSize: "1.35rem" }}>
                 {capacity.pendingRequestsCount}
               </strong>
-              <span className="kpi-metric-sub" style={{ color: capacity.expiringHoldsCount > 0 ? "#b45309" : undefined }}>
+              <span
+                className="kpi-metric-sub"
+                style={{ color: capacity.expiringHoldsCount > 0 ? "var(--warning)" : undefined }}
+              >
                 {capacity.expiringHoldsCount} expiring &le; 24h
               </span>
-              <button type="button" className="text-link" onClick={() => onSelectTab("inquiries")}>Review inquiries &rarr;</button>
+              <button
+                type="button"
+                className="text-link mgr-link-btn"
+                onClick={() => onSelectTab("inquiries")}
+              >
+                Review inquiries &rarr;
+              </button>
             </div>
           </div>
-          {inquiries.filter((inq) => capacity.pendingInquiryIds?.includes(inq.id)).slice(0, 3).map((inq) => (
-            <div key={inq.id} className="kpi-metric-card">
-              <strong>{inq.subject || "Venue inquiry"}</strong>
-              <span>{venueRequestStage(inq.bookingDecision, capacity.pendingInquiryBookings?.[inq.id], inq.hasQuote).label} · {venueRequestStage(inq.bookingDecision, capacity.pendingInquiryBookings?.[inq.id], inq.hasQuote).next}</span>
-              <button type="button" className="text-link" onClick={() => onOpenInquiry(inq)}>Open conversation &rarr;</button>
-            </div>
-          ))}
+
+          {inquiries
+            .filter((inq) => capacity.pendingInquiryIds?.includes(inq.id))
+            .slice(0, 3)
+            .map((inq) => {
+              const stage = venueRequestStage(
+                inq.bookingDecision,
+                capacity.pendingInquiryBookings?.[inq.id],
+                inq.hasQuote
+              );
+              return (
+                <div key={inq.id} className="kpi-metric-card">
+                  <strong>{inq.subject || "Venue inquiry"}</strong>
+                  <span>
+                    {stage.label} · {stage.next}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-link mgr-link-btn"
+                    onClick={() => onOpenInquiry(inq)}
+                  >
+                    Open conversation &rarr;
+                  </button>
+                </div>
+              );
+            })}
 
           {capacity.hallUtilization.length > 0 && (
             <div style={{ display: "grid", gap: "8px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--muted)", fontWeight: 600 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "11px",
+                  color: "var(--muted)",
+                  fontWeight: 600,
+                }}
+              >
                 <span>Per-Hall 30-Day Occupancy</span>
                 <span>
                   Day-part split: {capacity.dayPartSplit.morningCount} Morning •{" "}
-                  {capacity.dayPartSplit.eveningCount} Evening • {capacity.dayPartSplit.fullDayCount} Full-Day
+                  {capacity.dayPartSplit.eveningCount} Evening •{" "}
+                  {capacity.dayPartSplit.fullDayCount} Full-Day
                 </span>
               </div>
               {capacity.hallUtilization.map((hu) => (
                 <div key={hu.hallId} style={{ display: "grid", gap: "4px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px" }}>
                     <span style={{ fontWeight: 600 }}>
-                      {hu.hallName} <small style={{ color: "var(--muted)" }}>({hu.capacity} cap)</small>
+                      {hu.hallName}{" "}
+                      <small style={{ color: "var(--muted)" }}>({hu.capacity} cap)</small>
                     </span>
-                    <span style={{ fontWeight: 700, color: "var(--teal-dark)" }}>
+                    <span className="mgr-tabular" style={{ fontWeight: 700, color: "var(--teal)" }}>
                       {hu.utilizationPct}% ({hu.bookedDays30d}/30d)
                     </span>
                   </div>
                   <div className="utilization-bar-track">
-                    <div className="utilization-bar-fill" style={{ width: `${hu.utilizationPct}%` }} />
+                    <div
+                      className="utilization-bar-fill"
+                      style={{ width: `${hu.utilizationPct}%` }}
+                    />
                   </div>
                 </div>
               ))}
@@ -253,8 +290,7 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
             <button
               type="button"
               onClick={() => onSelectTab("inquiries")}
-              className="text-link"
-              style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: "12px" }}
+              className="text-link mgr-link-btn"
             >
               Open Inbox &rarr;
             </button>
@@ -263,7 +299,13 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
           <div className="kpi-grid-3">
             <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
               <span className="kpi-metric-label">Unread Inquiries</span>
-              <strong className="kpi-metric-value" style={{ fontSize: "1.35rem", color: funnel.unreadInquiriesCount > 0 ? "#b45309" : undefined }}>
+              <strong
+                className="kpi-metric-value"
+                style={{
+                  fontSize: "1.35rem",
+                  color: funnel.unreadInquiriesCount > 0 ? "var(--warning)" : undefined,
+                }}
+              >
                 {funnel.unreadInquiriesCount}
               </strong>
               <span className="kpi-metric-sub">{funnel.totalInquiriesCount} total threads</span>
@@ -275,13 +317,17 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
                 {funnel.inquiryToBookingConversionPct}%
               </strong>
               <span className="kpi-metric-sub">
-                <Clock size={11} style={{ display: "inline", verticalAlign: "-1px" }} /> Avg reply: {funnel.avgFirstResponseHours}h
+                <Clock size={11} style={{ display: "inline", verticalAlign: "-1px" }} /> Avg reply:{" "}
+                {funnel.avgFirstResponseHours}h
               </span>
             </div>
 
             <div className="kpi-metric-card" style={{ padding: "12px 14px" }}>
               <span className="kpi-metric-label">Completeness</span>
-              <strong className="kpi-metric-value" style={{ fontSize: "1.35rem", color: "var(--teal-dark)" }}>
+              <strong
+                className="kpi-metric-value"
+                style={{ fontSize: "1.35rem", color: "var(--teal)" }}
+              >
                 {readiness.completenessPct}%
               </strong>
               <span className="kpi-metric-sub">
@@ -291,12 +337,29 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
           </div>
 
           <div style={{ display: "grid", gap: "8px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: "12px",
+              }}
+            >
               <span style={{ fontWeight: 600 }}>
-                <Sparkles size={12} style={{ display: "inline", marginRight: "5px", color: "var(--teal)" }} />
-                Content completeness · {subscriptionLabels[readiness.subscriptionStatus] || "Other subscription status"}
+                <Sparkles
+                  size={12}
+                  style={{ display: "inline", marginRight: "5px", color: "var(--teal)" }}
+                />
+                Content completeness ·{" "}
+                {subscriptionLabels[readiness.subscriptionStatus] || "Other subscription status"}
               </span>
-              <span style={{ fontWeight: 700, color: readiness.completenessPct === 100 ? "var(--teal)" : "#b45309" }}>
+              <span
+                className="mgr-tabular"
+                style={{
+                  fontWeight: 700,
+                  color: readiness.completenessPct === 100 ? "var(--success)" : "var(--warning)",
+                }}
+              >
                 {readiness.completenessPct}% complete
               </span>
             </div>
@@ -305,37 +368,46 @@ export function ManagerKpiDashboard({ kpis, loading, onSelectTab, activeTab, inq
                 className="utilization-bar-fill"
                 style={{
                   width: `${readiness.completenessPct}%`,
-                  background: readiness.completenessPct === 100 ? "var(--teal)" : "#d97706",
+                  background:
+                    readiness.completenessPct === 100 ? "var(--teal)" : "var(--warning)",
                 }}
               />
             </div>
 
             {readiness.missingItems.length > 0 ? (
-              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", marginTop: "2px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "6px",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  marginTop: "2px",
+                }}
+              >
                 <span style={{ fontSize: "11px", color: "var(--muted)" }}>Missing:</span>
                 {readiness.missingItems.map((item) => (
                   <button
                     key={item}
                     type="button"
                     onClick={() => onSelectTab(mapMissingToTab(item))}
-                    style={{
-                      fontSize: "11px",
-                      padding: "2px 8px",
-                      borderRadius: "999px",
-                      border: "1px solid #fcd34d",
-                      background: "#fffbeb",
-                      color: "#92400e",
-                      cursor: "pointer",
-                      fontWeight: 600,
-                    }}
+                    className="mgr-missing-chip"
                   >
                     + {item}
                   </button>
                 ))}
               </div>
             ) : (
-              <div style={{ fontSize: "12px", color: "#15803d", fontWeight: 600, display: "flex", alignItems: "center", gap: "5px" }}>
-                <Calendar size={13} /> All venue profile, hall, photo, and package readiness checks passed.
+              <div
+                style={{
+                  fontSize: "12px",
+                  color: "var(--success)",
+                  fontWeight: 600,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "5px",
+                }}
+              >
+                <Calendar size={13} /> All venue profile, hall, photo, and package checks passed.
               </div>
             )}
           </div>

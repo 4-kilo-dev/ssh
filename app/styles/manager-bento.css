@@ -1,0 +1,372 @@
+/* ==========================================================================
+   Manager Workspace — Token-Safe Surface & Navigation Layer
+   Uses only existing Light, Dark, and UI Lab tokens from app/tokens.css.
+   No hardcoded light-mode hex colors.
+   ========================================================================== */
+
+.mgr-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.mgr-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mgr-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mgr-header-link {
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Status feedback banner */
+.mgr-status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  font-size: 13px;
+}
+
+.mgr-status-banner.is-success {
+  background: var(--success-bg);
+  border-color: var(--teal);
+  border-left-color: var(--teal);
+  color: var(--success);
+}
+
+.mgr-status-banner.is-error {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  border-left-color: var(--danger);
+  color: var(--danger);
+}
+
+.mgr-status-banner p {
+  margin: 2px 0 0;
+}
+
+.mgr-status-icon {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+/* Concierge banner & multi-venue switcher */
+.mgr-concierge-banner {
+  padding: 14px 18px;
+  background: var(--teal-soft);
+  border: 1px solid var(--teal);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mgr-concierge-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mgr-concierge-title {
+  font-size: 14px;
+  color: var(--teal-dark);
+}
+
+.mgr-concierge-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink);
+  opacity: 0.82;
+}
+
+:root[data-theme="dark"] .mgr-concierge-title {
+  color: var(--ink);
+}
+
+.mgr-venue-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.mgr-venue-switcher-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mgr-venue-switcher-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.mgr-venue-switcher-select {
+  width: auto;
+  min-width: 240px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* Sidebar live count badge */
+.mgr-nav-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.admin-frame-nav-link.active .mgr-nav-badge {
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+}
+
+:root[data-theme="dark"] .admin-frame-nav-link.active .mgr-nav-badge {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Segmented sub-tabs inside Venue & Spaces */
+.mgr-subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.mgr-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.mgr-subtab:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.mgr-subtab.active {
+  background: var(--surface);
+  color: var(--teal-dark);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .mgr-subtab.active {
+  color: var(--ink);
+  border-color: var(--teal);
+  background: var(--teal-soft);
+}
+
+.mgr-subtab-count {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--paper);
+}
+
+.mgr-subtab.active .mgr-subtab-count {
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+}
+
+:root[data-theme="dark"] .mgr-subtab.active .mgr-subtab-count {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Status pills */
+.mgr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  border: 1px solid transparent;
+}
+
+.mgr-pill.is-published {
+  background: var(--success-bg);
+  color: var(--success);
+  text-transform: uppercase;
+  font-size: 10px;
+}
+
+.mgr-pill.is-draft {
+  background: var(--warning-bg);
+  color: var(--warning);
+  text-transform: uppercase;
+  font-size: 10px;
+}
+
+.mgr-pill.is-warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+.mgr-pill.is-teal {
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+}
+
+:root[data-theme="dark"] .mgr-pill.is-teal {
+  color: var(--ink);
+}
+
+/* Empty & notice states */
+.mgr-empty-card {
+  text-align: center;
+  padding: 32px;
+}
+
+.mgr-empty-icon {
+  margin: 0 auto 12px;
+  color: var(--muted);
+}
+
+.mgr-empty-icon.is-teal {
+  color: var(--teal);
+}
+
+.mgr-empty-title {
+  font-size: 18px;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+
+.mgr-empty-copy {
+  color: var(--muted);
+  max-width: 460px;
+  margin: 0 auto 20px;
+  font-size: 14px;
+}
+
+.mgr-empty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Token-safe button link & KPI helpers */
+.mgr-link-btn {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+
+.mgr-missing-chip {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+  cursor: pointer;
+  font-weight: 600;
+  transition: opacity 120ms ease;
+}
+
+.mgr-missing-chip:hover {
+  opacity: 0.85;
+}
+
+.mgr-tabular {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.mgr-role-summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Token-safe card overrides for manager workspace KPIs */
+.manager-workspace-page .kpi-metric-card {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.manager-workspace-page .kpi-metric-value {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.manager-workspace-page .kpi-metric-card.accent-gold {
+  border-left-color: var(--warning);
+}
+
+.manager-workspace-page .kpi-metric-card.accent-amber {
+  border-left-color: var(--warning);
+}
+
+.manager-workspace-page .kpi-metric-card.accent-teal {
+  border-left-color: var(--teal);
+}
