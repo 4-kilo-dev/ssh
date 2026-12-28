@@ -1,5 +1,6 @@
 "use client";
 
+import "@/app/styles/admin-bento.css";
 import React, { useState } from "react";
 import { BadgeCheck, Building2, Layers, Sparkles, Store, Trash2 } from "lucide-react";
 import type {
@@ -83,43 +84,32 @@ export function VenueOverridesCard({
   const [catFloorPct, setCatFloorPct] = useState("70");
 
   return (
-    <div style={{ display: "grid", gap: "16px" }}>
-      {/* Tier 2: Category Monetization Configs */}
-      <div className="card" style={{ padding: "18px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px", display: "grid", gap: "12px" }}>
-        <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-          <Layers size={16} style={{ color: "var(--teal)" }} />
+    <div className="adm-set-stack">
+      <div className="adm-panel">
+        <h3 className="adm-panel-title">
+          <Layers size={16} className="adm-set-icon-accent" aria-hidden="true" />
           Category Commission &amp; Price Floor Rules (Tier 2 Config) ({categoryConfigs.length})
         </h3>
         {categoryConfigs.length > 0 && (
-          <div style={{ display: "grid", gap: "6px" }}>
+          <div className="adm-set-list is-tight">
             {categoryConfigs.map((cfg) => (
-              <div
-                key={cfg.id}
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: "6px",
-                  border: "1px solid var(--line)",
-                  background: "var(--paper)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  fontSize: "12px",
-                }}
-              >
+              <div key={cfg.id} className="adm-set-row is-compact is-flex">
                 <span>
-                  <strong style={{ textTransform: "capitalize" }}>{cfg.partnerType}</strong> ·{" "}
+                  <strong className="adm-set-cap">{cfg.partnerType}</strong> ·{" "}
                   <strong>{cfg.category}</strong> — Cut:{" "}
-                  {cfg.commissionValue}
-                  {cfg.commissionType === "percentage" ? "%" : " ETB"} · Min Floor: {cfg.minPriceFloorPct}%
+                  <span className="adm-mono">
+                    {cfg.commissionValue}
+                    {cfg.commissionType === "percentage" ? "%" : " ETB"}
+                  </span>{" "}
+                  · Min Floor: <span className="adm-mono">{cfg.minPriceFloorPct}%</span>
                 </span>
                 {isSuperAdmin && (
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="btn btn-secondary adm-set-btn-xs adm-set-btn-danger"
                     onClick={() => onDeleteCategoryConfig(cfg.id)}
-                    style={{ fontSize: "11px", padding: "3px 8px", color: "#b91c1c" }}
                   >
-                    <Trash2 size={12} /> Remove
+                    <Trash2 size={12} aria-hidden="true" /> Remove
                   </button>
                 )}
               </div>
@@ -128,36 +118,62 @@ export function VenueOverridesCard({
         )}
 
         {isSuperAdmin && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "8px", alignItems: "end" }}>
+          <div className="adm-set-form-grid is-compact">
             <div>
-              <label className="label" style={{ fontSize: "11px" }}>Partner Type</label>
-              <select className="field" value={catPartnerType} onChange={(e) => setCatPartnerType(e.target.value as any)}>
+              <label className="label adm-set-label">Partner Type</label>
+              <select
+                className="field"
+                value={catPartnerType}
+                onChange={(e) => setCatPartnerType(e.target.value as any)}
+              >
                 <option value="vendor">Vendor Category</option>
                 <option value="venue">Venue Type</option>
               </select>
             </div>
             <div>
-              <label className="label" style={{ fontSize: "11px" }}>Category / Type *</label>
-              <input className="field" value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="e.g. Photography, Hotel" />
+              <label className="label adm-set-label">Category / Type *</label>
+              <input
+                className="field"
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                placeholder="e.g. Photography, Hotel"
+              />
             </div>
             <div>
-              <label className="label" style={{ fontSize: "11px" }}>Commission Type</label>
-              <select className="field" value={catCommType} onChange={(e) => setCatCommType(e.target.value as any)}>
+              <label className="label adm-set-label">Commission Type</label>
+              <select
+                className="field"
+                value={catCommType}
+                onChange={(e) => setCatCommType(e.target.value as any)}
+              >
                 <option value="percentage">Percentage (%)</option>
                 <option value="fixed">Fixed (ETB)</option>
               </select>
             </div>
             <div>
-              <label className="label" style={{ fontSize: "11px" }}>Value</label>
-              <input type="number" min={0} className="field" value={catCommVal} onChange={(e) => setCatCommVal(e.target.value)} />
+              <label className="label adm-set-label">Value</label>
+              <input
+                type="number"
+                min={0}
+                className="field"
+                value={catCommVal}
+                onChange={(e) => setCatCommVal(e.target.value)}
+              />
             </div>
             <div>
-              <label className="label" style={{ fontSize: "11px" }}>Min Price Floor (%)</label>
-              <input type="number" min={1} max={100} className="field" value={catFloorPct} onChange={(e) => setCatFloorPct(e.target.value)} />
+              <label className="label adm-set-label">Min Price Floor (%)</label>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                className="field"
+                value={catFloorPct}
+                onChange={(e) => setCatFloorPct(e.target.value)}
+              />
             </div>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary adm-set-btn-sm"
               disabled={busyId === "cat-cfg" || !catName.trim()}
               onClick={() =>
                 onSaveCategoryConfig({
@@ -168,7 +184,6 @@ export function VenueOverridesCard({
                   minPriceFloorPct: Number(catFloorPct || 70),
                 })
               }
-              style={{ fontSize: "12px" }}
             >
               Save Category Rule
             </button>
@@ -176,18 +191,21 @@ export function VenueOverridesCard({
         )}
       </div>
 
-      {/* Tier 1: Per-Venue & Per-Vendor Overrides */}
-      <div className="kpi-grid-2">
-        <div className="card" style={{ padding: "18px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px", display: "grid", gap: "12px" }}>
-          <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-            <Building2 size={16} style={{ color: "var(--teal)" }} />
+      <div className="adm-set-grid-2">
+        <div className="adm-panel">
+          <h3 className="adm-panel-title">
+            <Building2 size={16} className="adm-set-icon-accent" aria-hidden="true" />
             Per-Venue Override &amp; Badges (Tier 1)
           </h3>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "10px" }}>
+          <div className="adm-set-form-grid is-compact">
             <div>
-              <label className="label">Select Venue</label>
-              <select className="field" value={selectedVenueId} onChange={(e) => setSelectedVenueId(e.target.value)}>
+              <label className="label adm-set-label">Select Venue</label>
+              <select
+                className="field"
+                value={selectedVenueId}
+                onChange={(e) => setSelectedVenueId(e.target.value)}
+              >
                 {venues.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.name} ({v.area})
@@ -196,15 +214,19 @@ export function VenueOverridesCard({
               </select>
             </div>
             <div>
-              <label className="label">Cut Type</label>
-              <select className="field" value={venueOverrideCommType} onChange={(e) => setVenueOverrideCommType(e.target.value)}>
+              <label className="label adm-set-label">Cut Type</label>
+              <select
+                className="field"
+                value={venueOverrideCommType}
+                onChange={(e) => setVenueOverrideCommType(e.target.value)}
+              >
                 <option value="">Inherit Category / Global</option>
                 <option value="percentage">Percentage (%)</option>
                 <option value="fixed">Fixed (ETB)</option>
               </select>
             </div>
             <div>
-              <label className="label">Cut Value</label>
+              <label className="label adm-set-label">Cut Value</label>
               <input
                 type="number"
                 min={0}
@@ -215,7 +237,7 @@ export function VenueOverridesCard({
               />
             </div>
             <div>
-              <label className="label">Min Price Floor (%)</label>
+              <label className="label adm-set-label">Min Price Floor (%)</label>
               <input
                 type="number"
                 min={1}
@@ -228,13 +250,12 @@ export function VenueOverridesCard({
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <div className="adm-set-actions">
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary adm-set-btn-sm"
               disabled={!selectedVenueId || busyId === `venue-${selectedVenueId}`}
               onClick={onSaveVenueOverride}
-              style={{ fontSize: "12px" }}
             >
               Save Venue Override
             </button>
@@ -242,24 +263,28 @@ export function VenueOverridesCard({
               <>
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className="btn btn-secondary adm-set-btn-sm"
                   disabled={busyId === `verify-${selectedVenue.id}`}
-                  onClick={() => onToggleVerifyOrBoost(selectedVenue.id, "verify", !selectedVenue.verified)}
-                  style={{ fontSize: "12px" }}
+                  onClick={() =>
+                    onToggleVerifyOrBoost(selectedVenue.id, "verify", !selectedVenue.verified)
+                  }
                 >
-                  <BadgeCheck size={13} />{" "}
+                  <BadgeCheck size={13} aria-hidden="true" />{" "}
                   {selectedVenue.verified ? "Remove Verified" : "Verify Venue"}
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className="btn btn-secondary adm-set-btn-sm"
                   disabled={busyId === `boost-${selectedVenue.id}`}
                   onClick={() =>
-                    onToggleVerifyOrBoost(selectedVenue.id, "boost", selectedVenue.boostStatus !== "boosted")
+                    onToggleVerifyOrBoost(
+                      selectedVenue.id,
+                      "boost",
+                      selectedVenue.boostStatus !== "boosted"
+                    )
                   }
-                  style={{ fontSize: "12px" }}
                 >
-                  <Sparkles size={13} />{" "}
+                  <Sparkles size={13} aria-hidden="true" />{" "}
                   {selectedVenue.boostStatus === "boosted" ? "Unboost" : "Boost 30d"}
                 </button>
               </>
@@ -267,20 +292,23 @@ export function VenueOverridesCard({
           </div>
 
           {selectedVenue && (
-            <div style={{ paddingTop: "8px", borderTop: "1px dashed var(--line)", fontSize: "12px" }}>
+            <div className="adm-set-divider">
               <strong>
                 Receiving Accounts for {selectedVenue.name} ({venueReceivingAccounts.length})
               </strong>
               {venueReceivingAccounts.length === 0 ? (
-                <p style={{ margin: "4px 0 0", color: "var(--muted)" }}>
+                <p className="adm-set-empty">
                   No receiving accounts configured by this venue yet.
                 </p>
               ) : (
-                <div style={{ display: "grid", gap: "4px", marginTop: "6px" }}>
+                <div className="adm-set-list is-tight">
                   {venueReceivingAccounts.map((a) => (
-                    <div key={a.id} style={{ padding: "6px 8px", borderRadius: "6px", background: "var(--paper)", border: "1px solid var(--line)" }}>
-                      <strong>{a.bankName || a.provider.toUpperCase()}</strong> · <code>{a.accountNumber}</code> ({a.accountHolderName})
-                      {a.isPrimary ? " · Primary" : ""}
+                    <div key={a.id} className="adm-set-row is-compact">
+                      <span>
+                        <strong>{a.bankName || a.provider.toUpperCase()}</strong> ·{" "}
+                        <code>{a.accountNumber}</code> ({a.accountHolderName})
+                        {a.isPrimary ? " · Primary" : ""}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -289,19 +317,23 @@ export function VenueOverridesCard({
           )}
         </div>
 
-        <div className="card" style={{ padding: "18px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px", display: "grid", gap: "12px", alignContent: "start" }}>
-          <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-            <Store size={16} style={{ color: "var(--teal)" }} />
+        <div className="adm-panel">
+          <h3 className="adm-panel-title">
+            <Store size={16} className="adm-set-icon-accent" aria-hidden="true" />
             Per-Vendor Commission &amp; Price Floor Override (Tier 1)
           </h3>
           {vendorsList.length === 0 ? (
-            <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>No vendors available yet.</p>
+            <p className="adm-set-empty">No vendors available yet.</p>
           ) : (
             <>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "10px" }}>
+              <div className="adm-set-form-grid is-compact">
                 <div>
-                  <label className="label">Select Vendor</label>
-                  <select className="field" value={selectedVendorId} onChange={(e) => setSelectedVendorId(e.target.value)}>
+                  <label className="label adm-set-label">Select Vendor</label>
+                  <select
+                    className="field"
+                    value={selectedVendorId}
+                    onChange={(e) => setSelectedVendorId(e.target.value)}
+                  >
                     {vendorsList.map((vd) => (
                       <option key={vd.id} value={vd.id}>
                         {vd.name} ({vd.category})
@@ -310,15 +342,19 @@ export function VenueOverridesCard({
                   </select>
                 </div>
                 <div>
-                  <label className="label">Cut Type</label>
-                  <select className="field" value={vendorOverrideCommType} onChange={(e) => setVendorOverrideCommType(e.target.value)}>
+                  <label className="label adm-set-label">Cut Type</label>
+                  <select
+                    className="field"
+                    value={vendorOverrideCommType}
+                    onChange={(e) => setVendorOverrideCommType(e.target.value)}
+                  >
                     <option value="">Inherit Category / Global</option>
                     <option value="percentage">Percentage (%)</option>
                     <option value="fixed">Fixed (ETB)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="label">Cut Value</label>
+                  <label className="label adm-set-label">Cut Value</label>
                   <input
                     type="number"
                     min={0}
@@ -329,7 +365,7 @@ export function VenueOverridesCard({
                   />
                 </div>
                 <div>
-                  <label className="label">Min Price Floor (%)</label>
+                  <label className="label adm-set-label">Min Price Floor (%)</label>
                   <input
                     type="number"
                     min={1}
@@ -341,13 +377,12 @@ export function VenueOverridesCard({
                   />
                 </div>
               </div>
-              <div>
+              <div className="adm-set-actions">
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-primary adm-set-btn-sm"
                   disabled={!selectedVendorId || busyId === `vendor-${selectedVendorId}`}
                   onClick={onSaveVendorOverride}
-                  style={{ fontSize: "12px" }}
                 >
                   Save Vendor Override
                 </button>

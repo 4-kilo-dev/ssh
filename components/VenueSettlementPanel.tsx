@@ -1,27 +1,23 @@
 "use client";
 
+import "@/app/styles/manager-bento.css";
 import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Coins,
-  Landmark,
-  Plus,
   RefreshCw,
-  Sparkles,
-  Trash2,
-  Upload,
   Wallet,
   XCircle,
 } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { formatEtbAmount } from "@/lib/format";
+import { uploadReceiptFile, verifyPaymentTransfer } from "@/lib/client-payments";
 import {
-  PAYMENT_PROVIDERS,
-  PLATFORM_PAYMENT_PROVIDERS,
-  uploadReceiptFile,
-  verifyPaymentTransfer,
-} from "@/lib/client-payments";
+  VenueCreditLedgerSection,
+  VenuePlatformPaymentForm,
+  VenueReceivingAccountsSection,
+} from "@/components/manager/VenueSettlementSections";
 
 interface VenueSettlementPanelProps {
   venueId: string;
@@ -29,15 +25,6 @@ interface VenueSettlementPanelProps {
   onStatusMessage: (msg: { type: "success" | "error"; text: string } | null) => void;
   onBookingsChanged?: () => void;
 }
-
-const PROVIDER_LABELS: Record<string, string> = {
-  cbe: "Commercial Bank of Ethiopia (CBE)",
-  telebirr: "Telebirr Merchant / Wallet",
-  awash: "Awash Bank",
-  abyssinia: "Bank of Abyssinia",
-  dashen: "Dashen Bank",
-  other_bank: "Other Bank",
-};
 
 export function VenueSettlementPanel({
   venueId,
@@ -62,7 +49,9 @@ export function VenueSettlementPanel({
   const [savingAccount, setSavingAccount] = useState(false);
 
   // Top-up / Subscription / Boost payment form
-  const [payPurpose, setPayPurpose] = useState<"credit_topup" | "annual_subscription" | "premium_boost">("credit_topup");
+  const [payPurpose, setPayPurpose] = useState<"credit_topup" | "annual_subscription" | "premium_boost">(
+    "credit_topup"
+  );
   const [payMethod, setPayMethod] = useState("telebirr");
   const [payAmountEtb, setPayAmountEtb] = useState("5000");
   const [payRef, setPayRef] = useState("");
@@ -112,7 +101,10 @@ export function VenueSettlementPanel({
         setPlatformSettings(st.settings || null);
       }
     } catch (err: any) {
-      onStatusMessage({ type: "error", text: err.message || "Failed to load payments and wallet data" });
+      onStatusMessage({
+        type: "error",
+        text: err.message || "Failed to load payments and wallet data",
+      });
     } finally {
       setLoading(false);
     }
@@ -227,7 +219,10 @@ export function VenueSettlementPanel({
   const handleSubmitPlatformPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payReceiptUrl) {
-      onStatusMessage({ type: "error", text: "Upload a receipt screenshot before submitting your transfer." });
+      onStatusMessage({
+        type: "error",
+        text: "Upload a receipt screenshot before submitting your transfer.",
+      });
       return;
     }
     setSubmittingPay(true);
@@ -286,66 +281,60 @@ export function VenueSettlementPanel({
 
   if (loading && !wallet) {
     return (
-      <div className="card" style={{ padding: "24px", fontSize: "13px", color: "var(--muted)" }}>
+      <div className="card vsp-loading">
         Loading payments, receiving accounts, and credit wallet…
       </div>
     );
   }
 
+  const walletTone = !isListedByCredit
+    ? "is-danger"
+    : balanceEtb <= lowThresholdEtb
+      ? "is-warning"
+      : "";
+
   return (
-    <div className="card venue-settlement-panel" style={{ padding: "22px", display: "grid", gap: "22px" }}>
+    <div className="card venue-settlement-panel vsp-panel">
       <div className="mgr-section-head">
         <div>
-          <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-            <Wallet size={20} style={{ color: "var(--teal)" }} aria-hidden="true" />
+          <h3 className="vsp-title">
+            <Wallet size={20} className="vsp-icon-accent" aria-hidden="true" />
             Payments &amp; Wallet — {venueName}
           </h3>
-          <p style={{ margin: "3px 0 0", fontSize: "13px", color: "var(--muted)" }}>
+          <p className="vsp-subtitle">
             Customers transfer directly to your bank or Telebirr accounts. Commission is deducted from your credit balance when you confirm a payment.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={loadData}
-          style={{ fontSize: "12px" }}
-        >
+        <button type="button" className="btn btn-secondary vsp-btn-sm" onClick={loadData}>
           <RefreshCw size={13} aria-hidden="true" /> Refresh
         </button>
       </div>
 
-      {/* 1. Priority: Pending Customer Transfers Queue */}
-      <section style={{ display: "grid", gap: "10px" }} aria-label="Customer transfers to confirm">
-        <h4 style={{ margin: 0, fontSize: "14.5px", fontWeight: 700, display: "flex", alignItems: "center", gap: "7px" }}>
-          <Coins size={15} style={{ color: "var(--teal)" }} aria-hidden="true" />
+      <section className="vsp-section" aria-label="Customer transfers to confirm">
+        <h4 className="vsp-section-title">
+          <Coins size={15} className="vsp-icon-accent" aria-hidden="true" />
           Customer Transfers to Confirm ({pendingCustomerTransfers.length})
         </h4>
         {pendingCustomerTransfers.length === 0 ? (
-          <div style={{ padding: "12px 14px", borderRadius: "10px", background: "var(--paper)", border: "1px dashed var(--line)", fontSize: "12.5px", color: "var(--muted)" }}>
-            No pending customer transfers right now.
-          </div>
+          <p className="vsp-empty">No pending customer transfers right now.</p>
         ) : (
           pendingCustomerTransfers.map((p) => {
-            const isOverdue = p.verificationDueAt && new Date(p.verificationDueAt).getTime() < Date.now();
+            const isOverdue =
+              p.verificationDueAt && new Date(p.verificationDueAt).getTime() < Date.now();
             return (
               <div
                 key={p.id}
-                className={isOverdue ? "mgr-alert-danger" : "mgr-alert-warn"}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "10px",
-                }}
+                className={`${isOverdue ? "mgr-alert-danger" : "mgr-alert-warn"} vsp-transfer-row`}
               >
-                <div style={{ display: "grid", gap: "3px" }}>
+                <div className="vsp-transfer-copy">
                   <div className="mgr-tabular">
-                    <strong>Paid Now: {formatEtbAmount(p.amountEtb)}</strong> ({String(p.provider).toUpperCase()})
+                    <strong>Paid Now: {formatEtbAmount(p.amountEtb)}</strong> (
+                    {String(p.provider).toUpperCase()})
                     {p.agreedTotalEtb ? ` · Agreed: ${formatEtbAmount(p.agreedTotalEtb)}` : ""}
-                    {" · Ref: "}<code>{p.referenceCode}</code>
+                    {" · Ref: "}
+                    <code>{p.referenceCode}</code>
                   </div>
-                  <div style={{ fontSize: "11.5px", opacity: 0.9 }}>
+                  <div className="vsp-transfer-meta">
                     Commission on deal: {formatEtbAmount(p.platformFeeEtb || 0)}
                     {p.customerDisputedAt ? " · Customer disputed" : ""}
                     {isOverdue ? " · Over 24h overdue" : ""}
@@ -357,22 +346,20 @@ export function VenueSettlementPanel({
                     )}
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: "6px" }}>
+                <div className="vsp-actions">
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn btn-primary vsp-btn-xs"
                     disabled={busyPaymentId === p.id}
                     onClick={() => handleVerifyCustomerPayment(p.id, "approve")}
-                    style={{ fontSize: "11.5px", padding: "5px 11px" }}
                   >
                     <CheckCircle2 size={12} aria-hidden="true" /> Confirm Paid
                   </button>
                   <button
                     type="button"
-                    className="btn btn-secondary mgr-btn-danger"
+                    className="btn btn-secondary mgr-btn-danger vsp-btn-xs"
                     disabled={busyPaymentId === p.id}
                     onClick={() => handleVerifyCustomerPayment(p.id, "reject")}
-                    style={{ fontSize: "11.5px", padding: "5px 11px" }}
                   >
                     <XCircle size={12} aria-hidden="true" /> Reject
                   </button>
@@ -383,36 +370,16 @@ export function VenueSettlementPanel({
         )}
       </section>
 
-      {/* 2. Credit Balance & Listing Status */}
-      <section
-        style={{
-          padding: "16px 18px",
-          borderRadius: "12px",
-          border: `1px solid ${!isListedByCredit ? "var(--danger)" : balanceEtb <= lowThresholdEtb ? "var(--warning)" : "var(--line)"}`,
-          background: !isListedByCredit ? "var(--danger-bg)" : balanceEtb <= lowThresholdEtb ? "var(--warning-bg)" : "var(--paper)",
-          display: "grid",
-          gap: "12px",
-        }}
-        aria-label="Credit wallet balance"
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+      <section className={`vsp-wallet-card ${walletTone}`} aria-label="Credit wallet balance">
+        <div className="vsp-wallet-head">
           <div>
-            <div style={{ fontSize: "11px", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
-              Prepaid Commission Credit Balance
-            </div>
-            <div
-              className="mgr-tabular"
-              style={{
-                fontSize: "26px",
-                fontWeight: 700,
-                color: !isListedByCredit ? "var(--danger)" : "var(--ink)",
-              }}
-            >
+            <div className="vsp-wallet-eyebrow">Prepaid Commission Credit Balance</div>
+            <div className={`mgr-tabular vsp-wallet-amount ${!isListedByCredit ? "is-danger" : ""}`}>
               {formatEtbAmount(balanceEtb)}
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <div className="vsp-actions">
             <span className={`mgr-pill ${isListedByCredit ? "is-published" : "is-draft"}`}>
               {isListedByCredit ? "Listed & Bookable" : "Delisted — Top Up Required"}
             </span>
@@ -425,27 +392,35 @@ export function VenueSettlementPanel({
           </div>
         </div>
 
-        <div className="mgr-tabular" style={{ display: "flex", gap: "16px", flexWrap: "wrap", fontSize: "12px", color: "var(--muted)" }}>
-          <span>Starter Promo: <strong>{formatEtbAmount(wallet?.promoGrantedEtb ?? 0)}</strong></span>
-          <span>Top-Ups: <strong>{formatEtbAmount(wallet?.totalTopupEtb ?? 0)}</strong></span>
-          <span>Commission Deducted: <strong>{formatEtbAmount(wallet?.totalCommissionDeductedEtb ?? 0)}</strong></span>
-          <span>Relisting Floor: <strong>{formatEtbAmount(relistingFloorEtb)}</strong></span>
+        <div className="mgr-tabular vsp-wallet-stats">
+          <span>
+            Starter Promo: <strong>{formatEtbAmount(wallet?.promoGrantedEtb ?? 0)}</strong>
+          </span>
+          <span>
+            Top-Ups: <strong>{formatEtbAmount(wallet?.totalTopupEtb ?? 0)}</strong>
+          </span>
+          <span>
+            Commission Deducted:{" "}
+            <strong>{formatEtbAmount(wallet?.totalCommissionDeductedEtb ?? 0)}</strong>
+          </span>
+          <span>
+            Relisting Floor: <strong>{formatEtbAmount(relistingFloorEtb)}</strong>
+          </span>
         </div>
 
         {!isListedByCredit && (
-          <div className="mgr-alert-danger" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", background: "var(--surface)" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+          <div className="mgr-alert-danger vsp-relist-banner">
+            <span className="vsp-relist-copy">
               <AlertTriangle size={15} aria-hidden="true" />
               Top up at least <strong>{formatEtbAmount(topupNeededToRelist)}</strong> to reach the relisting floor.
             </span>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary vsp-btn-xs"
               onClick={() => {
                 setPayPurpose("credit_topup");
                 setPayAmountEtb(String(topupNeededToRelist));
               }}
-              style={{ fontSize: "11.5px", padding: "5px 10px" }}
             >
               Fill Top-Up Amount
             </button>
@@ -453,239 +428,44 @@ export function VenueSettlementPanel({
         )}
       </section>
 
-      {/* 3. Receiving Accounts & Top-Up / Subscription */}
       <div className="venue-finance-actions">
-        <div style={{ display: "grid", gap: "10px" }}>
-          <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
-            <Landmark size={15} style={{ color: "var(--teal)" }} aria-hidden="true" />
-            Direct Customer Receiving Accounts ({accounts.length})
-          </h4>
+        <VenueReceivingAccountsSection
+          accounts={accounts}
+          provider={provider}
+          setProvider={setProvider}
+          bankName={bankName}
+          setBankName={setBankName}
+          holderName={holderName}
+          setHolderName={setHolderName}
+          accountNumber={accountNumber}
+          setAccountNumber={setAccountNumber}
+          savingAccount={savingAccount}
+          onAddAccount={handleAddAccount}
+          onSetPrimary={handleSetPrimary}
+          onDeleteAccount={handleDeleteAccount}
+        />
 
-          {accounts.length > 0 && (
-            <div style={{ display: "grid", gap: "8px" }}>
-              {accounts.map((acct) => (
-                <div key={acct.id} className="mgr-ledger-row" style={{ background: "var(--paper)", fontSize: "13px" }}>
-                  <div>
-                    <strong>{acct.bankName || PROVIDER_LABELS[acct.provider] || acct.provider.toUpperCase()}</strong> ·{" "}
-                    <code>{acct.accountNumber}</code> ({acct.accountHolderName})
-                    {acct.isPrimary && (
-                      <span className="mgr-pill is-teal" style={{ marginLeft: "8px", fontSize: "10px" }}>
-                        Primary
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    {!acct.isPrimary && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => handleSetPrimary(acct.id)}
-                        style={{ fontSize: "11px", padding: "4px 8px" }}
-                      >
-                        Set Primary
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-secondary mgr-btn-danger"
-                      onClick={() => handleDeleteAccount(acct.id)}
-                      style={{ fontSize: "11px", padding: "4px 8px" }}
-                    >
-                      <Trash2 size={12} aria-hidden="true" /> Remove
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <form onSubmit={handleAddAccount} className="mgr-space-form" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", alignItems: "end" }}>
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Transfer Method</label>
-              <select className="field" value={provider} onChange={(e) => setProvider(e.target.value)}>
-                {PAYMENT_PROVIDERS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {provider === "other_bank" && (
-              <div>
-                <label className="label" style={{ fontSize: "11px" }}>Bank Name *</label>
-                <input
-                  className="field"
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  placeholder="e.g. Nib Bank"
-                  required
-                />
-              </div>
-            )}
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Account Holder Name *</label>
-              <input
-                className="field"
-                value={holderName}
-                onChange={(e) => setHolderName(e.target.value)}
-                placeholder="e.g. Skylight Hospitality PLC"
-                required
-              />
-            </div>
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Account / Phone Number *</label>
-              <input
-                className="field"
-                value={accountNumber}
-                onChange={(e) => setAccountNumber(e.target.value)}
-                placeholder="e.g. 1000234567890"
-                required
-              />
-            </div>
-            <div>
-              <button type="submit" className="btn btn-primary" disabled={savingAccount} style={{ width: "100%", fontSize: "12px" }}>
-                <Plus size={14} aria-hidden="true" /> {savingAccount ? "Saving…" : "Add Account"}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        {/* Top Up / Subscription / Boost */}
-        <form className="mgr-space-form" onSubmit={handleSubmitPlatformPayment}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-            <strong style={{ fontSize: "13px", display: "flex", alignItems: "center", gap: "6px" }}>
-              <Sparkles size={15} style={{ color: "var(--teal)" }} aria-hidden="true" />
-              Top Up Credit · Subscription ({subscription ? (subscription.effectiveStatus || subscription.status).replace(/_/g, " ") : "onboarding grace"}) · Boost
-            </strong>
-            {platformSettings && (
-              <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                Addis Gathering Telebirr: <code>{platformSettings.platformTelebirrMerchantCode}</code> (
-                {platformSettings.platformTelebirrPhone}) · CBE:{" "}
-                <code>{platformSettings.platformCbeAccountNumber}</code>
-              </span>
-            )}
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "10px", alignItems: "end" }}>
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Pay For</label>
-              <select
-                className="field"
-                value={payPurpose}
-                onChange={(e) => setPayPurpose(e.target.value as any)}
-              >
-                <option value="credit_topup">Credit Top-Up (Min {formatEtbAmount(minTopupEtb)})</option>
-                <option value="annual_subscription">
-                  Annual Subscription ({formatEtbAmount(platformSettings?.annualVenueSubscriptionEtb ?? 12000)})
-                </option>
-                <option value="premium_boost">
-                  Premium Boost ({formatEtbAmount(platformSettings?.premiumBoostPriceEtb ?? 2500)})
-                </option>
-              </select>
-            </div>
-            {payPurpose === "credit_topup" && (
-              <div>
-                <label className="label" style={{ fontSize: "11px" }}>Amount (ETB) *</label>
-                <input
-                  type="number"
-                  min={minTopupEtb}
-                  className="field"
-                  value={payAmountEtb}
-                  onChange={(e) => setPayAmountEtb(e.target.value)}
-                  required
-                />
-              </div>
-            )}
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Method</label>
-              <select
-                className="field"
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value)}
-              >
-                {PLATFORM_PAYMENT_PROVIDERS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Reference (optional)</label>
-              <input
-                className="field"
-                value={payRef}
-                onChange={(e) => setPayRef(e.target.value)}
-                placeholder="e.g. FT26330..."
-              />
-            </div>
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Receipt Photo *</label>
-              <label className="btn btn-secondary" style={{ width: "100%", fontSize: "11px", textAlign: "center", cursor: "pointer" }}>
-                <Upload size={12} aria-hidden="true" />
-                {uploadingReceipt ? "Uploading…" : payReceiptUrl ? "Uploaded" : "Upload Receipt"}
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  hidden
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleReceiptUpload(f);
-                  }}
-                />
-              </label>
-              {payReceiptUrl && (
-                <div style={{ marginTop: "4px" }}>
-                  <ReceiptPreviewLink url={payReceiptUrl} label="Preview" style={{ fontSize: "11px" }} />
-                </div>
-              )}
-            </div>
-            <div>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={submittingPay || uploadingReceipt || !payReceiptUrl}
-                style={{ width: "100%", fontSize: "12px" }}
-              >
-                {submittingPay ? "Submitting…" : "Submit Payment"}
-              </button>
-            </div>
-          </div>
-        </form>
+        <VenuePlatformPaymentForm
+          subscription={subscription}
+          platformSettings={platformSettings}
+          minTopupEtb={minTopupEtb}
+          payPurpose={payPurpose}
+          setPayPurpose={setPayPurpose}
+          payMethod={payMethod}
+          setPayMethod={setPayMethod}
+          payAmountEtb={payAmountEtb}
+          setPayAmountEtb={setPayAmountEtb}
+          payRef={payRef}
+          setPayRef={setPayRef}
+          payReceiptUrl={payReceiptUrl}
+          uploadingReceipt={uploadingReceipt}
+          submittingPay={submittingPay}
+          onReceiptUpload={handleReceiptUpload}
+          onSubmit={handleSubmitPlatformPayment}
+        />
       </div>
 
-      {/* 4. Credit Ledger History */}
-      <section className="mgr-space-form" aria-label="Credit wallet history">
-        <h4 style={{ margin: 0, fontSize: "13.5px", fontWeight: 700 }}>
-          Credit Wallet History ({ledger.length})
-        </h4>
-        {ledger.length === 0 ? (
-          <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>
-            No credit wallet entries yet.
-          </p>
-        ) : (
-          <div style={{ display: "grid", gap: "6px" }}>
-            {ledger.slice(0, 12).map((entry) => {
-              const amount = Number(entry.amountEtb ?? 0);
-              return (
-                <div key={entry.id} className="mgr-ledger-row">
-                  <div>
-                    <strong className="mgr-tabular" style={{ color: amount >= 0 ? "var(--success)" : "var(--danger)" }}>
-                      {amount >= 0 ? "+" : ""}{formatEtbAmount(amount)}
-                    </strong>{" "}
-                    · <span className="mgr-pill is-teal" style={{ fontSize: "10px" }}>{String(entry.entryType).replace(/_/g, " ")}</span>
-                    {entry.note ? ` · ${entry.note}` : ""}
-                  </div>
-                  <div className="mgr-tabular" style={{ color: "var(--muted)", fontSize: "11px" }}>
-                    Balance: <strong>{formatEtbAmount(entry.balanceAfterEtb || 0)}</strong> ·{" "}
-                    {new Date(entry.createdAt).toLocaleString()}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <VenueCreditLedgerSection ledger={ledger} />
     </div>
   );
 }

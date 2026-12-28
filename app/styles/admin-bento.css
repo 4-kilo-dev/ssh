@@ -1718,6 +1718,349 @@ button.adm-kpi-card {
   border-color: var(--adm-row-divider) !important;
 }
 
+/* Scoped Settlement Sub-card Utilities (.adm-set-*) */
+.adm-set-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.adm-set-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.adm-set-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.adm-set-form-grid.is-compact {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.adm-set-form-grid.is-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.adm-set-list {
+  display: grid;
+  gap: 10px;
+}
+
+.adm-set-list.is-tight {
+  gap: 6px;
+}
+
+.adm-set-list.is-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.adm-set-list.is-scroll-sm {
+  max-height: 180px;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.adm-set-row {
+  padding: 12px 14px;
+  border-radius: var(--adm-radius-md);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-recessed);
+  display: grid;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--adm-text);
+}
+
+.adm-set-row.is-compact {
+  padding: 8px 10px;
+  border-radius: var(--adm-radius-sm);
+  gap: 6px;
+  font-size: 12px;
+}
+
+.adm-set-row.is-flex {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.adm-set-row.is-flex-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.adm-set-row.is-warning {
+  border-color: var(--adm-warning-border);
+  background: var(--adm-warning-bg);
+}
+
+.adm-set-row.is-danger {
+  border-color: var(--adm-danger-border);
+  background: var(--adm-danger-bg);
+}
+
+.adm-set-row.is-selected {
+  border-color: var(--adm-accent);
+  background: var(--adm-accent-soft);
+}
+
+.adm-set-panel-danger {
+  border-color: var(--adm-danger-border);
+}
+
+.adm-set-panel-danger .adm-panel-title {
+  color: var(--danger);
+}
+
+.adm-set-icon-accent {
+  color: var(--adm-accent);
+  flex: none;
+}
+
+.adm-set-icon-warning {
+  color: var(--warning);
+  flex: none;
+}
+
+.adm-set-meta {
+  font-size: 12px;
+  color: var(--adm-muted);
+  margin-top: 3px;
+}
+
+.adm-set-meta-sm {
+  font-size: 11px;
+  color: var(--adm-muted);
+}
+
+.adm-set-dispute-note {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.adm-set-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.adm-set-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--adm-muted);
+}
+
+.adm-set-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-set-actions.is-end {
+  justify-content: flex-end;
+}
+
+.adm-set-divider {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--adm-border);
+}
+
+.adm-set-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--adm-text);
+  cursor: pointer;
+}
+
+.adm-set-thread-btn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 160ms var(--adm-ease), background-color 160ms var(--adm-ease);
+}
+
+.adm-set-thread-btn:hover {
+  border-color: var(--adm-border-strong);
+}
+
+.adm-set-thread-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-set-transcript {
+  padding: 14px;
+  border-radius: var(--adm-radius-md);
+  background: var(--adm-recessed);
+  border: 1px solid var(--adm-border);
+  min-height: 240px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.adm-set-transcript-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  color: var(--adm-muted);
+  font-size: 12px;
+  padding-top: 64px;
+}
+
+.adm-set-msg {
+  padding: 9px 11px;
+  border-radius: var(--adm-radius-sm);
+  background: var(--adm-card);
+  border: 1px solid var(--adm-border);
+  font-size: 12px;
+  color: var(--adm-text);
+}
+
+.adm-set-msg.is-flagged {
+  border-color: var(--adm-warning-border);
+}
+
+.adm-set-msg-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--adm-muted);
+}
+
+.adm-set-msg-body {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.adm-set-msg-flag {
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--warning);
+}
+
+.adm-set-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--adm-muted);
+}
+
+.adm-set-field-sm {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+.adm-set-inline-input {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.adm-set-inline-grow {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.adm-set-inline-md {
+  flex: 0 1 160px;
+  min-width: 130px;
+}
+
+.adm-set-inline-sm {
+  flex: 0 1 130px;
+  min-width: 110px;
+}
+
+.adm-set-inline-override {
+  width: 200px;
+  font-size: 11.5px;
+  padding: 5px 8px;
+}
+
+.adm-set-btn-sm {
+  font-size: 11.5px;
+  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.adm-set-btn-xs {
+  font-size: 11px;
+  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.adm-set-btn-danger {
+  color: var(--danger);
+  border-color: var(--adm-danger-border);
+}
+
+.adm-set-balance {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--adm-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-set-balance.is-danger {
+  color: var(--danger);
+}
+
+.adm-set-balance.is-warning {
+  color: var(--warning);
+}
+
+.adm-set-status-locked {
+  color: var(--danger);
+}
+
+.adm-set-status-ok {
+  color: var(--adm-accent);
+}
+
+.adm-set-error-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger);
+}
+
+.adm-set-cap {
+  text-transform: capitalize;
+}
+
+.adm-set-title-lg {
+  font-size: 13px;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1120px) {
   .adm-col-8,
@@ -1741,6 +2084,11 @@ button.adm-kpi-card {
 }
 
 @media (max-width: 1024px) {
+  .adm-kpi-4,
+  .adm-set-grid-2 {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+
   .adm-kpi-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
