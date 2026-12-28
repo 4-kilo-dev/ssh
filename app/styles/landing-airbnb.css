@@ -1248,7 +1248,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  box-sizing: border-box;
+  isolation: isolate;
 }
 
 .ab-modal-backdrop {
@@ -1265,7 +1268,8 @@
   display: flex;
   flex-direction: column;
   width: min(100%, 660px);
-  max-height: min(88vh, 820px);
+  max-height: min(88dvh, 820px);
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--ab-line);
   border-radius: 20px;
@@ -1279,6 +1283,7 @@
   grid-template-columns: 36px 1fr 36px;
   align-items: center;
   min-height: 60px;
+  flex: 0 0 60px;
   padding: 0 18px;
   border-bottom: 1px solid var(--ab-line);
 }
@@ -1309,8 +1314,10 @@
 }
 
 .ab-modal-body {
+  min-height: 0;
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px 24px 20px;
 }
 
@@ -1518,7 +1525,7 @@
   }
   .ab-modal-sheet {
     width: 100%;
-    max-height: 92dvh;
+    max-height: calc(100dvh - 24px);
     border-bottom: 0;
     border-radius: 22px 22px 0 0;
   }
