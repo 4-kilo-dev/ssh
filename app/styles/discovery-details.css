@@ -1,4 +1,5 @@
 .discovery-layout { display: grid; grid-template-columns: 285px minmax(0, 1fr); gap: 24px; align-items: start; }
+.vendor-discovery-layout { grid-template-columns: minmax(0, 1fr); }
 .filter-panel { position: sticky; top: 104px; }
 .filter-panel h2 { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: 18px; }
 .filter-panel .field { min-height: 42px; font-size: 13px; }
