@@ -5,6 +5,17 @@ import React from "react";
 import { ShieldCheck } from "lucide-react";
 import type { SubscriptionRecord, VenueItem } from "./types";
 
+const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
+  onboarding_grace: "Setup grace period",
+  active: "Active",
+  past_due: "Payment overdue",
+  suspended: "Suspended",
+};
+
+function subscriptionStatusLabel(status: string): string {
+  return SUBSCRIPTION_STATUS_LABELS[status] || status.replace(/_/g, " ");
+}
+
 interface StatementsAndSubscriptionsCardProps {
   subscriptions: SubscriptionRecord[];
   selectedVenue: VenueItem | null;
@@ -47,11 +58,11 @@ export function StatementsAndSubscriptionsCard({
               <button
                 key={st}
                 type="button"
-                className="btn btn-secondary adm-set-btn-xs adm-set-cap"
+                className="btn btn-secondary adm-set-btn-xs"
                 disabled={busyId === `sub-${selectedVenue.id}`}
                 onClick={() => onSubscriptionStatusChange("venue", selectedVenue.id, st)}
               >
-                {st.replace(/_/g, " ")}
+                {subscriptionStatusLabel(st)}
               </button>
             ))}
           </div>
@@ -70,11 +81,11 @@ export function StatementsAndSubscriptionsCard({
               <div>
                 <strong>{sub.partnerName}</strong> ({sub.partnerType}) · Status:{" "}
                 <strong
-                  className={`adm-set-cap ${
+                  className={
                     sub.isLocked ? "adm-set-status-locked" : "adm-set-status-ok"
-                  }`}
+                  }
                 >
-                  {(sub.effectiveStatus || sub.status).replace(/_/g, " ")}
+                  {subscriptionStatusLabel(sub.effectiveStatus || sub.status)}
                 </strong>
                 {sub.isLocked && (
                   <>
@@ -90,11 +101,11 @@ export function StatementsAndSubscriptionsCard({
                   <button
                     key={st}
                     type="button"
-                    className="btn btn-secondary adm-set-btn-xs adm-set-cap"
+                    className="btn btn-secondary adm-set-btn-xs"
                     disabled={busyId === `sub-${sub.partnerId}`}
                     onClick={() => onSubscriptionStatusChange(sub.partnerType, sub.partnerId, st)}
                   >
-                    {st.replace(/_/g, " ")}
+                    {subscriptionStatusLabel(st)}
                   </button>
                 ))}
               </div>

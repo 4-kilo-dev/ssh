@@ -307,7 +307,7 @@ export function ManagerInquiriesTab({
     ) : null;
 
   const decisionBar =
-    canEdit && onDecideInquiry && selectedInquiry?.bookingDecision === "pending" ? (
+    canEdit && onDecideInquiry && !hasConfirmedBooking && selectedInquiry?.bookingDecision === "pending" ? (
       showDeclineOptions ? (
         <div className="mgr-inq-decline-box">
           <strong>How would you like to decline this request?</strong>
@@ -510,7 +510,7 @@ export function ManagerInquiriesTab({
       infoBrief={selectedInquiry?.subject || null}
       infoDealContent={infoDealContent}
       infoActionsSlot={
-        canEdit && onDecideInquiry && selectedInquiry?.bookingDecision === "pending" ? (
+        canEdit && onDecideInquiry && !hasConfirmedBooking && selectedInquiry?.bookingDecision === "pending" ? (
           <>
             <button
               type="button"

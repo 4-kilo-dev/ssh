@@ -74,6 +74,7 @@ popularAreas=ታዋቂ አካባቢዎች
 locationLabel=የአዲስ አበባ አካባቢ
 save=አስቀምጥ
 submit=አስገባ
+sendBookingRequest=የቦታ ማስያዝ ጥያቄ ላክ
 continue=ቀጥል
 cancel=ሰርዝ
 approve=አጽድቅ

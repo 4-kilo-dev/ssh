@@ -21,6 +21,11 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { venueImage } from "@/lib/images";
 import { inquiryHref, parseInquiryThreadId, venueInquiryReceiptHref } from "@/lib/inquiry-links";
+import {
+  filterPackagesForHall,
+  formatGuestRangeHint,
+  validateGuestCountForSelection,
+} from "@/lib/booking-package-rules";
 import { type PublicAvailabilityDay, readHallFree } from "./VenueDetails";
 
 interface ServerHall {
@@ -39,6 +44,8 @@ interface ServerPackage {
   priceEtb: number;
   description?: string | null;
   pricingModel?: "flat" | "per_guest";
+  minGuests?: number | null;
+  maxGuests?: number | null;
 }
 
 type SlotKey = "full_day" | "morning" | "evening";
@@ -159,20 +166,25 @@ export function BookingRequestForm() {
           setPackages(nextPkgs);
 
           const requestedHallId = params.get("hallId") || params.get("hall");
-          const matchedPkg =
+          const requestedPkg =
             nextPkgs.find((p) => p.id === params.get("packageId")) ||
             nextPkgs.find((p) => p.name === params.get("package")) ||
-            nextPkgs[0];
-          setPackageName(matchedPkg ? matchedPkg.name : "Standard Hall Reservation");
+            null;
+          let initialHall: ServerHall | null = null;
           if (requestedHallId && nextHalls.some((h) => h.id === requestedHallId)) {
-            setSelectedHallId(requestedHallId);
-          } else if (matchedPkg?.hallId && nextHalls.some((h) => h.id === matchedPkg.hallId)) {
-            setSelectedHallId(matchedPkg.hallId);
+            initialHall = nextHalls.find((h) => h.id === requestedHallId) || null;
+          } else if (requestedPkg?.hallId && nextHalls.some((h) => h.id === requestedPkg.hallId)) {
+            initialHall = nextHalls.find((h) => h.id === requestedPkg.hallId) || null;
           } else if (nextHalls[0]) {
-            setSelectedHallId(nextHalls[0].id);
-          } else {
-            setSelectedHallId("");
+            initialHall = nextHalls[0];
           }
+          setSelectedHallId(initialHall ? initialHall.id : "");
+          const compatiblePkgs = filterPackagesForHall(nextPkgs, initialHall);
+          const initialPkg =
+            (requestedPkg && compatiblePkgs.some((p) => p.id === requestedPkg.id)
+              ? requestedPkg
+              : null) || compatiblePkgs[0] || null;
+          setPackageName(initialPkg ? initialPkg.name : "Standard Hall Reservation");
         }
         if (aRes.ok) {
           const aData = await aRes.json();
@@ -256,32 +268,55 @@ export function BookingRequestForm() {
     );
   }
 
+  const hallSlotRate = slotRateForHall(chosenHall, timeSlot);
+  const compatiblePackages = filterPackagesForHall(packages, chosenHall);
+  const standardHallOption: Omit<ServerPackage, "id"> & { id?: string } = {
+    id: undefined,
+    hallId: chosenHall?.id ?? null,
+    name: "Standard Hall Reservation",
+    priceEtb: hallSlotRate > 0 ? hallSlotRate : venue.price || 0,
+    description: chosenHall
+      ? `Hall hire only for ${chosenHall.name}`
+      : "Full hall reservation",
+    pricingModel: "flat",
+    minGuests: 1,
+    maxGuests: chosenHall?.capacity ?? null,
+  };
   const packageOptions =
-    packages.length > 0
-      ? packages
-      : [
-          {
-            id: undefined as string | undefined,
-            hallId: null,
-            name: "Standard Hall Reservation",
-            priceEtb: venue.price || 0,
-            description: "Full hall reservation",
-            pricingModel: "flat" as const,
-          },
-        ];
+    compatiblePackages.length > 0
+      ? [
+          ...compatiblePackages,
+          ...(compatiblePackages.some((p) => p.name === "Standard Hall Reservation")
+            ? []
+            : [standardHallOption]),
+        ]
+      : [standardHallOption];
 
   const chosenPackage =
     packageOptions.find((item) => item.name === packageName) || packageOptions[0];
-  const maxGuests = chosenHall?.capacity || venue.capacity || 1000;
-  const guestCountNum = Math.max(0, Number(guests) || 0);
+  const guestCountRaw = guests.trim();
+  const guestCountNum = guestCountRaw ? Number(guestCountRaw) : 0;
+  const guestValidation = guestCountRaw
+    ? validateGuestCountForSelection({
+        guests: guestCountNum,
+        hall: chosenHall,
+        pkg: chosenPackage,
+        fallbackMaxCapacity: venue.capacity || 1000,
+      })
+    : null;
+  const guestRangeHint = formatGuestRangeHint({
+    hall: chosenHall,
+    pkg: chosenPackage,
+    fallbackMaxCapacity: venue.capacity || 1000,
+  });
+  const hasInvalidGuestCount = Boolean(guestValidation && !guestValidation.valid);
   const basePackagePrice =
     chosenPackage.priceEtb > 0
       ? chosenPackage.priceEtb
-      : chosenHall
-        ? slotRateForHall(chosenHall, timeSlot)
-        : venue.price;
-  const estimatedTotal =
-    chosenPackage.pricingModel === "per_guest"
+      : hallSlotRate || venue.price;
+  const estimatedTotal = hasInvalidGuestCount
+    ? 0
+    : chosenPackage.pricingModel === "per_guest"
       ? basePackagePrice * Math.max(1, guestCountNum)
       : basePackagePrice;
   const depositType = venue.depositType ?? "percentage";
@@ -293,6 +328,8 @@ export function BookingRequestForm() {
         ? Math.min(estimatedTotal, Math.max(0, depositValue))
         : Math.round((estimatedTotal * Math.min(100, Math.max(0, depositValue))) / 100);
   const estimatedBalance = Math.max(0, estimatedTotal - estimatedDeposit);
+  const showSeparateHallRateNote =
+    chosenPackage.pricingModel === "per_guest" && hallSlotRate > 0 && !hasInvalidGuestCount;
 
   const selectedSlotIsFree = selectedDayHallFree
     ? timeSlot === "morning"
@@ -319,8 +356,14 @@ export function BookingRequestForm() {
       next.date = t("dateError", locale);
     }
     const guestCount = Number(guests);
-    if (!guests || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuests) {
-      next.guests = `Enter between 1 and ${maxGuests} guests`;
+    const submitGuestCheck = validateGuestCountForSelection({
+      guests: guestCount,
+      hall: chosenHall,
+      pkg: chosenPackage,
+      fallbackMaxCapacity: venue.capacity || 1000,
+    });
+    if (!guests || !submitGuestCheck.valid) {
+      next.guests = submitGuestCheck.error || "Enter a valid guest count";
     }
     if (!chosenHall?.id) next.hall = "Select an available hall";
     setErrors(next);
@@ -500,8 +543,17 @@ export function BookingRequestForm() {
                       className={`field ${errors.hall ? "field-error" : ""}`}
                       value={chosenHall?.id || ""}
                       onChange={(e) => {
-                        setSelectedHallId(e.target.value);
-                        setErrors((v) => ({ ...v, hall: "" }));
+                        const nextHallId = e.target.value;
+                        setSelectedHallId(nextHallId);
+                        const nextHall = halls.find((h) => h.id === nextHallId) || null;
+                        const nextCompatible = filterPackagesForHall(packages, nextHall);
+                        if (
+                          packageName !== "Standard Hall Reservation" &&
+                          !nextCompatible.some((p) => p.name === packageName)
+                        ) {
+                          setPackageName(nextCompatible[0]?.name || "Standard Hall Reservation");
+                        }
+                        setErrors((v) => ({ ...v, hall: "", guests: "" }));
                       }}
                     >
                       {halls.map((h) => (
@@ -568,22 +620,26 @@ export function BookingRequestForm() {
                   </label>
                   <input
                     id="booking-guests"
-                    className={`field ${errors.guests ? "field-error" : ""}`}
+                    className={`field ${errors.guests || hasInvalidGuestCount ? "field-error" : ""}`}
                     type="number"
-                    min="1"
-                    max={maxGuests}
-                    placeholder={`Up to ${maxGuests}`}
+                    min={
+                      chosenPackage.minGuests && chosenPackage.minGuests > 0
+                        ? chosenPackage.minGuests
+                        : 1
+                    }
+                    max={guestValidation?.maxAllowed ?? chosenHall?.capacity ?? venue.capacity ?? 1000}
+                    placeholder={`Up to ${chosenHall?.capacity || venue.capacity || 1000}`}
                     value={guests}
                     onChange={(e) => {
                       setGuests(e.target.value);
                       setErrors((v) => ({ ...v, guests: "" }));
                     }}
-                    aria-invalid={Boolean(errors.guests)}
+                    aria-invalid={Boolean(errors.guests || hasInvalidGuestCount)}
                   />
-                  <p className="chk-field-hint">
-                    Max {formatNumber(maxGuests, locale)} guests for {chosenHall?.name || venue.name}
-                  </p>
-                  {errors.guests && <p className="field-error-text">{errors.guests}</p>}
+                  <p className="chk-field-hint">{guestRangeHint}</p>
+                  {(errors.guests || guestValidation?.error) && (
+                    <p className="field-error-text">{errors.guests || guestValidation?.error}</p>
+                  )}
                 </div>
               </div>
 
@@ -609,6 +665,15 @@ export function BookingRequestForm() {
                         <div>
                           <div className="chk-pkg-name">{item.name}</div>
                           {scopedHall && <span className="chk-pkg-scope">{scopedHall.name}</span>}
+                          {(item.minGuests || item.maxGuests) && (
+                            <span className="chk-pkg-meta">
+                              {item.minGuests && item.maxGuests
+                                ? `${formatNumber(item.minGuests, locale)}–${formatNumber(item.maxGuests, locale)} guests`
+                                : item.minGuests
+                                  ? `Min ${formatNumber(item.minGuests, locale)} guests`
+                                  : `Up to ${formatNumber(item.maxGuests!, locale)} guests`}
+                            </span>
+                          )}
                         </div>
                         <span className="chk-pkg-check" aria-hidden="true">
                           {isActive && <Check size={12} />}
@@ -664,6 +729,11 @@ export function BookingRequestForm() {
                 </div>
               </div>
 
+              <p className="chk-hold-rule">
+                Sending a request does not hold the date. Your date is held once the venue accepts
+                and your deposit is verified.
+              </p>
+
               <div className="chk-actions">
                 <Link className="btn btn-secondary" href={`/venues/${venue.id}`}>
                   {t("cancel", locale)}
@@ -674,7 +744,7 @@ export function BookingRequestForm() {
                   data-tg-primary
                   disabled={status === "loading"}
                 >
-                  {status === "loading" ? t("saving", locale) : t("submit", locale)}{" "}
+                  {status === "loading" ? t("saving", locale) : t("sendBookingRequest", locale)}{" "}
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
               </div>
@@ -719,19 +789,45 @@ export function BookingRequestForm() {
               <dt>{t("guests", locale)}</dt>
               <dd>{guests ? formatNumber(guestCountNum, locale) : "—"}</dd>
             </div>
+            {chosenHall && hallSlotRate > 0 && (
+              <div className="chk-ledger-row">
+                <dt>Hall rate ({chosenSlotOption.label})</dt>
+                <dd>{formatETB(hallSlotRate, locale)}</dd>
+              </div>
+            )}
             <div className="chk-ledger-row is-text">
               <dt>{t("package", locale)}</dt>
               <dd>{chosenPackage.name}</dd>
             </div>
+            {chosenPackage.pricingModel === "per_guest" && !hasInvalidGuestCount && guestCountNum > 0 && (
+              <div className="chk-ledger-row">
+                <dt>
+                  Catering ({formatNumber(guestCountNum, locale)} × {formatETB(basePackagePrice, locale)})
+                </dt>
+                <dd>{formatETB(estimatedTotal, locale)}</dd>
+              </div>
+            )}
             <div className="chk-ledger-row">
               <dt>Estimated total</dt>
-              <dd>{estimatedTotal > 0 ? formatETB(estimatedTotal, locale) : "Custom Quote"}</dd>
+              <dd>
+                {hasInvalidGuestCount
+                  ? "Adjust guest count"
+                  : estimatedTotal > 0
+                    ? formatETB(estimatedTotal, locale)
+                    : "Custom Quote"}
+              </dd>
             </div>
             <div className="chk-ledger-row is-total">
               <dt>{t("depositDue", locale)}</dt>
-              <dd>{estimatedDeposit > 0 ? formatETB(estimatedDeposit, locale) : "—"}</dd>
+              <dd>
+                {hasInvalidGuestCount
+                  ? "—"
+                  : estimatedDeposit > 0
+                    ? formatETB(estimatedDeposit, locale)
+                    : "—"}
+              </dd>
             </div>
-            {estimatedBalance > 0 && (
+            {!hasInvalidGuestCount && estimatedBalance > 0 && (
               <div className="chk-ledger-row">
                 <dt>Balance due later</dt>
                 <dd>{formatETB(estimatedBalance, locale)}</dd>
@@ -739,9 +835,20 @@ export function BookingRequestForm() {
             )}
           </dl>
 
+          {showSeparateHallRateNote && (
+            <p className="chk-ledger-warn">
+              Estimate covers selected package; hall hire ({formatETB(hallSlotRate, locale)} for{" "}
+              {chosenSlotOption.label}) is confirmed separately by the venue in chat unless
+              included.
+            </p>
+          )}
+          {hasInvalidGuestCount && guestValidation?.error && (
+            <p className="chk-ledger-warn">{guestValidation.error}</p>
+          )}
+
           <p className="chk-summary-note">
-            No payment charged today — the venue reviews and confirms availability in chat first.{" "}
-            {t("dateRule", locale)}
+            No payment charged today — the venue reviews and confirms availability in chat first.
+            Dates are held once accepted and the deposit is verified.
           </p>
         </aside>
       </div>

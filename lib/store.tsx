@@ -99,6 +99,11 @@ function mapServerVenue(venue: any): Venue {
     amenityTags: Array.isArray(venue.amenityTags) ? venue.amenityTags : undefined,
   });
 
+  const validPriceUnits = new Set(["day", "slot", "event", "guest"]);
+  const priceUnit =
+    typeof venue.priceUnit === "string" && validPriceUnits.has(venue.priceUnit)
+      ? (venue.priceUnit as "day" | "slot" | "event" | "guest")
+      : undefined;
   return {
     id: venue.id,
     name: venue.name,
@@ -106,6 +111,15 @@ function mapServerVenue(venue: any): Venue {
     type: venue.type,
     capacity,
     price,
+    priceUnit,
+    minPerGuestEtb:
+      typeof venue.minPerGuestEtb === "number" && venue.minPerGuestEtb > 0
+        ? venue.minPerGuestEtb
+        : null,
+    minPerGuestMinGuests:
+      typeof venue.minPerGuestMinGuests === "number" && venue.minPerGuestMinGuests > 0
+        ? venue.minPerGuestMinGuests
+        : null,
     description: venue.description || "",
     amenities,
     amenityTags,

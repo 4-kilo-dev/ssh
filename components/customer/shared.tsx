@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
 
 export function useLoading() {
@@ -9,11 +8,18 @@ export function useLoading() {
   return !catalogReady;
 }
 
-export function PageHeading({ title, description }: { title: string; description?: string }) {
-  const { locale } = useDemo();
+export function PageHeading({
+  title,
+  description,
+  eyebrow,
+}: {
+  title: string;
+  description?: string;
+  eyebrow?: string;
+}) {
   return (
     <header className="page-heading">
-      <p className="eyebrow">{t("homeKicker", locale)}</p>
+      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
       <h1>{title}</h1>
       {description && <p>{description}</p>}
     </header>

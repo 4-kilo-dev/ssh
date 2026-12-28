@@ -48,7 +48,19 @@ export function VenueCardV2({ venue }: { venue: Venue }) {
             <span><Users size={15} aria-hidden="true" />{tv2("upTo", locale)} {formatNumber(venue.capacity, locale)} {t("guests", locale)}</span>
           )}
           {Number.isFinite(venue.price) && venue.price > 0 && (
-            <span>{t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong></span>
+            <span>
+              <strong>{formatETB(venue.price, locale)}</strong>{" "}
+              {venue.priceUnit === "guest"
+                ? "/ guest"
+                : venue.priceUnit === "slot"
+                  ? "/ slot"
+                  : venue.priceUnit === "day"
+                    ? "/ day"
+                    : "/ event"}
+              {venue.minPerGuestEtb && venue.priceUnit !== "guest"
+                ? ` · Catering ${formatETB(venue.minPerGuestEtb, locale)} / guest`
+                : ""}
+            </span>
           )}
         </div>
       ) : null}

@@ -236,6 +236,19 @@ function ManagerVenueContent() {
                 ? `${venue.area} · ${venue.type} — manage bookings, inquiries, spaces, and payments.`
                 : "Manage your venue profile, bookable spaces, calendar, team, and payments."}
             </p>
+            {account && venue && (
+              <p className="muted" style={{ marginTop: "6px", fontSize: "12.5px" }}>
+                {account.role === "super_admin" || account.role === "ops_admin"
+                  ? `Signed in as ${account.role === "super_admin" ? "Super Admin" : "Operations Concierge"} · Acting in Concierge Mode for ${venue.name}`
+                  : `Signed in as ${
+                      ws.kpis?.memberRole === "owner"
+                        ? "Owner"
+                        : ws.kpis?.memberRole === "receptionist"
+                          ? "Receptionist (view-only finances)"
+                          : "Venue Manager"
+                    } · ${venue.name}`}
+              </p>
+            )}
           </div>
           <div className="mgr-header-actions">
             <Link href="/vendors" className="btn btn-outline mgr-header-link">

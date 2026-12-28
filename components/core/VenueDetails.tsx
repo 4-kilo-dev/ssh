@@ -28,6 +28,7 @@ import { VenueGalleryModal, type GallerySection } from "./VenueGalleryModal";
 import { AvailabilityCalendar2Month } from "./listing/AvailabilityCalendar2Month";
 import { ListingAmenitiesSection, amenityIcon } from "./listing/ListingAmenitiesSection";
 import { ListingInquirySection } from "./listing/ListingInquirySection";
+import { computeVenuePriceBasis, formatPriceUnitSuffix } from "@/lib/venue-price-basis";
 import { ListingPhotoMosaic } from "./listing/ListingPhotoMosaic";
 import { ListingThingsToKnow } from "./listing/ListingThingsToKnow";
 import {
@@ -60,6 +61,8 @@ interface ServerPackage {
   priceEtb: number;
   description?: string | null;
   pricingModel?: "flat" | "per_guest";
+  minGuests?: number | null;
+  maxGuests?: number | null;
 }
 
 export function VenueDetails({
@@ -180,6 +183,14 @@ export function VenueDetails({
     { enabled: isWeb }
   );
 
+  const venuePriceBasis = computeVenuePriceBasis({
+    startingPriceEtb: serverVenue
+      ? Number(serverVenue.startingPriceEtb ?? catalogVenue?.price ?? 0)
+      : catalogVenue?.price ?? 0,
+    halls,
+    packages: serverPackages,
+  });
+
   const venue = serverVenue
     ? {
         id: serverVenue.id as string,
@@ -190,7 +201,8 @@ export function VenueDetails({
           halls.length > 0
             ? Math.max(...halls.map((h) => h.capacity))
             : catalogVenue?.capacity ?? 0,
-        price: Number(serverVenue.startingPriceEtb ?? catalogVenue?.price ?? 0),
+        price: venuePriceBasis.minPriceEtb,
+        priceUnit: venuePriceBasis.priceUnit,
         description: (serverVenue.description || "") as string,
         amenities: (Array.isArray(serverVenue.amenities) ? serverVenue.amenities : []).filter((a: string) => a?.trim()),
         photos: (Array.isArray(serverVenue.photos) ? serverVenue.photos : []).filter(Boolean) as string[],
@@ -333,6 +345,8 @@ export function VenueDetails({
             pkg.description ||
             (pkg.pricingModel === "per_guest" ? "Per guest package" : "Venue package"),
           pricingModel: pkg.pricingModel ?? ("flat" as const),
+          minGuests: pkg.minGuests ?? null,
+          maxGuests: pkg.maxGuests ?? null,
         }))
       : catalogVenue?.packages && catalogVenue.packages.length > 0
         ? catalogVenue.packages
@@ -343,7 +357,7 @@ export function VenueDetails({
 
   const guestNum = Number(bookingGuests) || 0;
   let estimatedTotal = venue.price;
-  let priceLabel = "starting price";
+  let priceLabel = formatPriceUnitSuffix(venue.priceUnit);
   if (selectedPkg && selectedPkg.price > 0) {
     if (selectedPkg.pricingModel === "per_guest") {
       estimatedTotal = guestNum > 0 ? selectedPkg.price * guestNum : selectedPkg.price;
@@ -677,6 +691,15 @@ export function VenueDetails({
                           {scopedHall.name}
                         </span>
                       )}
+                      {(pkg.minGuests || pkg.maxGuests) && (
+                        <span style={{ fontSize: "11.5px", color: "var(--muted)" }}>
+                          {pkg.minGuests && pkg.maxGuests
+                            ? `${formatNumber(pkg.minGuests, locale)}–${formatNumber(pkg.maxGuests, locale)} guests`
+                            : pkg.minGuests
+                              ? `Min ${formatNumber(pkg.minGuests, locale)} guests`
+                              : `Up to ${formatNumber(pkg.maxGuests!, locale)} guests`}
+                        </span>
+                      )}
                       <p>{pkg.description}</p>
                       <div className="vd-pkg-price">
                         {pkg.price > 0
@@ -730,6 +753,7 @@ export function VenueDetails({
                   {selectedHall
                     ? `Showing availability for ${selectedHall.name}`
                     : "Showing combined availability across all halls"}
+                  {" · "}Dates are held after venue acceptance and verified deposit.
                 </p>
               </div>
               {halls.length > 1 && (

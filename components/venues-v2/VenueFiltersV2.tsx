@@ -83,7 +83,8 @@ export function VenueFiltersV2({ locale, controller, idPrefix, showSearch = fals
     </fieldset>
 
     <fieldset className="v2-group">
-      <legend className="v2-legend">{tv2("fPrice", locale)}</legend>
+      <legend className="v2-legend">Hall / event budget (ETB)</legend>
+      <p className="v2-hint">Filters by hall hire or flat event starting rate.</p>
       <div className="v2-price-pair">
         <div>
           <label htmlFor={id("min")}>{t("minPrice", locale)}</label>

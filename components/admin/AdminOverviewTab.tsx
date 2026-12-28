@@ -52,34 +52,38 @@ export function AdminOverviewTab({
   onUpdateTicket,
 }: AdminOverviewTabProps) {
   return (
-    <div className="adm-bento">
-      <Suspense fallback={<LoadingSkeleton label="Loading metrics…" rows={3} compact />}>
-        <AdminMetricsBento
-          isSuperAdmin={isSuperAdmin}
-          overview={overview}
-          superAdminMetrics={superAdminMetrics}
-          opsMetrics={opsMetrics}
-          switchTab={switchTab}
-          onPrefetchTab={onPrefetchTab}
-        />
-      </Suspense>
+    <div className="adm-bento adm-overview-stack">
+      <div className="adm-overview-metrics">
+        <Suspense fallback={<LoadingSkeleton label="Loading metrics…" rows={3} compact />}>
+          <AdminMetricsBento
+            isSuperAdmin={isSuperAdmin}
+            overview={overview}
+            superAdminMetrics={superAdminMetrics}
+            opsMetrics={opsMetrics}
+            switchTab={switchTab}
+            onPrefetchTab={onPrefetchTab}
+          />
+        </Suspense>
+      </div>
 
-      <Suspense fallback={<LoadingSkeleton label="Loading activity…" rows={3} compact />}>
-        <AdminActivitySplit
-          isSuperAdmin={isSuperAdmin}
-          overview={overview}
-          tickets={tickets}
-          ticketsLoading={ticketsLoading}
-          ticketsError={ticketsError}
-          auditLogs={auditLogs}
-          auditLoading={auditLoading}
-          auditError={auditError}
-          updatingTicketId={updatingTicketId}
-          switchTab={switchTab}
-          onPrefetchTab={onPrefetchTab}
-          onUpdateTicket={onUpdateTicket}
-        />
-      </Suspense>
+      <div className="adm-overview-activity">
+        <Suspense fallback={<LoadingSkeleton label="Loading activity…" rows={3} compact />}>
+          <AdminActivitySplit
+            isSuperAdmin={isSuperAdmin}
+            overview={overview}
+            tickets={tickets}
+            ticketsLoading={ticketsLoading}
+            ticketsError={ticketsError}
+            auditLogs={auditLogs}
+            auditLoading={auditLoading}
+            auditError={auditError}
+            updatingTicketId={updatingTicketId}
+            switchTab={switchTab}
+            onPrefetchTab={onPrefetchTab}
+            onUpdateTicket={onUpdateTicket}
+          />
+        </Suspense>
+      </div>
     </div>
   );
 }

@@ -77,8 +77,30 @@ export function CustomerInquiries({
     }
   }
 
+  const contactInherited = Boolean(
+    hasMatchingDetail && isVenue && threadData.contactInheritedFromPriorBooking
+  );
+  const hasVenueQuote = Boolean(
+    hasMatchingDetail &&
+      isVenue &&
+      ci.messages.some((m) => typeof m.quotedTotalEtb === "number" && m.quotedTotalEtb > 0)
+  );
+  const canProceedVenuePayment = Boolean(
+    hasMatchingDetail &&
+      isVenue &&
+      !eventCompleted &&
+      threadData.conversation?.bookingDecision !== "declined" &&
+      (activeBooking || threadData.conversation?.bookingDecision === "accepted" || hasVenueQuote)
+  );
+
   const infoDealContent = hasMatchingDetail ? (
     <div className="msg-kv-list">
+      {contactInherited && (
+        <p style={{ margin: "0 0 6px", fontSize: "12px", color: "var(--muted)", lineHeight: 1.45 }}>
+          Contact unlocked from an earlier confirmed booking with this venue. Quote and payment
+          tracking below apply only to this request.
+        </p>
+      )}
       {agreedTotal > 0 ? (
         <>
           <div className="msg-kv-row">
@@ -145,18 +167,20 @@ export function CustomerInquiries({
       />
     ) : null;
 
-  const paymentCta = hasMatchingDetail && canProceedToPayment ? (
+  const paymentCta = hasMatchingDetail ? (
     !isVenue ? (
-      <button
-        type="button"
-        className="btn btn-primary"
-        style={{ width: "100%" }}
-        disabled={ci.holdingCheckout}
-        onClick={() => void ci.handleVendorProceedToPayment()}
-      >
-        <CreditCard size={14} aria-hidden="true" />{" "}
-        {ci.holdingCheckout ? "Preparing..." : "Proceed to Payment"}
-      </button>
+      canProceedToPayment ? (
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ width: "100%" }}
+          disabled={ci.holdingCheckout}
+          onClick={() => void ci.handleVendorProceedToPayment()}
+        >
+          <CreditCard size={14} aria-hidden="true" />{" "}
+          {ci.holdingCheckout ? "Preparing..." : "Proceed to Payment"}
+        </button>
+      ) : null
     ) : eventCompleted ? (
       <Link
         className="btn btn-primary"
@@ -165,7 +189,7 @@ export function CustomerInquiries({
       >
         Start New Event Inquiry
       </Link>
-    ) : activeBooking ? (
+    ) : activeBooking && canProceedVenuePayment ? (
       <button
         type="button"
         className="btn btn-primary"
@@ -176,7 +200,7 @@ export function CustomerInquiries({
         <CreditCard size={14} aria-hidden="true" />{" "}
         {ci.holdingCheckout ? "Locking 30m Hold..." : "Proceed to Payment"}
       </button>
-    ) : (
+    ) : canProceedVenuePayment ? (
       <button
         type="button"
         className="btn btn-primary"
@@ -186,7 +210,7 @@ export function CustomerInquiries({
         <CreditCard size={14} aria-hidden="true" />{" "}
         {ci.showSlotPicker ? "Hide Slot Selector" : "Proceed to Payment"}
       </button>
-    )
+    ) : null
   ) : null;
 
   return (

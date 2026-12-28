@@ -341,6 +341,35 @@ export function AdminFrame({
               </button>
             </>
           )}
+
+          <div className="admin-sidebar-mobile-shortcuts">
+            <span className="admin-nav-section-title">Workspaces</span>
+            <Link
+              href="/manager/venue"
+              className="admin-frame-nav-link"
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <Building2 size={16} />
+              <span>Venue workspace</span>
+            </Link>
+            <Link
+              href="/vendors"
+              className="admin-frame-nav-link"
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <Sparkles size={16} />
+              <span>Vendors</span>
+            </Link>
+            <Link
+              href="/venues"
+              target="_blank"
+              className="admin-frame-nav-link"
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <ExternalLink size={16} />
+              <span>Public site</span>
+            </Link>
+          </div>
         </nav>
 
         <div className="admin-frame-sidebar-footer">
@@ -414,7 +443,7 @@ export function AdminFrame({
 
           <Link
             href="/manager/venue"
-            className="btn btn-secondary"
+            className="btn btn-secondary admin-topbar-ext-link"
             style={{
               fontSize: "12px",
               padding: "6px 12px",
@@ -429,7 +458,7 @@ export function AdminFrame({
 
           <Link
             href="/vendors"
-            className="btn btn-secondary"
+            className="btn btn-secondary admin-topbar-ext-link"
             style={{
               fontSize: "12px",
               padding: "6px 12px",
@@ -445,7 +474,7 @@ export function AdminFrame({
           <Link
             href="/venues"
             target="_blank"
-            className="btn btn-secondary"
+            className="btn btn-secondary admin-topbar-ext-link"
             style={{
               fontSize: "12px",
               padding: "6px 12px",

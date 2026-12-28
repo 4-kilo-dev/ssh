@@ -92,6 +92,7 @@ export function useManagerInquiries({
         const confirmed = Array.isArray(data.linkedBookings)
           ? data.linkedBookings.some(
               (b: any) =>
+                b.inquiryConversationId === convId &&
                 b.status === "confirmed" &&
                 (!b.endTime || new Date(b.endTime).getTime() >= Date.now())
             )

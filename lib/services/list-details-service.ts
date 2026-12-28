@@ -14,6 +14,7 @@
 
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
+import { computeVenuePriceBasis } from "../venue-price-basis";
 import {
   accounts,
   bookings,
@@ -113,24 +114,36 @@ export async function attachVenueStats(list: Venue[]) {
       .orderBy(asc(venuePackages.sortOrder), asc(venuePackages.createdAt)),
   ]);
 
+  const hallsByVenue = new Map<
+    string,
+    Array<{
+      pricePerDayEtb: number;
+      morningPriceEtb: number | null;
+      eveningPriceEtb: number | null;
+    }>
+  >();
   const stats = new Map<
     string,
-    { hallCount: number; maxCapacity: number; prices: number[]; settings: Set<HallSetting> }
+    { hallCount: number; maxCapacity: number; settings: Set<HallSetting> }
   >();
   for (const r of hallRows) {
     const s = stats.get(r.venueId) ?? {
       hallCount: 0,
       maxCapacity: 0,
-      prices: [],
       settings: new Set<HallSetting>(),
     };
     s.hallCount += 1;
     s.maxCapacity = Math.max(s.maxCapacity, r.capacity);
     if (r.setting) s.settings.add(r.setting);
-    if (r.pricePerDayEtb > 0) s.prices.push(r.pricePerDayEtb);
-    if (r.morningPriceEtb && r.morningPriceEtb > 0) s.prices.push(r.morningPriceEtb);
-    if (r.eveningPriceEtb && r.eveningPriceEtb > 0) s.prices.push(r.eveningPriceEtb);
     stats.set(r.venueId, s);
+
+    const hArr = hallsByVenue.get(r.venueId) ?? [];
+    hArr.push({
+      pricePerDayEtb: r.pricePerDayEtb,
+      morningPriceEtb: r.morningPriceEtb,
+      eveningPriceEtb: r.eveningPriceEtb,
+    });
+    hallsByVenue.set(r.venueId, hArr);
   }
 
   const packagesByVenue = new Map<string, VenuePackage[]>();
@@ -138,27 +151,25 @@ export async function attachVenueStats(list: Venue[]) {
     const arr = packagesByVenue.get(pkg.venueId) ?? [];
     arr.push(pkg);
     packagesByVenue.set(pkg.venueId, arr);
-    const s = stats.get(pkg.venueId) ?? {
-      hallCount: 0,
-      maxCapacity: 0,
-      prices: [],
-      settings: new Set<HallSetting>(),
-    };
-    if (pkg.priceEtb > 0) s.prices.push(pkg.priceEtb);
-    stats.set(pkg.venueId, s);
   }
 
   return list.map((v) => {
     const s = stats.get(v.id);
     const packages = packagesByVenue.get(v.id) ?? [];
-    const prices = s?.prices ?? [];
-    const minPriceEtb = prices.length > 0 ? Math.min(...prices) : (v.startingPriceEtb ?? 0);
+    const priceBasis = computeVenuePriceBasis({
+      startingPriceEtb: v.startingPriceEtb,
+      halls: hallsByVenue.get(v.id) ?? [],
+      packages,
+    });
     const settings = Array.from(s?.settings ?? []);
     return {
       ...v,
       hallCount: s?.hallCount ?? 0,
       maxCapacity: s?.maxCapacity ?? 0,
-      minPriceEtb,
+      minPriceEtb: priceBasis.minPriceEtb,
+      priceUnit: priceBasis.priceUnit,
+      minPerGuestEtb: priceBasis.minPerGuestEtb,
+      minPerGuestMinGuests: priceBasis.minPerGuestMinGuests,
       packages,
       settings,
       setting: settings[0] ?? undefined,
@@ -352,7 +363,8 @@ export async function attachConversationDetails(
     const pairBookings = relatedBookingRows.filter(
       (b) => b.venueId === c.venueId && b.customerId === c.customerId
     );
-    const scoped = pairBookings.filter((b) => b.inquiryConversationId === c.id);
+    const linked = pairBookings.filter((b) => b.inquiryConversationId === c.id);
+    const scoped = c.bookingDecision === "declined" ? [] : linked;
     const hasActiveConfirmed = scoped.some(
       (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= nowMs
     );

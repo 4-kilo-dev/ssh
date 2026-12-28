@@ -82,12 +82,26 @@ export function AirbnbListingCard(props: Props) {
             {venue.price > 0 ? (
               <>
                 <strong>{formatETB(venue.price, locale)}</strong>{" "}
-                <span>{t("startingAt", locale).toLowerCase()}</span>
+                <span>
+                  {venue.priceUnit === "guest"
+                    ? "/ guest"
+                    : venue.priceUnit === "slot"
+                      ? "/ slot"
+                      : venue.priceUnit === "day"
+                        ? "/ day"
+                        : "/ event"}
+                </span>
               </>
             ) : (
               <span>Price on request</span>
             )}
           </p>
+          {venue.minPerGuestEtb && venue.priceUnit !== "guest" && (
+            <p className="ab-card-meta">
+              Catering from {formatETB(venue.minPerGuestEtb, locale)} / guest
+              {venue.minPerGuestMinGuests ? ` · min ${venue.minPerGuestMinGuests}` : ""}
+            </p>
+          )}
         </Link>
       </article>
     );

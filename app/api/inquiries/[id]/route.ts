@@ -71,10 +71,9 @@ export async function GET(
       markConversationRead({ conversationId: id, readerId: auth.account.id }),
     ]);
 
-    // A booking belongs to this conversation only when it carries the explicit
-    // inquiry link. Never inherit another request's unlinked booking or payment
-    // just because customer and venue match.
-    const scopedBookings = linkedBookings.filter((b) => b.inquiryConversationId === id);
+    const linkedToThread = linkedBookings.filter((b) => b.inquiryConversationId === id);
+    const scopedBookings =
+      conversation.bookingDecision === "declined" ? [] : linkedToThread;
 
     const linkedPayments = scopedBookings.length
       ? await db
@@ -93,6 +92,16 @@ export async function GET(
       scopedBookings.some(
         (b) => b.status === "confirmed" && new Date(b.endTime).getTime() < nowMs
       );
+    const hasInheritedConfirmedBooking =
+      !hasConfirmedBooking &&
+      !eventCompleted &&
+      conversation.bookingDecision !== "declined" &&
+      linkedBookings.some(
+        (b) =>
+          b.inquiryConversationId !== id &&
+          b.status === "confirmed" &&
+          new Date(b.endTime).getTime() >= nowMs
+      );
     const isStaffOrAdmin =
       auth.account.role === "super_admin" ||
       auth.account.role === "ops_admin" ||
@@ -106,13 +115,14 @@ export async function GET(
       receivingAccounts,
       faqs,
       eventCompleted,
+      contactInheritedFromPriorBooking: hasInheritedConfirmedBooking,
       priceFloor: {
         minPriceFloorPct: monetization.minPriceFloorPct,
         commissionType: monetization.commissionType,
         commissionValue: monetization.commissionValue,
       },
       venueContact:
-        venue && (hasConfirmedBooking || isStaffOrAdmin)
+        venue && (hasConfirmedBooking || hasInheritedConfirmedBooking || isStaffOrAdmin)
           ? {
               contactPhone: venue.contactPhone ?? null,
               contactEmail: venue.contactEmail ?? null,

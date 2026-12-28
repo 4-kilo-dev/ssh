@@ -802,7 +802,10 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
               Request Quote
             </button>
 
-            <p className="vd-booking-reassurance">You won&apos;t be charged yet · Free quote</p>
+            <p className="vd-booking-reassurance">
+              You won&apos;t be charged yet · Free quote. Final quote depends on event duration,
+              guest count, equipment setup, and location.
+            </p>
 
             <div className="vd-breakdown">
               <div className="vd-breakdown-row">

@@ -470,7 +470,7 @@ body { font-size: 15px; line-height: 1.5; }
   .site-header .header-inner { grid-template-columns: minmax(0, 1fr) auto 38px; gap: 5px; }
   .site-header .mobile-nav-toggle { width: 38px; min-width: 38px; }
   .site-header .header-actions { gap: 2px; }
-  .site-header .locale-select { max-width: 66px; padding-inline: 3px; }
+  .site-header .locale-select { width: auto; min-width: 68px; max-width: 100px; padding-inline: 4px; font-size: 12px; }
   .site-header .header-actions .sign-in-link { max-width: 62px; padding-inline: 7px; }
 }
 @media (max-width: 760px) {
@@ -536,7 +536,7 @@ body { font-size: 15px; line-height: 1.5; }
   .site-header .header-actions { min-width: 0; gap: 3px; justify-content: flex-end; }
   .site-header .header-user-cluster { gap: 3px; }
   .site-header .language-symbol { display: none; }
-  .site-header .locale-select { width: 52px; max-width: 52px; padding-inline: 1px; font-size: 11px; }
+  .site-header .locale-select { width: auto; min-width: 68px; max-width: 100px; padding-inline: 4px; font-size: 12px; }
   .site-header .header-icon-btn,
   .site-header .header-profile-pill,
   .site-header .header-signout-btn,
@@ -556,7 +556,7 @@ body { font-size: 15px; line-height: 1.5; }
   .site-header .header-inner { grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; }
   .site-header .brand-mark { width: 28px; height: 28px; }
   .site-header .brand-lockup strong { font-size: 14px; }
-  .site-header .locale-select { width: 70px; max-width: 70px; font-size: 11px; }
+  .site-header .locale-select { width: auto; min-width: 68px; max-width: 100px; padding-inline: 4px; font-size: 12px; }
   .site-header .header-icon-btn,
   .site-header .header-profile-pill,
   .site-header .header-signout-btn,

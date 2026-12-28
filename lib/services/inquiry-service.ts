@@ -63,22 +63,19 @@ async function hasActiveConfirmedDealForConversation(
     .select({
       status: bookings.status,
       endTime: bookings.endTime,
-      inquiryConversationId: bookings.inquiryConversationId,
     })
     .from(bookings)
     .where(
       and(
         eq(bookings.customerId, conv.customerId),
-        eq(bookings.venueId, conv.venueId)
+        eq(bookings.venueId, conv.venueId),
+        eq(bookings.inquiryConversationId, conv.id)
       )
     );
 
   const now = Date.now();
   return rows.some(
-    (b) =>
-      b.inquiryConversationId === conv.id &&
-      b.status === "confirmed" &&
-      new Date(b.endTime).getTime() >= now
+    (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= now
   );
 }
 

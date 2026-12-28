@@ -332,7 +332,10 @@ export function LandingFilterModal({
               </section>
 
               <section className="ab-filter-section">
-                <h3>Price Range (ETB)</h3>
+                <h3>Hall / event budget (ETB)</h3>
+                <p style={{ margin: "-4px 0 8px", fontSize: "12.5px", color: "var(--muted)" }}>
+                  Filters by hall hire or flat event starting rate (not per-guest catering).
+                </p>
                 <div className="ab-chip-group">
                   {PRICE_PRESETS.map((preset) => {
                     const active =

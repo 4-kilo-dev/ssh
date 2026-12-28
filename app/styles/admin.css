@@ -166,15 +166,17 @@
 }
 .admin-frame-sidebar .admin-mobile-close,
 .admin-frame-sidebar .admin-mobile-close.btn { display: none; }
+.admin-sidebar-mobile-shortcuts { display: none; }
 @media (max-width: 900px) {
   .admin-frame-sidebar { transform: translateX(-100%); visibility: hidden; transition: transform .25s ease; width: min(300px, 90vw); }
   .admin-frame-sidebar.is-open { transform: translateX(0); visibility: visible; }
   .admin-frame-sidebar.is-open .admin-mobile-close,
   .admin-frame-sidebar.is-open .admin-mobile-close.btn { display: inline-flex; margin: 12px; min-height: 44px; }
   .admin-frame-sidebar .admin-frame-nav-link { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
-  .admin-frame-topbar { height: auto; min-height: 52px; gap: 8px; flex-wrap: wrap; padding-block: 8px; }
-  .admin-frame-topbar { margin-left: 0; padding: 0 16px; }
-  .admin-frame-content { margin-left: 0; padding: 20px 16px 64px; }
+  .admin-frame-topbar { margin-left: 0; height: auto; min-height: 52px; gap: 8px; flex-wrap: nowrap; padding: 8px 14px; }
+  .admin-topbar-ext-link { display: none !important; }
+  .admin-sidebar-mobile-shortcuts { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .admin-frame-content { margin-left: 0; padding: 18px 14px 64px; }
 }
 
 /* Admin Canvas: Actions Strip & Pipeline Stepper */

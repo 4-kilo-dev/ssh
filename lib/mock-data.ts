@@ -20,6 +20,9 @@ export type VenuePackageItem = {
 
 export type Venue = {
   id: string; name: string; area: string; type: string; capacity: number; price: number;
+  priceUnit?: "day" | "slot" | "event" | "guest";
+  minPerGuestEtb?: number | null;
+  minPerGuestMinGuests?: number | null;
   description: string; amenities: string[]; packages: VenuePackageItem[];
   depositType?: "percentage" | "fixed"; depositValue?: number;
   verified?: boolean; boostStatus?: string; settlementMode?: string | null;

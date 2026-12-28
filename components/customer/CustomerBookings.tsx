@@ -3,10 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useNavBase, useRouter } from "@/lib/nav";
 import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
-import { ArrowLeft, CalendarDays } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
+import { inquiryHref, venueInquiryThreadId } from "@/lib/inquiry-links";
+import { venueRequestStage } from "@/lib/venue-request-stage";
 import { FormState, ListState, type FormStatus } from "@/components/StatePatterns";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
@@ -30,15 +32,22 @@ export function CustomerBookings() {
   const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [bookings, setBookings] = useState<any[]>([]);
+  const [inquiries, setInquiries] = useState<any[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
   const loadBookings = useCallback((silent = false) => {
     if (!silent) setLoading(true);
-    fetch("/api/bookings")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        setBookings(Array.isArray(data) ? data : []);
+    Promise.all([fetch("/api/bookings"), fetch("/api/inquiries")])
+      .then(async ([bRes, iRes]) => {
+        if (bRes.ok) {
+          const data = await bRes.json();
+          setBookings(Array.isArray(data) ? data : []);
+        }
+        if (iRes.ok) {
+          const data = await iRes.json();
+          setInquiries(Array.isArray(data) ? data : []);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -51,20 +60,36 @@ export function CustomerBookings() {
   }, [loadBookings]);
 
   useRealtimeSubscription(
-    ["bookings", "payments", "availability"],
+    ["bookings", "payments", "availability", "inquiries"],
     () => loadBookings(true),
     { enabled: isWeb }
   );
 
+  const qLower = query.toLowerCase();
   const filtered = bookings.filter((booking) => {
     const displayStatus = toDisplayStatus(booking.status);
     const eventDate = (booking.startTime || "").slice(0, 10);
     const venueName = booking.venue?.name || "";
     return (
       (!statusFilter || displayStatus === statusFilter) &&
-      `${booking.id} ${venueName} ${eventDate}`.toLowerCase().includes(query.toLowerCase())
+      `${booking.id} ${venueName} ${eventDate}`.toLowerCase().includes(qLower)
     );
   });
+
+  const pendingInquiries =
+    !statusFilter || statusFilter === "Requested"
+      ? inquiries.filter((inq) => {
+          if (inq.bookingDecision === "declined") return false;
+          const hasConfirmed = bookings.some(
+            (b) => b.inquiryConversationId === inq.id && b.status === "confirmed"
+          );
+          if (hasConfirmed) return false;
+          if (!qLower) return true;
+          return `${inq.id} ${inq.venue?.name || ""} ${inq.subject || ""} ${inq.eventDate || ""}`
+            .toLowerCase()
+            .includes(qLower);
+        })
+      : [];
 
   return (
     <div className="page-stack">
@@ -82,9 +107,51 @@ export function CustomerBookings() {
           </select>
         </div>
       </div>
+      {pendingInquiries.length > 0 && (
+        <section className="stacked-list" aria-label="Pending venue requests">
+          <h2 style={{ margin: "0 0 2px", fontSize: "1.05rem" }}>
+            Pending venue requests ({pendingInquiries.length})
+          </h2>
+          {pendingInquiries.map((inq) => {
+            const linkedBooking = bookings.find(
+              (b) => b.inquiryConversationId === inq.id && b.status !== "cancelled"
+            );
+            const stage = venueRequestStage(
+              inq.bookingDecision,
+              linkedBooking,
+              inq.hasQuote === true
+            );
+            return (
+              <article className="card inquiry-row booking-row" key={`req-${inq.id}`}>
+                <div>
+                  <p className="eyebrow">Request · {stage.label}</p>
+                  <h2>{inq.venue?.name || inq.subject || t("venue", locale)}</h2>
+                  <p>
+                    <CalendarDays size={15} aria-hidden="true" />
+                    {inq.eventDate ? formatDate(inq.eventDate, locale) : "Date TBD"}
+                    {inq.guestCount > 0
+                      ? ` · ${formatNumber(inq.guestCount, locale)} ${t("guests", locale)}`
+                      : ""}
+                  </p>
+                  <p className="muted" style={{ fontSize: "13px" }}>{stage.next}</p>
+                </div>
+                <div className="inquiry-row-side">
+                  <StatusBadge status="Requested" locale={locale} />
+                  <Link
+                    className="btn btn-secondary"
+                    href={inquiryHref(venueInquiryThreadId(inq.id))}
+                  >
+                    Open conversation <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
       <ListState
         locale={locale}
-        items={filtered.length}
+        items={filtered.length + pendingInquiries.length}
         loading={loading}
         noResults={Boolean(query || statusFilter)}
         emptyKey="noBookings"

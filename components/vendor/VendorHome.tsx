@@ -75,7 +75,7 @@ const APP_STATUS_META: Record<OwnedVendor["applicationStatus"], { label: string;
 };
 
 const SUB_LABELS: Record<string, string> = {
-  onboarding_grace: "Onboarding grace",
+  onboarding_grace: "Setup grace period",
   active: "Active",
   past_due: "Payment overdue",
   suspended: "Suspended",
@@ -548,6 +548,13 @@ export function VendorHome() {
               </span>
             </div>
           </div>
+          <p className="adm-panel-sub" style={{ marginTop: "10px", lineHeight: 1.45 }}>
+            {backendKpis?.directoryRank.totalInCategory === 1
+              ? "Only approved listing in this category so far. "
+              : ""}
+            Directory order reflects verification, featured placement, profile completeness, and
+            recent response activity.
+          </p>
         </section>
       </div>
     </div>

@@ -22,7 +22,7 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { BookingTrendChart } from "@/components/admin/charts/BookingTrendChart";
 
 const SUBSCRIPTION_LABELS: Record<string, string> = {
-  onboarding_grace: "Onboarding grace",
+  onboarding_grace: "Setup grace period",
   active: "Active",
   past_due: "Payment overdue",
   suspended: "Suspended",

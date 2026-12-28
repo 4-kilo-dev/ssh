@@ -2109,6 +2109,18 @@ button.adm-kpi-card {
   }
 }
 
+.adm-overview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (max-width: 760px) {
+  .adm-overview-stack .adm-overview-activity {
+    order: -1;
+  }
+}
+
 /* Accessibility: Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   .adm-bento *,

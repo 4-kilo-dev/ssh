@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Lock, ShieldAlert, UserPlus } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { canRoleAccessPath, getHomeForRole } from "@/components/shell/shell-config";
 import { useSession } from "@/components/SessionProvider";
 import { AuthRedirectSpinner, AuthSplitShell } from "@/components/auth/AuthSplitShell";
@@ -126,17 +126,18 @@ export default function LoginPage() {
     );
   }
 
+  const hasRedirectTarget =
+    typeof window !== "undefined" && Boolean(new URLSearchParams(window.location.search).get("redirect"));
+
   return (
     <AuthSplitShell>
       <header className="page-heading">
-        <p className="eyebrow">
-          {mode === "login" ? <Lock size={14} aria-hidden="true" /> : <UserPlus size={14} aria-hidden="true" />}
-          <span>Account Authentication</span>
-        </p>
         <h1>{mode === "login" ? "Welcome back" : "Create account"}</h1>
         <p>
           {mode === "login"
-            ? "Sign in with your phone number and password to continue."
+            ? hasRedirectTarget
+              ? "Sign in to return to the page you were viewing."
+              : "Sign in with your phone number and password to continue."
             : "Join Addis Gathering with your name and Ethiopian mobile number."}
         </p>
       </header>
