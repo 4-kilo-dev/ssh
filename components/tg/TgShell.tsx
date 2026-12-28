@@ -132,7 +132,7 @@ export function TgShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </header>
-    <main className="tg-main" tabIndex={-1}>{telegramMode === null || authState === "loading" ? <p className="muted">Connecting to Addis Gathering…</p> : telegramMode && authState === "unauthenticated" ? <TgSignIn onAuthenticated={async () => {
+    <main className="tg-main site-wide-refresh" tabIndex={-1}>{telegramMode === null || authState === "loading" ? <p className="muted">Connecting to Addis Gathering…</p> : telegramMode && authState === "unauthenticated" ? <TgSignIn onAuthenticated={async () => {
       const response = await fetch("/api/auth/me");
       const account = response.ok ? await response.json() : null;
       if (!account?.account || account.status !== "authenticated") throw new Error("Your Telegram session could not be loaded. Please try again.");
