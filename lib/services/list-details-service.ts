@@ -352,13 +352,7 @@ export async function attachConversationDetails(
     const pairBookings = relatedBookingRows.filter(
       (b) => b.venueId === c.venueId && b.customerId === c.customerId
     );
-    const linked = pairBookings.filter((b) => b.inquiryConversationId === c.id);
-    const scoped =
-      linked.length > 0
-        ? linked
-        : c.bookingDecision === "declined"
-          ? []
-          : pairBookings.filter((b) => b.inquiryConversationId === null);
+    const scoped = pairBookings.filter((b) => b.inquiryConversationId === c.id);
     const hasActiveConfirmed = scoped.some(
       (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= nowMs
     );

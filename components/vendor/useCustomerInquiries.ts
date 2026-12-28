@@ -601,6 +601,21 @@ export function useCustomerInquiries(initialSelectedId?: string) {
         )
       : null;
 
+  const hasExplicitVenueQuote = Boolean(
+    hasMatchingDetail &&
+      isVenue &&
+      rawMessages.some((message) => Number(message.quotedTotalEtb) > 0)
+  );
+  const hasExplicitVendorAgreement = Boolean(
+    hasMatchingDetail &&
+      !isVenue &&
+      Number(threadData.inquiry?.agreedTotalEtb || 0) > 0
+  );
+  const canProceedToPayment = Boolean(
+    hasMatchingDetail &&
+      (isVenue ? activeBooking || hasExplicitVenueQuote : hasExplicitVendorAgreement)
+  );
+
   return {
     locale,
     isWeb,
@@ -626,6 +641,7 @@ export function useCustomerInquiries(initialSelectedId?: string) {
     activeBooking,
     isConfirmed,
     requestStage,
+    canProceedToPayment,
     venueCatalog,
     showSlotPicker,
     setShowSlotPicker,

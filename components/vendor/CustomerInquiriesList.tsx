@@ -26,6 +26,7 @@ export function CustomerInquiries({
     eventCompleted,
     activeTitle,
     requestStage,
+    canProceedToPayment,
   } = ci;
 
   const agreedTotal = hasMatchingDetail
@@ -144,7 +145,7 @@ export function CustomerInquiries({
       />
     ) : null;
 
-  const paymentCta = hasMatchingDetail ? (
+  const paymentCta = hasMatchingDetail && canProceedToPayment ? (
     !isVenue ? (
       <button
         type="button"

@@ -74,16 +74,9 @@ async function hasActiveConfirmedDealForConversation(
     );
 
   const now = Date.now();
-  const linkedToThread = rows.filter((b) => b.inquiryConversationId === conv.id);
-  if (linkedToThread.length > 0) {
-    return linkedToThread.some(
-      (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= now
-    );
-  }
-
   return rows.some(
     (b) =>
-      b.inquiryConversationId === null &&
+      b.inquiryConversationId === conv.id &&
       b.status === "confirmed" &&
       new Date(b.endTime).getTime() >= now
   );

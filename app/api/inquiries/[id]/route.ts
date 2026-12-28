@@ -71,13 +71,10 @@ export async function GET(
       markConversationRead({ conversationId: id, readerId: auth.account.id }),
     ]);
 
-    const linkedToThread = linkedBookings.filter((b) => b.inquiryConversationId === id);
-    const scopedBookings =
-      linkedToThread.length > 0
-        ? linkedToThread
-        : conversation.bookingDecision === "declined"
-          ? []
-          : linkedBookings.filter((b) => b.inquiryConversationId === null);
+    // A booking belongs to this conversation only when it carries the explicit
+    // inquiry link. Never inherit another request's unlinked booking or payment
+    // just because customer and venue match.
+    const scopedBookings = linkedBookings.filter((b) => b.inquiryConversationId === id);
 
     const linkedPayments = scopedBookings.length
       ? await db
