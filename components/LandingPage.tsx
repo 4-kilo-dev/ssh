@@ -1,13 +1,12 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, CalendarDays, MapPin, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, SlidersHorizontal, X } from "lucide-react";
 import { Link } from "@/lib/nav";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
-import { formatETB, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { vendorCategories as defaultVendorCategories, type Vendor, type Venue } from "@/lib/mock-data";
 import {
@@ -18,8 +17,6 @@ import {
   useVenueFiltersV2,
   type SortKey,
 } from "@/lib/venue-filters-v2";
-import { FALLBACK_LANDING_HERO_IMAGE, LANDING_HERO_IMAGE, venueImage } from "@/lib/images";
-import { VenueBrowser } from "@/components/CoreFlow";
 import { AirbnbListingCard } from "@/components/landing/AirbnbListingCard";
 import { ListingShelf } from "@/components/landing/ListingShelf";
 import { LandingSearchBar } from "@/components/landing/LandingSearchBar";
@@ -53,7 +50,6 @@ export function LandingPage({
   const searchParamsKey = searchParams.toString();
   const isTelegramLanding = pathname.startsWith("/tg");
 
-  const [heroImage, setHeroImage] = useState(LANDING_HERO_IMAGE);
   const [category, setCategory] = useState<LandingCategory>("all");
   const [showAllGrid, setShowAllGrid] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -432,100 +428,6 @@ export function LandingPage({
 
   const showShelves =
     !isVendorMode && !showAllGrid && category === "all" && venueActiveCount === 0;
-
-  // Preserve the compact Telegram Mini App landing experience.
-  if (isTelegramLanding) {
-    return (
-      <div className="page-stack landing-page">
-        <section className="home-hero" aria-labelledby="home-title">
-          <div className="home-copy">
-            <p className="eyebrow">{t("homeKicker", locale)}</p>
-            <h1 id="home-title">{t("homeHeadline", locale)}</h1>
-            <p className="home-lead">{t("homeDescription", locale)}</p>
-            <div className="hero-actions">
-              <Link className="btn btn-primary" href="/venues">
-                {t("exploreVenues", locale)} <ArrowRight size={17} aria-hidden="true" />
-              </Link>
-              <Link className="btn btn-secondary" href="/bookings/new">
-                <CalendarDays size={17} aria-hidden="true" />
-                {t("bookVenue", locale)}
-              </Link>
-            </div>
-            <div className="home-location">
-              <MapPin size={15} aria-hidden="true" />
-              <span>{t("addisAbaba", locale)}</span>
-              <span className="location-divider" />
-              <span>{t("localOnly", locale)}</span>
-            </div>
-          </div>
-          <div className="hero-image-wrap">
-            <Image
-              src={heroImage}
-              alt={t("heroImageAlt", locale)}
-              fill
-              priority
-              sizes="(max-width: 900px) 100vw, 50vw"
-              unoptimized={heroImage.startsWith("data:")}
-              onError={() => setHeroImage(FALLBACK_LANDING_HERO_IMAGE)}
-            />
-            <div className="hero-image-caption">
-              <span className="caption-kicker">{t("addisAbaba", locale)}</span>
-              <strong>{t("tagline", locale)}</strong>
-            </div>
-          </div>
-        </section>
-        <section className="featured-section" aria-labelledby="featured-title">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">{t("featured", locale)}</p>
-              <h2 id="featured-title">{t("latestVenues", locale)}</h2>
-            </div>
-            <Link className="text-link" href="/venues">
-              {t("viewAllVenues", locale)} <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </div>
-          <div className="featured-grid">
-            {effectiveVenues.slice(0, 3).map((venue, index) => {
-              const imgSrc = venueImage(venue);
-              const facts = [
-                venue.capacity > 0
-                  ? `${formatNumber(venue.capacity, locale)} ${t("guests", locale)}`
-                  : null,
-                venue.price > 0 ? `${t("startingAt", locale)} ${formatETB(venue.price, locale)}` : null,
-              ].filter((fact): fact is string => Boolean(fact));
-              return (
-                <article className="featured-card" key={`${venue.id}-${index}`}>
-                  <Link href={`/venues/${venue.id}`} className="featured-photo">
-                    <Image
-                      src={imgSrc}
-                      alt={`${venue.area} event venue`}
-                      fill
-                      sizes="(max-width: 768px) 100vw, 33vw"
-                      unoptimized={imgSrc.startsWith("data:")}
-                    />
-                    <span className="photo-chip">
-                      <MapPin size={13} aria-hidden="true" />
-                      {venue.area}
-                    </span>
-                  </Link>
-                  <div className="featured-copy">
-                    <h3>
-                      <Link href={`/venues/${venue.id}`}>{venue.name}</Link>
-                    </h3>
-                    {facts.length > 0 && <p>{facts.join(" · ")}</p>}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-        <details className="all-venues-disclosure">
-          <summary>{t("searchVenues", locale)}</summary>
-          <VenueBrowser />
-        </details>
-      </div>
-    );
-  }
 
   return (
     <div className="landing-airbnb">
