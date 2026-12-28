@@ -1,2 +1,1 @@
-export { CustomerInquiries } from "./CustomerInquiriesList";
-export { CustomerInquiryDetail } from "./CustomerInquiryDetailView";
+export { CustomerInquiries, CustomerInquiryDetail } from "./CustomerInquiriesList";

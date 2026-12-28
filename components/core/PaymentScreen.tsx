@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowRight, Clock, RefreshCw, Upload } from "lucide-reac
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
+import { uploadReceiptFile } from "@/lib/client-payments";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
@@ -102,12 +103,8 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
     setStatus("idle");
     setMessage("");
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads/receipt", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to upload receipt image");
-      setReceiptImageUrl(data.url);
+      const url = await uploadReceiptFile(file);
+      setReceiptImageUrl(url);
     } catch (err: any) {
       setStatus("error");
       setMessage(err.message || "Failed to upload receipt image");

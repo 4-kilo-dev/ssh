@@ -16,6 +16,12 @@ import {
 } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { formatEtbAmount } from "@/lib/format";
+import {
+  PAYMENT_PROVIDERS,
+  PLATFORM_PAYMENT_PROVIDERS,
+  uploadReceiptFile,
+  verifyPaymentTransfer,
+} from "@/lib/client-payments";
 
 interface VenueSettlementPanelProps {
   venueId: string;
@@ -185,16 +191,11 @@ export function VenueSettlementPanel({
     setBusyPaymentId(paymentId);
     onStatusMessage(null);
     try {
-      const res = await fetch(`/api/payments/${paymentId}/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          rejectionReason: action === "reject" ? "Transfer not received in venue account" : undefined,
-        }),
+      await verifyPaymentTransfer({
+        paymentId,
+        action,
+        rejectionReason: action === "reject" ? "Transfer not received in venue account" : undefined,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to verify payment");
       onStatusMessage({
         type: "success",
         text:
@@ -214,12 +215,8 @@ export function VenueSettlementPanel({
   const handleReceiptUpload = async (file: File) => {
     setUploadingReceipt(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads/receipt", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      setPayReceiptUrl(data.url);
+      const url = await uploadReceiptFile(file);
+      setPayReceiptUrl(url);
     } catch (err: any) {
       onStatusMessage({ type: "error", text: err.message });
     } finally {
@@ -506,12 +503,11 @@ export function VenueSettlementPanel({
             <div>
               <label className="label" style={{ fontSize: "11px" }}>Transfer Method</label>
               <select className="field" value={provider} onChange={(e) => setProvider(e.target.value)}>
-                <option value="cbe">CBE Bank</option>
-                <option value="telebirr">Telebirr</option>
-                <option value="awash">Awash Bank</option>
-                <option value="abyssinia">Bank of Abyssinia</option>
-                <option value="dashen">Dashen Bank</option>
-                <option value="other_bank">Other Bank</option>
+                {PAYMENT_PROVIDERS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
             </div>
             {provider === "other_bank" && (
@@ -607,11 +603,11 @@ export function VenueSettlementPanel({
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value)}
               >
-                <option value="telebirr">Telebirr</option>
-                <option value="cbe">CBE Transfer</option>
-                <option value="awash">Awash Bank</option>
-                <option value="abyssinia">Bank of Abyssinia</option>
-                <option value="dashen">Dashen Bank</option>
+                {PLATFORM_PAYMENT_PROVIDERS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>

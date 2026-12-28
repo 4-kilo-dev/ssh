@@ -1,202 +1,250 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link } from "@/lib/nav";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  CalendarDays,
-  CheckCircle2,
-  Coins,
-  MessageSquare,
-  Paperclip,
-  Send,
-  Tag,
-  XCircle,
-} from "lucide-react";
-import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
-import { LoadingSkeleton } from "@/components/LoadingSkeleton";
-import { AutoReplyBadge } from "@/components/ChatFaqChips";
-import { PartnerFaqManager } from "@/components/PartnerFaqManager";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useChatSocket } from "@/lib/useChatSocket";
-import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
+import { uploadReceiptFile, verifyPaymentTransfer } from "@/lib/client-payments";
 import { t } from "@/lib/i18n";
-import { StatusBadge } from "@/components/StatusBadge";
-import { Heading } from "./shared";
+import { fetchOwnedVendor } from "./shared";
+import { PartnerMessenger } from "@/components/messenger/PartnerMessenger";
+import type {
+  MessengerFilterTab,
+  MessengerInfoRow,
+  MessengerMessage,
+  MessengerPendingPayment,
+  MessengerStatusTone,
+  MessengerThread,
+} from "@/components/messenger/types";
 
-export function VendorInquiries() {
-  const { locale } = useDemo();
-  const [loading, setLoading] = useState(true);
-  const [inquiries, setInquiries] = useState<any[]>([]);
-  const [vendor, setVendor] = useState<{ id: string; name: string; priceRange?: string | null } | null>(null);
+type StatusFilter = "all" | "new" | "responded" | "confirmed" | "declined";
 
-  const load = (silent = false) => {
-    if (!silent) setLoading(true);
-    Promise.all([
-      fetch("/api/vendor-inquiries?role=vendor").then((res) =>
-        res.ok ? res.json() : { inquiries: [] }
-      ),
-      fetch("/api/vendors?mine=true").then((res) =>
-        res.ok ? res.json() : { vendors: [] }
-      ),
-    ])
-      .then(([inqData, vendorData]) => {
-        setInquiries(Array.isArray(inqData.inquiries) ? inqData.inquiries : []);
-        const owned = Array.isArray(vendorData.vendors) ? vendorData.vendors[0] : null;
-        setVendor(owned ? { id: owned.id, name: owned.name, priceRange: owned.priceRange } : null);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!silent) setLoading(false);
-      });
-  };
+const VENDOR_QUICK_REPLIES = [
+  "We're available for your date!",
+  "Happy to share a custom quote.",
+  "Could you share your guest count & venue?",
+];
 
-  useEffect(() => {
-    load(false);
-  }, []);
+const STATUS_LABELS: Record<StatusFilter, string> = {
+  all: "All",
+  new: "New",
+  responded: "Responded",
+  confirmed: "Confirmed",
+  declined: "Declined",
+};
 
-  useChatSocket({
-    enabled: true,
-    onRefresh: () => load(true),
-  });
-
-  if (loading) {
-    return <LoadingSkeleton label="Loading vendor inquiries and chats…" rows={5} />;
-  }
-
-  return (
-    <div className="page-stack vendor-content-page vendor-inquiries-page">
-      <Heading
-        title={t("inquiries", locale)}
-        description="Chat with event hosts, send formal price quotes, and Confirm Paid on customer transfers."
-      />
-
-      {inquiries.length === 0 ? (
-        <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-          <MessageSquare size={28} style={{ margin: "0 auto 8px", opacity: 0.4 }} />
-          <p className="muted">No customer inquiries received yet.</p>
-        </section>
-      ) : (
-        <div className="stacked-list">
-          {inquiries.map((inq) => (
-            <article className="card" key={inq.id} style={{ display: "grid", gap: "10px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", flexWrap: "wrap" }}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <h2 style={{ margin: 0, fontSize: "17px" }}>{inq.customerName || "Customer"}</h2>
-                    <StatusBadge status={inq.status} locale={locale} />
-                    {inq.unreadCount > 0 && (
-                      <span className="pill" style={{ background: "var(--teal)", color: "#fff", fontSize: "11px" }}>
-                        {inq.unreadCount} unread
-                      </span>
-                    )}
-                  </div>
-                  <p className="small-note" style={{ margin: "4px 0 0" }}>
-                    <CalendarDays size={13} style={{ display: "inline", marginRight: "4px" }} />
-                    {inq.eventDate || "Flexible date"} · Lead #{inq.id.slice(0, 8)}
-                    {inq.customerPhone ? ` · Customer Phone: ${inq.customerPhone}` : ""}
-                  </p>
-                </div>
-
-                <div style={{ textAlign: "right" }}>
-                  {inq.agreedTotalEtb ? (
-                    <div style={{ fontSize: "13px", fontWeight: 700 }}>
-                      Paid {formatETB(inq.amountPaidEtb || 0, locale)} · Remaining {formatETB(Math.max(0, inq.agreedTotalEtb - (inq.amountPaidEtb || 0)), locale)}
-                    </div>
-                  ) : inq.quotedTotalEtb ? (
-                    <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--teal-dark)" }}>
-                      Quoted: {formatETB(inq.quotedTotalEtb, locale)}
-                    </div>
-                  ) : null}
-                  <Link className="btn btn-primary" href={`/vendor/inquiries/${inq.id}`} style={{ marginTop: "6px" }}>
-                    Open Chat &amp; Quotes
-                  </Link>
-                </div>
-              </div>
-
-              <p style={{ margin: 0, fontSize: "13px", color: "var(--muted)" }}>
-                {inq.lastMessage ? inq.lastMessage.content : inq.detail}
-              </p>
-            </article>
-          ))}
-        </div>
-      )}
-      {vendor?.id && (
-        <div id="faq-auto-replies">
-          <PartnerFaqManager partnerType="vendor" partnerId={vendor.id} partnerName={vendor.name} listingPriceRange={vendor.priceRange} />
-        </div>
-      )}
-    </div>
-  );
+function toStatusTone(status?: string | null): MessengerStatusTone {
+  if (status === "confirmed") return "confirmed";
+  if (status === "declined") return "declined";
+  if (status === "responded") return "responded";
+  return "new";
 }
 
-export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
+export function VendorInquiries({
+  initialSelectedId,
+}: {
+  initialSelectedId?: string;
+} = {}) {
   const { locale } = useDemo();
-  const [loading, setLoading] = useState(true);
+  const [loadingList, setLoadingList] = useState(true);
+  const [inquiries, setInquiries] = useState<any[]>([]);
+  const [vendor, setVendor] = useState<{
+    id: string;
+    name: string;
+    priceRange?: string | null;
+  } | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [initialFaqOpen, setInitialFaqOpen] = useState(false);
+
+  // Active thread state
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [detail, setDetail] = useState<any | null>(null);
   const [replyContent, setReplyContent] = useState("");
   const [quotedTotal, setQuotedTotal] = useState("");
   const [quotedDeposit, setQuotedDeposit] = useState("");
-  const [showQuote, setShowQuote] = useState(false);
   const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [sending, setSending] = useState(false);
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
   const [moderationBanner, setModerationBanner] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
 
-  const loadDetail = async (silent = false) => {
-    if (!silent) setLoading(true);
+  const loadList = useCallback(
+    (silent = false) => {
+      if (!silent) setLoadingList(true);
+      Promise.all([
+        fetch("/api/vendor-inquiries?role=vendor").then((res) =>
+          res.ok ? res.json() : { inquiries: [] }
+        ),
+        fetchOwnedVendor(),
+      ])
+        .then(([inqData, owned]) => {
+          const list = Array.isArray(inqData.inquiries) ? inqData.inquiries : [];
+          setInquiries(list);
+          setSelectedId((prev) => {
+            if (prev && list.some((i: any) => i.id === prev)) return prev;
+            if (initialSelectedId && list.some((i: any) => i.id === initialSelectedId)) {
+              return initialSelectedId;
+            }
+            return list[0]?.id ?? initialSelectedId ?? null;
+          });
+          setVendor(owned ? { id: owned.id, name: owned.name, priceRange: owned.priceRange } : null);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!silent) setLoadingList(false);
+        });
+    },
+    [initialSelectedId]
+  );
+
+  const loadDetail = useCallback(async (id: string, silent = false) => {
+    if (!silent) setLoadingDetail(true);
     try {
-      const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(inquiryId)}`);
+      const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(id)}`);
       if (!res.ok) {
         if (!silent) setDetail(null);
       } else {
-        const data = await res.json();
-        setDetail(data);
+        setDetail(await res.json());
       }
     } catch {
       if (!silent) setDetail(null);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent) setLoadingDetail(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadDetail(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inquiryId]);
+    loadList(false);
+    if (typeof window !== "undefined" && window.location.hash === "#faq-auto-replies") {
+      setInitialFaqOpen(true);
+    }
+  }, [loadList]);
+
+  useEffect(() => {
+    if (initialSelectedId) setSelectedId(initialSelectedId);
+  }, [initialSelectedId]);
+
+  const filters = useMemo<ReadonlyArray<MessengerFilterTab<StatusFilter>>>(() => {
+    const counts: Record<StatusFilter, number> = {
+      all: inquiries.length,
+      new: 0,
+      responded: 0,
+      confirmed: 0,
+      declined: 0,
+    };
+    for (const item of inquiries) {
+      const s = item?.status as StatusFilter;
+      if (s in counts && s !== "all") counts[s] += 1;
+    }
+    return (["all", "new", "responded", "confirmed", "declined"] as const).map((key) => ({
+      key,
+      label: STATUS_LABELS[key],
+      count: counts[key],
+    }));
+  }, [inquiries]);
+
+  const filteredThreads = useMemo<MessengerThread[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return inquiries
+      .filter((inq) => {
+        if (statusFilter !== "all" && inq.status !== statusFilter) return false;
+        if (!q) return true;
+        const hay = [
+          inq.customerName,
+          inq.eventDate,
+          inq.id,
+          inq.lastMessage?.content,
+          inq.detail,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      })
+      .map((inq) => {
+        const tone = toStatusTone(inq.status);
+        const unread = typeof inq.unreadCount === "number" ? inq.unreadCount : 0;
+        return {
+          id: inq.id,
+          customerName: inq.customerName || "Customer",
+          customerPhone: inq.customerPhone || null,
+          preview: inq.lastMessage?.content || inq.detail || "No messages yet",
+          timestamp: inq.lastMessage?.createdAt || inq.updatedAt || inq.createdAt,
+          statusKey: String(inq.status || "new"),
+          statusTone: tone,
+          statusLabel: STATUS_LABELS[tone],
+          unreadCount: unread,
+          needsAttention: unread > 0 || tone === "new",
+          lastFromPartner: Boolean(
+            inq.lastMessage?.senderId &&
+              inq.customerId &&
+              inq.lastMessage.senderId !== inq.customerId
+          ),
+          eventDate: inq.eventDate || null,
+        };
+      });
+  }, [inquiries, statusFilter, searchQuery]);
+
+  const activeThread = useMemo<MessengerThread | null>(() => {
+    if (selectedId) {
+      const match = filteredThreads.find((th) => th.id === selectedId);
+      if (match) return match;
+      if (statusFilter === "all" && !searchQuery.trim() && detail?.inquiry?.id === selectedId) {
+        const inq = detail.inquiry;
+        const tone = toStatusTone(inq.status);
+        return {
+          id: inq.id,
+          customerName: inq.customerName || "Customer",
+          customerPhone: inq.customerPhone || null,
+          preview: inq.detail || "",
+          timestamp: inq.updatedAt || inq.createdAt,
+          statusKey: String(inq.status || "new"),
+          statusTone: tone,
+          statusLabel: STATUS_LABELS[tone],
+          eventDate: inq.eventDate || null,
+        };
+      }
+    }
+    return filteredThreads[0] ?? null;
+  }, [filteredThreads, selectedId, statusFilter, searchQuery, detail]);
+
+  const activeId = activeThread?.id ?? null;
+
+  useEffect(() => {
+    setReplyContent("");
+    setQuotedTotal("");
+    setQuotedDeposit("");
+    setAttachmentUrl(null);
+    setModerationBanner(null);
+    setFeedback(null);
+    if (activeId) {
+      void loadDetail(activeId, false);
+    } else {
+      setDetail(null);
+    }
+  }, [activeId, loadDetail]);
 
   const { otherPartyTyping, sendTyping } = useChatSocket({
-    enabled: true,
+    enabled: Boolean(activeId),
     threadKind: "vendor",
-    threadId: inquiryId,
-    onRefresh: () => loadDetail(true),
-  });
-
-  const detailMessages = Array.isArray(detail?.messages) ? detail.messages : [];
-  const {
-    containerRef: messagesContainerRef,
-    onScroll: handleMessagesScroll,
-    scrollToBottom,
-  } = useChatAutoScroll({
-    threadId: inquiryId,
-    messageCount: detailMessages.length,
-    lastMessageKey: detailMessages[detailMessages.length - 1]?.id ?? null,
+    threadId: activeId ?? undefined,
+    onRefresh: () => {
+      loadList(true);
+      if (activeId) void loadDetail(activeId, true);
+    },
   });
 
   const handleUploadAttachment = async (file: File) => {
     setUploadingAttachment(true);
     setFeedback(null);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads/receipt", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      setAttachmentUrl(data.url);
+      const url = await uploadReceiptFile(file);
+      setAttachmentUrl(url);
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -204,14 +252,13 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
     }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replyContent.trim()) return;
+  const handleSend = async () => {
+    if (!activeId || !replyContent.trim()) return;
     setSending(true);
     setFeedback(null);
     setModerationBanner(null);
     try {
-      const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(inquiryId)}/messages`, {
+      const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(activeId)}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -227,13 +274,10 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
       setAttachmentUrl(null);
       setQuotedTotal("");
       setQuotedDeposit("");
-      setShowQuote(false);
       sendTyping(false);
-      if (data.moderationWarning) {
-        setModerationBanner(data.moderationWarning);
-      }
-      await loadDetail(true);
-      scrollToBottom("smooth");
+      if (data.moderationWarning) setModerationBanner(data.moderationWarning);
+      await loadDetail(activeId, true);
+      loadList(true);
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -242,19 +286,15 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
   };
 
   const handleVerifyPayment = async (paymentId: string, action: "approve" | "reject") => {
+    if (!activeId) return;
     setBusyPaymentId(paymentId);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/payments/${paymentId}/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          rejectionReason: action === "reject" ? "Transfer not received" : undefined,
-        }),
+      await verifyPaymentTransfer({
+        paymentId,
+        action,
+        rejectionReason: action === "reject" ? "Transfer not received" : undefined,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Verification failed");
       setFeedback({
         type: "success",
         text:
@@ -262,7 +302,8 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
             ? "Confirmed Paid! Deal is confirmed and commission deducted from your wallet."
             : "Transfer reference rejected.",
       });
-      await loadDetail();
+      await loadDetail(activeId, true);
+      loadList(true);
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     } finally {
@@ -270,10 +311,11 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
     }
   };
 
-  const handleDeclineInquiry = async () => {
+  const handleDeclineLead = async () => {
+    if (!activeId) return;
     setFeedback(null);
     try {
-      const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(inquiryId)}`, {
+      const res = await fetch(`/api/vendor-inquiries/${encodeURIComponent(activeId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "declined" }),
@@ -281,244 +323,179 @@ export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to decline");
       setFeedback({ type: "success", text: "Inquiry marked as declined." });
-      await loadDetail();
+      await loadDetail(activeId, true);
+      loadList(true);
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message });
     }
   };
 
-  if (loading) {
-    return <LoadingSkeleton label="Loading inquiry thread…" rows={6} />;
-  }
+  const activeDetailInq = detail?.inquiry?.id === activeId ? detail.inquiry : null;
+  const messages = useMemo<MessengerMessage[]>(() => {
+    const raw = activeDetailInq && Array.isArray(detail?.messages) ? detail.messages : [];
+    return raw.map((m: any) => {
+      const isCustomer = m.senderId === activeDetailInq.customerId;
+      return {
+        id: m.id,
+        isPartnerSender: !isCustomer,
+        senderName: isCustomer ? activeDetailInq.customerName || "Customer" : "You",
+        content: m.content,
+        createdAt: m.createdAt,
+        isAutoReply: Boolean(m.isAutoReply),
+        quotedTotalEtb: m.quotedTotalEtb ?? null,
+        quotedDepositEtb: m.quotedDepositEtb ?? null,
+        attachmentUrl: m.attachmentUrl ?? null,
+        moderationFlagged: Boolean(m.moderationFlagged),
+      };
+    });
+  }, [activeDetailInq, detail]);
 
-  if (!detail?.inquiry) {
-    return (
-      <section className="card">
-        <h1>Inquiry not found</h1>
-        <Link className="btn btn-secondary" href="/vendor/inquiries">
-          <ArrowLeft size={15} /> Back to Inquiries
-        </Link>
-      </section>
-    );
-  }
+  const pendingPayments = useMemo<MessengerPendingPayment[]>(() => {
+    const raw = activeDetailInq && Array.isArray(detail?.payments) ? detail.payments : [];
+    return raw
+      .filter((p: any) => p.status === "pending_verification")
+      .map((p: any) => ({
+        id: p.id,
+        amountEtb: p.amountEtb,
+        provider: p.provider,
+        referenceCode: p.referenceCode,
+        agreedTotalEtb: p.agreedTotalEtb ?? null,
+        receiptImageUrl: p.receiptImageUrl ?? null,
+      }));
+  }, [activeDetailInq, detail]);
 
-  const inq = detail.inquiry;
-  const messages = Array.isArray(detail.messages) ? detail.messages : [];
-  const payments = Array.isArray(detail.payments) ? detail.payments : [];
-  const pendingPayments = payments.filter((p: any) => p.status === "pending_verification");
-  const isConfirmed = inq.status === "confirmed";
+  const isConfirmed = activeDetailInq?.status === "confirmed";
+  const remainingEtb = activeDetailInq?.agreedTotalEtb
+    ? Math.max(0, activeDetailInq.agreedTotalEtb - (activeDetailInq.amountPaidEtb || 0))
+    : 0;
+
+  const infoEventRows: MessengerInfoRow[] = activeDetailInq
+    ? [
+        { label: "Date", value: activeDetailInq.eventDate || "Flexible", tabular: true },
+        {
+          label: "Phone",
+          value: activeDetailInq.customerPhone ? (
+            <a className="vnd-inline-link" href={`tel:${activeDetailInq.customerPhone}`}>
+              {activeDetailInq.customerPhone}
+            </a>
+          ) : (
+            <span style={{ color: "var(--muted)" }}>Locked until paid</span>
+          ),
+        },
+      ]
+    : [];
+
+  const infoDealContent = activeDetailInq ? (
+    activeDetailInq.agreedTotalEtb ? (
+      <div className="msg-kv-list">
+        <div className="msg-kv-row">
+          <span className="msg-kv-label">Agreed Total</span>
+          <span className="msg-kv-value msg-tabular">
+            {formatETB(activeDetailInq.agreedTotalEtb, locale)}
+          </span>
+        </div>
+        <div className="msg-kv-row">
+          <span className="msg-kv-label">Paid</span>
+          <span className="msg-kv-value msg-tabular" style={{ color: "var(--success)" }}>
+            {formatETB(activeDetailInq.amountPaidEtb || 0, locale)}
+          </span>
+        </div>
+        <div className="msg-kv-row">
+          <span className="msg-kv-label">Remaining</span>
+          <span className="msg-kv-value msg-tabular">{formatETB(remainingEtb, locale)}</span>
+        </div>
+      </div>
+    ) : activeDetailInq.quotedTotalEtb ? (
+      <div className="msg-kv-list">
+        <div className="msg-kv-row">
+          <span className="msg-kv-label">Latest Quote</span>
+          <span className="msg-kv-value msg-tabular">
+            {formatETB(activeDetailInq.quotedTotalEtb, locale)}
+          </span>
+        </div>
+      </div>
+    ) : (
+      <p style={{ margin: 0, fontSize: "12.5px", color: "var(--muted)" }}>
+        No official quote sent yet.
+      </p>
+    )
+  ) : null;
 
   return (
-    <div className="page-stack vendor-content-page vendor-inquiry-detail-page">
-      <div className="breadcrumbs">
-        <Link href="/vendor/inquiries">{t("inquiries", locale)}</Link>
-        <span aria-hidden="true">/</span>
-        <span>{inq.customerName || inq.id.slice(0, 8)}</span>
-      </div>
-
-      {feedback && (
-        <div className={feedback.type === "error" ? "error-message" : "success-message"}>
-          {feedback.text}
-        </div>
-      )}
-
-      <section className="card" style={{ display: "grid", gap: "12px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <h1 style={{ margin: 0, fontSize: "20px" }}>{inq.customerName}</h1>
-              <StatusBadge status={inq.status} locale={locale} />
-            </div>
-            <p className="small-note" style={{ margin: "4px 0 0" }}>
-              Event Date: <strong>{inq.eventDate || "TBD"}</strong>
-              {inq.customerPhone ? ` · Phone: ${inq.customerPhone}` : " · Direct phone unlocks after Confirm Paid"}
-            </p>
-          </div>
-
-          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-            {inq.agreedTotalEtb ? (
-              <span className="pill" style={{ background: "var(--teal-soft)", color: "var(--teal-dark)", fontWeight: 700 }}>
-                Paid {formatETB(inq.amountPaidEtb || 0, locale)} · Remaining {formatETB(Math.max(0, inq.agreedTotalEtb - (inq.amountPaidEtb || 0)), locale)}
-              </span>
-            ) : null}
-            {!isConfirmed && inq.status !== "declined" && (
-              <button type="button" className="btn btn-secondary" onClick={handleDeclineInquiry}>
-                Decline Lead
-              </button>
-            )}
-          </div>
-        </div>
-
-      </section>
-
-      {moderationBanner && !isConfirmed && (
-        <div className="card" style={{ background: "#fffbeb", borderColor: "#f59e0b", display: "flex", gap: "8px", alignItems: "flex-start" }}>
-          <AlertTriangle size={16} style={{ color: "#b45309", flexShrink: 0, marginTop: "2px" }} />
-          <span style={{ fontSize: "13px", color: "#92400e" }}>{moderationBanner}</span>
-        </div>
-      )}
-
-      {pendingPayments.length > 0 && (
-        <section className="card" style={{ background: "#fffbeb", borderColor: "#fde68a", display: "grid", gap: "10px" }}>
-          <h2 style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
-            <Coins size={18} /> Pending Customer Transfers ({pendingPayments.length})
-          </h2>
-          {pendingPayments.map((p: any) => (
-            <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", padding: "10px", background: "#fff", borderRadius: "8px", border: "1px solid #fcd34d" }}>
-              <div>
-                <strong>{formatETB(p.amountEtb, locale)}</strong> ({String(p.provider).toUpperCase()}) · Ref:{" "}
-                <code>{p.referenceCode}</code> · Agreed Total: {formatETB(p.agreedTotalEtb ?? p.amountEtb, locale)}
-                {p.receiptImageUrl && (
-                  <>
-                    {" · "}
-                    <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" />
-                  </>
-                )}
-              </div>
-              <div style={{ display: "flex", gap: "6px" }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={busyPaymentId === p.id}
-                  onClick={() => handleVerifyPayment(p.id, "approve")}
-                >
-                  <CheckCircle2 size={14} /> Confirm Paid
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busyPaymentId === p.id}
-                  onClick={() => handleVerifyPayment(p.id, "reject")}
-                >
-                  <XCircle size={14} /> Reject
-                </button>
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
-
-      <section className="card" style={{ display: "grid", gap: "14px" }}>
-        <h2 style={{ margin: 0 }}>Conversation History ({messages.length})</h2>
-        <div
-          ref={messagesContainerRef}
-          onScroll={handleMessagesScroll}
-          style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "420px", overflowY: "auto" }}
-        >
-          {messages.map((m: any) => {
-            const isCustomerMsg = m.senderId === inq.customerId;
-            return (
-              <div
-                key={m.id}
-                style={{
-                  alignSelf: isCustomerMsg ? "flex-start" : "flex-end",
-                  maxWidth: "82%",
-                  background: isCustomerMsg ? "var(--paper)" : "var(--teal-soft)",
-                  border: `1px solid ${m.moderationFlagged ? "#f59e0b" : isCustomerMsg ? "var(--line)" : "var(--teal)"}`,
-                  borderRadius: "10px",
-                  padding: "10px 14px",
-                  display: "grid",
-                  gap: "6px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "11px", color: "var(--muted)" }}>
-                  <strong style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                    {isCustomerMsg ? inq.customerName : "You (Vendor)"}
-                    {m.isAutoReply && <AutoReplyBadge />}
-                  </strong>
-                  <span>{new Date(m.createdAt).toLocaleString()}</span>
-                </div>
-                <p style={{ margin: 0, fontSize: "14px", whiteSpace: "pre-wrap" }}>{m.content}</p>
-                {m.quotedTotalEtb && (
-                  <div style={{ padding: "6px 10px", borderRadius: "6px", background: "#fff", border: "1px solid var(--teal)", fontSize: "12px" }}>
-                    <strong>Official Price Quote:</strong> Total {formatETB(m.quotedTotalEtb, locale)}
-                    {m.quotedDepositEtb ? ` · Deposit ${formatETB(m.quotedDepositEtb, locale)}` : ""}
-                  </div>
-                )}
-                {m.attachmentUrl && (
-                  <ReceiptPreviewLink
-                    url={m.attachmentUrl}
-                    label="View Attachment"
-                    icon="paperclip"
-                    style={{ fontSize: "12px", fontWeight: 500 }}
-                  />
-                )}
-                {m.moderationFlagged && !isConfirmed && (
-                  <div style={{ fontSize: "11px", color: "#92400e", background: "#fffbeb", padding: "4px 8px", borderRadius: "4px", border: "1px solid #fde68a" }}>
-                    Partner Agreement Warning: Exchanging off-platform contact details before payment violates your Yabota Partner Agreement.
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {otherPartyTyping && (
-          <p style={{ margin: 0, fontSize: "12px", color: "var(--teal)", fontStyle: "italic" }}>
-            {inq.customerName || "Customer"} is typing…
-          </p>
-        )}
-
-        <form onSubmit={handleSendMessage} style={{ display: "grid", gap: "10px", borderTop: "1px solid var(--line)", paddingTop: "12px" }}>
-          {showQuote && (
-            <div className="form-grid-2col" style={{ padding: "10px", borderRadius: "8px", background: "var(--paper)", border: "1px solid var(--line)" }}>
-              <div>
-                <label className="label">Total Agreed Quote (ETB)</label>
-                <input
-                  type="number"
-                  className="field"
-                  value={quotedTotal}
-                  onChange={(e) => setQuotedTotal(e.target.value)}
-                  placeholder="e.g. 50000"
-                />
-              </div>
-              <div>
-                <label className="label">Requested Deposit (ETB)</label>
-                <input
-                  type="number"
-                  className="field"
-                  value={quotedDeposit}
-                  onChange={(e) => setQuotedDeposit(e.target.value)}
-                  placeholder="e.g. 15000"
-                />
-              </div>
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-            <input
-              className="field"
-              style={{ flex: 1, minWidth: "220px" }}
-              value={replyContent}
-              onChange={(e) => {
-                setReplyContent(e.target.value);
-                sendTyping(Boolean(e.target.value.trim()));
-              }}
-              onBlur={() => sendTyping(false)}
-              placeholder="Write a message or package proposal..."
-              required
-            />
-            <button type="button" className="btn btn-secondary" onClick={() => setShowQuote((v) => !v)}>
-              <Tag size={14} /> {showQuote ? "Hide Quote" : "Attach Quote"}
-            </button>
-            <label className="btn btn-secondary" style={{ cursor: "pointer" }}>
-              <Paperclip size={14} /> {uploadingAttachment ? "Uploading..." : attachmentUrl ? "Attached ✓" : "Attach"}
-              <input
-                type="file"
-                accept="image/*,application/pdf"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) handleUploadAttachment(f);
-                }}
-              />
-            </label>
-            <button type="submit" className="btn btn-primary" disabled={sending || uploadingAttachment}>
-              <Send size={14} /> {sending ? "Sending..." : "Send"}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+    <PartnerMessenger
+      locale={locale}
+      title={t("inquiries", locale)}
+      partnerName={vendor?.name}
+      threads={filteredThreads}
+      selectedThreadId={activeId}
+      onSelectThread={(id) => setSelectedId(id)}
+      filters={filters}
+      activeFilter={statusFilter}
+      onFilterChange={setStatusFilter}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      loadingList={loadingList}
+      emptyTitle="No customer inquiries yet"
+      emptyDescription="When event hosts message you from your public listing, conversations will open here."
+      faqConfig={
+        vendor?.id
+          ? {
+              partnerType: "vendor",
+              partnerId: vendor.id,
+              partnerName: vendor.name,
+              listingPriceRange: vendor.priceRange,
+            }
+          : null
+      }
+      initialFaqOpen={initialFaqOpen}
+      initialMobileChatOpen={Boolean(initialSelectedId)}
+      activeThread={activeThread}
+      messages={messages}
+      loadingMessages={loadingDetail}
+      feedback={feedback}
+      moderationBanner={moderationBanner}
+      hideModeration={isConfirmed}
+      pendingPayments={pendingPayments}
+      canVerifyPayments
+      busyPaymentId={busyPaymentId}
+      onVerifyPayment={handleVerifyPayment}
+      otherPartyTyping={otherPartyTyping}
+      quickReplies={VENDOR_QUICK_REPLIES}
+      moderationReminderText="Partner Agreement Warning: Exchanging off-platform contact details before payment violates your Addis Gathering Partner Agreement."
+      replyContent={replyContent}
+      setReplyContent={setReplyContent}
+      onTypingChange={sendTyping}
+      onSend={handleSend}
+      sending={sending}
+      canCompose
+      allowQuote
+      quotedTotalEtb={quotedTotal}
+      setQuotedTotalEtb={setQuotedTotal}
+      quotedDepositEtb={quotedDeposit}
+      setQuotedDepositEtb={setQuotedDeposit}
+      attachmentUrl={attachmentUrl}
+      onUploadAttachment={handleUploadAttachment}
+      onClearAttachment={() => setAttachmentUrl(null)}
+      uploadingAttachment={uploadingAttachment}
+      infoEventRows={infoEventRows}
+      infoBrief={activeDetailInq?.detail || null}
+      infoDealContent={infoDealContent}
+      infoActionsSlot={
+        activeDetailInq && !isConfirmed && activeDetailInq.status !== "declined" ? (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ width: "100%" }}
+            onClick={handleDeclineLead}
+          >
+            Decline Lead
+          </button>
+        ) : null
+      }
+    />
   );
+}
+
+export function VendorInquiryDetail({ inquiryId }: { inquiryId: string }) {
+  return <VendorInquiries initialSelectedId={inquiryId} />;
 }
