@@ -9,6 +9,7 @@ interface ListingPhotoMosaicProps {
   title: string;
   totalPhotoCount: number;
   onOpenPhoto: (url: string | null) => void;
+  fallbackSrc?: string;
 }
 
 export function ListingPhotoMosaic({
@@ -17,6 +18,7 @@ export function ListingPhotoMosaic({
   title,
   totalPhotoCount,
   onOpenPhoto,
+  fallbackSrc,
 }: ListingPhotoMosaicProps) {
   return (
     <div id="photos" ref={mosaicRef} className="vd-mosaic-wrap">
@@ -29,7 +31,19 @@ export function ListingPhotoMosaic({
             onClick={() => onOpenPhoto(url)}
             aria-label={`View ${title} photo ${idx + 1}`}
           >
-            <img src={url} alt={`${title} photo ${idx + 1}`} />
+            <img
+              src={url}
+              alt={`${title} photo ${idx + 1}`}
+              onError={
+                fallbackSrc
+                  ? (e) => {
+                      if (!e.currentTarget.src.endsWith(fallbackSrc)) {
+                        e.currentTarget.src = fallbackSrc;
+                      }
+                    }
+                  : undefined
+              }
+            />
           </button>
         ))}
       </div>

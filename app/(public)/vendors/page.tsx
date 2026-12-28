@@ -1,6 +1,13 @@
-import { CustomerVendorBrowser } from "@/components/VendorFlow";
+"use client";
 
-/** The public vendor directory uses the same browse surface as the venue directory. */
+import React, { Suspense } from "react";
+import { CustomerVendorBrowser } from "@/components/VendorFlow";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+
 export default function VendorsDirectoryPage() {
-  return <CustomerVendorBrowser />;
+  return (
+    <Suspense fallback={<LoadingSkeleton label="Loading vendor directory…" rows={6} />}>
+      <CustomerVendorBrowser />
+    </Suspense>
+  );
 }

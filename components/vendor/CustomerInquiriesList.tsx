@@ -1,178 +1,303 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link, useNavBase } from "@/lib/nav";
-import { MessageSquare } from "lucide-react";
-import { useChatSocket } from "@/lib/useChatSocket";
-import { useDemo } from "@/lib/store";
+import React from "react";
+import { CreditCard, ExternalLink } from "lucide-react";
+import { Link } from "@/lib/nav";
+import { ChatFaqChips } from "@/components/ChatFaqChips";
+import { PartnerMessenger } from "@/components/messenger/PartnerMessenger";
+import type { MessengerInfoRow } from "@/components/messenger/types";
 import { formatETB } from "@/lib/format";
-import { StatusBadge } from "@/components/StatusBadge";
-import { LoadingSkeleton } from "@/components/LoadingSkeleton";
-import { Heading, localCategory } from "./shared";
-import { inquiryHref, venueInquiryThreadId } from "@/lib/inquiry-links";
+import { useCustomerInquiries } from "./useCustomerInquiries";
+import { VenueCheckoutSlotPicker } from "./VenueCheckoutSlotPicker";
 
-interface CombinedThreadSummary {
-  threadId: string;
-  kind: "venue" | "vendor";
-  title: string;
-  subtitle: string;
-  status: string;
-  agreedTotalEtb?: number;
-  amountPaidEtb?: number;
-  quotedTotalEtb?: number | null;
-  updatedAt: string;
-  preview?: string | null;
-}
+export function CustomerInquiries({
+  initialSelectedId,
+}: {
+  initialSelectedId?: string;
+} = {}) {
+  const ci = useCustomerInquiries(initialSelectedId);
+  const {
+    locale,
+    isWeb,
+    isVenue,
+    hasMatchingDetail,
+    threadData,
+    activeBooking,
+    eventCompleted,
+    activeTitle,
+    requestStage,
+  } = ci;
 
-export function CustomerInquiries() {
-  const { locale } = useDemo();
-  const isWeb = useNavBase() === "";
-  const [loading, setLoading] = useState(true);
-  const [threads, setThreads] = useState<CombinedThreadSummary[]>([]);
-  const [query, setQuery] = useState("");
+  const agreedTotal = hasMatchingDetail
+    ? isVenue
+      ? Number(activeBooking?.agreedTotalEtb || activeBooking?.subtotalEtb || 0)
+      : Number(threadData.inquiry?.agreedTotalEtb || 0)
+    : 0;
+  const amountPaid = hasMatchingDetail
+    ? isVenue
+      ? Number(activeBooking?.amountPaidEtb || 0)
+      : Number(threadData.inquiry?.amountPaidEtb || 0)
+    : 0;
+  const directContact = hasMatchingDetail
+    ? isVenue
+      ? threadData.venueContact
+      : threadData.inquiry?.vendorPhone || threadData.inquiry?.vendorEmail
+        ? {
+            contactPhone: threadData.inquiry.vendorPhone,
+            contactEmail: threadData.inquiry.vendorEmail,
+          }
+        : null
+    : null;
+  const listingHref = hasMatchingDetail
+    ? isVenue && threadData.conversation?.venueId
+      ? `/venues/${threadData.conversation.venueId}`
+      : !isVenue && threadData.inquiry?.vendorId
+        ? `/vendors/${threadData.inquiry.vendorId}`
+        : null
+    : null;
 
-  const loadThreads = async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const [venueRes, vendorRes] = await Promise.all([
-        fetch("/api/inquiries"),
-        fetch("/api/vendor-inquiries?scope=customer"),
-      ]);
-      const venueData = venueRes.ok ? await venueRes.json() : [];
-      const vendorData = vendorRes.ok ? await vendorRes.json() : { inquiries: [] };
-
-      const vList: CombinedThreadSummary[] = (Array.isArray(venueData) ? venueData : []).map((c: any) => ({
-        threadId: venueInquiryThreadId(c.id),
-        kind: "venue",
-        title: c.venue?.name || c.subject || "Venue Inquiry",
-        subtitle: c.subject || "Venue Chat",
-        status: c.eventCompleted
-          ? "completed"
-          : c.bookingDecision === "declined"
-            ? "declined"
-            : c.status || "open",
-        updatedAt: c.updatedAt || c.createdAt,
-        preview: c.lastMessage?.content || null,
-      }));
-
-      const vendList: CombinedThreadSummary[] = (
-        Array.isArray(vendorData.inquiries) ? vendorData.inquiries : []
-      ).map((vi: any) => ({
-        threadId: vi.id,
-        kind: "vendor",
-        title: vi.vendorName || "Vendor",
-        subtitle: `${localCategory(vi.vendorCategory || "", locale)}${vi.eventDate ? ` · ${vi.eventDate}` : ""}`,
-        status: vi.status,
-        agreedTotalEtb: vi.agreedTotalEtb,
-        amountPaidEtb: vi.amountPaidEtb,
-        quotedTotalEtb: vi.quotedTotalEtb,
-        updatedAt: vi.updatedAt || vi.createdAt,
-        preview: vi.lastMessage?.content || vi.detail,
-      }));
-
-      const merged = [...vList, ...vendList].sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      );
-      setThreads(merged);
-    } catch {
-      // Keep existing threads on transient refresh failure
-    } finally {
-      if (!silent) setLoading(false);
+  const infoEventRows: MessengerInfoRow[] = [];
+  if (hasMatchingDetail) {
+    const evtDate = isVenue ? threadData.conversation?.eventDate : threadData.inquiry?.eventDate;
+    if (evtDate) infoEventRows.push({ label: "Event Date", value: evtDate, tabular: true });
+    if (requestStage) infoEventRows.push({ label: "Stage", value: requestStage.label });
+    if (directContact?.contactPhone) {
+      infoEventRows.push({
+        label: "Phone",
+        value: (
+          <a className="vnd-inline-link" href={`tel:${directContact.contactPhone}`}>
+            {directContact.contactPhone}
+          </a>
+        ),
+      });
     }
-  };
-
-  useEffect(() => {
-    loadThreads(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locale]);
-
-  useChatSocket({
-    enabled: isWeb,
-    onRefresh: () => {
-      loadThreads(true);
-    },
-  });
-
-  if (loading) {
-    return <LoadingSkeleton label="Loading your venue and vendor conversations…" rows={5} />;
+    if (directContact?.contactEmail) {
+      infoEventRows.push({ label: "Email", value: directContact.contactEmail });
+    }
   }
 
-  const visibleThreads = threads.filter((item) =>
-    `${item.title} ${item.subtitle} ${item.preview || ""} ${item.threadId}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase())
-  );
-
-  return (
-    <div className="page-stack">
-      <Heading
-        title="My Inquiries & Chats"
-        description="Negotiate dates and prices with venues and vendors, then click Proceed to Payment once agreed."
-      />
-
-      <label className="customer-inquiries-search">
-        <span className="label">Search chats or people</span>
-        <input
-          className="field"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search by venue, vendor, subject, or message"
-          aria-label="Search chats or people"
-        />
-      </label>
-
-      {threads.length === 0 ? (
-        <section className="card empty-state">
-          <MessageSquare size={28} style={{ opacity: 0.4 }} />
-          <h2>No inquiries yet</h2>
-          <p>Start an inquiry from any venue or vendor page to plan your event safely on Addis Gathering.</p>
-          <div className="form-actions">
-            <Link className="btn btn-primary" href="/venues">
-              Browse Venues
-            </Link>
-            <Link className="btn btn-secondary" href="/vendors">
-              Browse Vendors
-            </Link>
+  const infoDealContent = hasMatchingDetail ? (
+    <div className="msg-kv-list">
+      {agreedTotal > 0 ? (
+        <>
+          <div className="msg-kv-row">
+            <span className="msg-kv-label">Agreed Total</span>
+            <span className="msg-kv-value msg-tabular">{formatETB(agreedTotal, locale)}</span>
           </div>
-        </section>
+          <div className="msg-kv-row">
+            <span className="msg-kv-label">Paid</span>
+            <span className="msg-kv-value msg-tabular" style={{ color: "var(--success)" }}>
+              {formatETB(amountPaid, locale)}
+            </span>
+          </div>
+          <div className="msg-kv-row">
+            <span className="msg-kv-label">Remaining</span>
+            <span className="msg-kv-value msg-tabular">
+              {formatETB(Math.max(0, agreedTotal - amountPaid), locale)}
+            </span>
+          </div>
+        </>
       ) : (
-        <div className="stacked-list">
-          {visibleThreads.map((item) => (
-            <article className="card inquiry-row customer-inquiry-row" key={item.threadId}>
-              <div>
-                <p className="eyebrow">
-                  {item.kind === "venue" ? "Venue Chat" : "Vendor Chat"} · {item.subtitle}
-                </p>
-                <h2>{item.title}</h2>
-                {item.preview && <p style={{ margin: "4px 0" }}>{item.preview}</p>}
-                {item.agreedTotalEtb ? (
-                  <p className="small-note">
-                    Paid {formatETB(item.amountPaidEtb || 0, locale)} /{" "}
-                    {formatETB(item.agreedTotalEtb, locale)}
-                  </p>
-                ) : item.quotedTotalEtb ? (
-                  <p className="small-note">Quoted Total: {formatETB(item.quotedTotalEtb, locale)}</p>
-                ) : null}
-              </div>
-              <div
-                className="inquiry-row-side"
-                style={{ display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-end" }}
-              >
-                <StatusBadge status={item.status} locale={locale} />
-                <Link className="btn btn-primary" href={inquiryHref(item.threadId)}>
-                  Open Chat
-                </Link>
-              </div>
-            </article>
-          ))}
-          {visibleThreads.length === 0 && (
-            <section className="card empty-state">
-              <p className="muted">No chats or people match your search.</p>
-            </section>
-          )}
-        </div>
+        <p style={{ margin: 0, fontSize: "12.5px", color: "var(--muted)" }}>
+          {requestStage?.next || "Confirm a quote with the provider to proceed to payment."}
+        </p>
       )}
     </div>
+  ) : null;
+
+  const topBannerSlot =
+    hasMatchingDetail && eventCompleted && isVenue ? (
+      <div className="msg-banner is-success">
+        <div className="msg-banner-main">
+          <span>
+            <strong>Event completed.</strong> Planning another event with {activeTitle}? Start a
+            fresh inquiry thread so dates, quotes, and payment protection stay separate.
+          </span>
+        </div>
+        <Link
+          className="btn btn-secondary"
+          href={`/venues/${threadData.conversation.venueId}#venue-inquiry-box`}
+        >
+          New Event Inquiry
+        </Link>
+      </div>
+    ) : hasMatchingDetail && isVenue && ci.showSlotPicker && !activeBooking ? (
+      <VenueCheckoutSlotPicker
+        locale={locale}
+        halls={ci.venueCatalog.halls}
+        packages={ci.venueCatalog.packages}
+        slotHallId={ci.slotHallId}
+        setSlotHallId={ci.setSlotHallId}
+        slotPackageId={ci.slotPackageId}
+        setSlotPackageId={ci.setSlotPackageId}
+        slotDate={ci.slotDate}
+        setSlotDate={ci.setSlotDate}
+        slotGuests={ci.slotGuests}
+        setSlotGuests={ci.setSlotGuests}
+        slotStartHour={ci.slotStartHour}
+        setSlotStartHour={ci.setSlotStartHour}
+        slotEndHour={ci.slotEndHour}
+        setSlotEndHour={ci.setSlotEndHour}
+        holdingCheckout={ci.holdingCheckout}
+        onConfirm={() => void ci.handleVenueProceedToPayment()}
+        onCancel={() => ci.setShowSlotPicker(false)}
+      />
+    ) : null;
+
+  const paymentCta = hasMatchingDetail ? (
+    !isVenue ? (
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ width: "100%" }}
+        disabled={ci.holdingCheckout}
+        onClick={() => void ci.handleVendorProceedToPayment()}
+      >
+        <CreditCard size={14} aria-hidden="true" />{" "}
+        {ci.holdingCheckout ? "Preparing..." : "Proceed to Payment"}
+      </button>
+    ) : eventCompleted ? (
+      <Link
+        className="btn btn-primary"
+        style={{ width: "100%", justifyContent: "center" }}
+        href={`/venues/${threadData.conversation.venueId}#venue-inquiry-box`}
+      >
+        Start New Event Inquiry
+      </Link>
+    ) : activeBooking ? (
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ width: "100%" }}
+        disabled={ci.holdingCheckout}
+        onClick={() => void ci.handleVenueProceedToPayment(activeBooking.id)}
+      >
+        <CreditCard size={14} aria-hidden="true" />{" "}
+        {ci.holdingCheckout ? "Locking 30m Hold..." : "Proceed to Payment"}
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="btn btn-primary"
+        style={{ width: "100%" }}
+        onClick={() => ci.setShowSlotPicker((v) => !v)}
+      >
+        <CreditCard size={14} aria-hidden="true" />{" "}
+        {ci.showSlotPicker ? "Hide Slot Selector" : "Proceed to Payment"}
+      </button>
+    )
+  ) : null;
+
+  return (
+    <PartnerMessenger
+      locale={locale}
+      title="My Inquiries"
+      partnerName="You"
+      threads={ci.visibleThreads}
+      selectedThreadId={ci.activeThreadId}
+      onSelectThread={(threadId) => ci.setSelectedThreadId(threadId)}
+      filters={ci.filters}
+      activeFilter={ci.filter}
+      onFilterChange={ci.setFilter}
+      searchQuery={ci.searchQuery}
+      onSearchChange={ci.setSearchQuery}
+      loadingList={ci.loadingList}
+      emptyTitle="No inquiries yet"
+      emptyDescription="Start an inquiry from any venue or vendor page to plan your event safely on Addis Gathering."
+      emptyActionsSlot={
+        <>
+          <Link className="btn btn-primary" href="/venues">
+            Browse Venues
+          </Link>
+          <Link className="btn btn-secondary" href="/vendors">
+            Browse Vendors
+          </Link>
+        </>
+      }
+      initialMobileChatOpen={Boolean(initialSelectedId)}
+      activeThread={ci.activeThread}
+      messages={ci.messages}
+      loadingMessages={ci.loadingDetail}
+      headerSubtitle={
+        hasMatchingDetail
+          ? [
+              isVenue ? "Venue Chat" : "Vendor Chat",
+              isVenue ? threadData.conversation?.eventDate : threadData.inquiry?.eventDate,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined
+      }
+      topBannerSlot={topBannerSlot}
+      feedback={ci.feedback}
+      moderationBanner={ci.moderationBanner}
+      hideModeration={ci.isConfirmed}
+      pendingPayments={ci.pendingPayments}
+      canVerifyPayments={false}
+      renderPendingPaymentAction={(p) =>
+        !p.isDisputed ? (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={ci.disputingId === p.id}
+            onClick={() => void ci.handleDispute(p.id)}
+            style={{ fontSize: "12px" }}
+          >
+            {ci.disputingId === p.id ? "Escalating..." : "Dispute / Provider Hasn't Confirmed"}
+          </button>
+        ) : null
+      }
+      otherPartyTyping={isWeb && ci.otherPartyTyping}
+      moderationReminderText="Safety Notice: Addis Gathering is NOT liable for any financial loss that occurs from off-platform communication or direct external payments made outside Checkout."
+      composerAboveSlot={
+        ci.activeFaqs.length > 0 ? (
+          <ChatFaqChips
+            faqs={ci.activeFaqs}
+            label="Quick Questions (Instant Answer)"
+            disabled={ci.sending}
+            onSelect={ci.handleTapFaq}
+          />
+        ) : null
+      }
+      replyContent={ci.replyContent}
+      setReplyContent={ci.setReplyContent}
+      onTypingChange={isWeb ? ci.sendTyping : undefined}
+      onSend={ci.handleSendMessage}
+      sending={ci.sending}
+      canCompose
+      attachmentUrl={ci.attachmentUrl}
+      onUploadAttachment={ci.handleUploadAttachment}
+      onClearAttachment={() => ci.setAttachmentUrl(null)}
+      uploadingAttachment={ci.uploadingAttachment}
+      infoTitle="Booking & Payment"
+      infoIdBadgeText={isVenue ? "Venue Chat" : "Vendor Chat"}
+      infoEventRows={infoEventRows}
+      infoBrief={
+        hasMatchingDetail
+          ? isVenue
+            ? threadData.conversation?.subject || null
+            : threadData.inquiry?.detail || null
+          : null
+      }
+      infoDealContent={infoDealContent}
+      infoActionsSlot={
+        <>
+          {paymentCta}
+          {listingHref && (
+            <Link
+              className="btn btn-secondary"
+              style={{ width: "100%", justifyContent: "center" }}
+              href={listingHref}
+            >
+              <ExternalLink size={14} aria-hidden="true" /> View Listing
+            </Link>
+          )}
+        </>
+      }
+    />
   );
+}
+
+export function CustomerInquiryDetail({ inquiryId }: { inquiryId: string }) {
+  return <CustomerInquiries initialSelectedId={inquiryId} />;
 }

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useChatSocket } from "@/lib/useChatSocket";
+import { uploadReceiptFile, verifyPaymentTransfer } from "@/lib/client-payments";
 import type { InquiryItem, InquiryMessageItem, ManagerSectionKey } from "../types";
 import type { ManagerStatusMessage } from "../useManagerWorkspace";
 
@@ -202,12 +203,8 @@ export function useManagerInquiries({
   const handleUploadInquiryAttachment = async (file: File) => {
     setUploadingInquiryAttachment(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads/receipt", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-      setInquiryAttachmentUrl(data.url);
+      const url = await uploadReceiptFile(file);
+      setInquiryAttachmentUrl(url);
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message || "Attachment upload failed" });
     } finally {
@@ -219,17 +216,12 @@ export function useManagerInquiries({
     setInquiryBusyPaymentId(paymentId);
     setStatusMessage(null);
     try {
-      const res = await fetch(`/api/payments/${paymentId}/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          rejectionReason:
-            action === "reject" ? "Transfer not confirmed in venue account" : undefined,
-        }),
+      await verifyPaymentTransfer({
+        paymentId,
+        action,
+        rejectionReason:
+          action === "reject" ? "Transfer not confirmed in venue account" : undefined,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to verify payment");
       setStatusMessage({
         type: "success",
         text:

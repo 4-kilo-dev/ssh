@@ -1,9 +1,17 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import "@/app/styles/checkout-flow.css";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter } from "@/lib/nav";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Check, MapPin } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Copy,
+  MapPin,
+  ShieldCheck,
+} from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
@@ -12,7 +20,6 @@ import { FormState, type FormStatus } from "@/components/StatePatterns";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { venueImage } from "@/lib/images";
-import { PageHeading } from "./shared";
 import { inquiryHref, parseInquiryThreadId, venueInquiryReceiptHref } from "@/lib/inquiry-links";
 import { type PublicAvailabilityDay, readHallFree } from "./VenueDetails";
 
@@ -32,6 +39,47 @@ interface ServerPackage {
   priceEtb: number;
   description?: string | null;
   pricingModel?: "flat" | "per_guest";
+}
+
+type SlotKey = "full_day" | "morning" | "evening";
+
+const SLOT_OPTIONS: ReadonlyArray<{
+  key: SlotKey;
+  label: string;
+  window: string;
+  fullLabel: string;
+}> = [
+  {
+    key: "full_day",
+    label: "Full Day",
+    window: "09:00 – 22:00",
+    fullLabel: "Full Day (09:00 – 22:00)",
+  },
+  {
+    key: "morning",
+    label: "Morning",
+    window: "08:00 – 13:00",
+    fullLabel: "Morning (08:00 – 13:00)",
+  },
+  {
+    key: "evening",
+    label: "Evening",
+    window: "15:00 – 22:00",
+    fullLabel: "Evening (15:00 – 22:00)",
+  },
+];
+
+function parseInitialSlot(raw: string | null): SlotKey {
+  if (raw === "morning") return "morning";
+  if (raw === "evening") return "evening";
+  return "full_day";
+}
+
+function slotRateForHall(hall: ServerHall | null, slot: SlotKey): number {
+  if (!hall) return 0;
+  if (slot === "morning" && hall.morningPriceEtb) return hall.morningPriceEtb;
+  if (slot === "evening" && hall.eveningPriceEtb) return hall.eveningPriceEtb;
+  return hall.pricePerDayEtb || 0;
 }
 
 function newSubmissionId(): string {
@@ -55,13 +103,14 @@ export function BookingRequestForm() {
   const [halls, setHalls] = useState<ServerHall[]>([]);
   const [packages, setPackages] = useState<ServerPackage[]>([]);
   const [selectedHallId, setSelectedHallId] = useState("");
-  const [timeSlot, setTimeSlot] = useState<"full_day" | "morning" | "evening">("full_day");
+  const [timeSlot, setTimeSlot] = useState<SlotKey>(() => parseInitialSlot(params.get("slot")));
+  const [availabilityDays, setAvailabilityDays] = useState<PublicAvailabilityDay[]>([]);
   const [heldDates, setHeldDates] = useState<string[]>([]);
   const [venueLoading, setVenueLoading] = useState(true);
 
   const [customerName, setCustomerName] = useState(account?.name || "");
   const [eventDate, setEventDate] = useState(params.get("date") || "");
-  const [guests, setGuests] = useState("");
+  const [guests, setGuests] = useState(params.get("guests") || "");
   const [packageName, setPackageName] = useState(params.get("package") || "");
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
@@ -69,6 +118,7 @@ export function BookingRequestForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const submission = useRef<{ fingerprint: string; id: string } | null>(null);
   const submitting = useRef(false);
+  const todayKey = new Date().toISOString().slice(0, 10);
 
   useEffect(() => {
     if (account?.name && !customerName) {
@@ -91,7 +141,7 @@ export function BookingRequestForm() {
     setVenueLoading(true);
     const fromDate = new Date().toISOString().slice(0, 10);
     const toDateObj = new Date();
-    toDateObj.setDate(toDateObj.getDate() + 60);
+    toDateObj.setDate(toDateObj.getDate() + 90);
     const toDate = toDateObj.toISOString().slice(0, 10);
 
     Promise.all([
@@ -120,11 +170,14 @@ export function BookingRequestForm() {
             setSelectedHallId(matchedPkg.hallId);
           } else if (nextHalls[0]) {
             setSelectedHallId(nextHalls[0].id);
+          } else {
+            setSelectedHallId("");
           }
         }
         if (aRes.ok) {
           const aData = await aRes.json();
           const days: PublicAvailabilityDay[] = Array.isArray(aData.days) ? aData.days : [];
+          setAvailabilityDays(days);
           setHeldDates(
             days
               .filter(
@@ -170,21 +223,34 @@ export function BookingRequestForm() {
       }
     : catalogVenue;
 
+  const chosenHall = halls.find((h) => h.id === selectedHallId) || halls[0] || null;
+
+  const selectedDayHallFree = useMemo(() => {
+    if (!eventDate || !chosenHall) return null;
+    const day = availabilityDays.find((d) => d.date === eventDate);
+    const hallEntry = day?.halls?.find((h) => h.hallId === chosenHall.id);
+    if (!hallEntry) return null;
+    return readHallFree(hallEntry);
+  }, [availabilityDays, eventDate, chosenHall]);
+
   if (venueLoading && !venue) {
     return <LoadingSkeleton label="Loading booking form…" rows={7} />;
   }
 
   if (!venue) {
     return (
-      <div className="page-stack narrow-form">
-        <section className="card not-found" style={{ textAlign: "center", padding: "48px 24px" }}>
-          <h2>Select a venue first</h2>
-          <p className="muted" style={{ marginBottom: "20px" }}>
-            Choose a venue from the directory to begin your booking request.
-          </p>
-          <Link className="btn btn-primary" href="/venues">
-            Browse Venues
-          </Link>
+      <div className="chk-page">
+        <section className="chk-receipt-card">
+          <div className="chk-receipt-icon is-warning" aria-hidden="true">
+            <AlertTriangle size={26} />
+          </div>
+          <h1>Select a venue first</h1>
+          <p>Choose a venue from the directory to begin your booking request.</p>
+          <div className="chk-receipt-actions">
+            <Link className="btn btn-primary" href="/venues">
+              Browse Venues
+            </Link>
+          </div>
         </section>
       </div>
     );
@@ -206,19 +272,14 @@ export function BookingRequestForm() {
 
   const chosenPackage =
     packageOptions.find((item) => item.name === packageName) || packageOptions[0];
-  const chosenHall = halls.find((h) => h.id === selectedHallId) || halls[0] || null;
   const maxGuests = chosenHall?.capacity || venue.capacity || 1000;
   const guestCountNum = Math.max(0, Number(guests) || 0);
   const basePackagePrice =
     chosenPackage.priceEtb > 0
       ? chosenPackage.priceEtb
       : chosenHall
-      ? timeSlot === "morning" && chosenHall.morningPriceEtb
-        ? chosenHall.morningPriceEtb
-        : timeSlot === "evening" && chosenHall.eveningPriceEtb
-        ? chosenHall.eveningPriceEtb
-        : chosenHall.pricePerDayEtb
-      : venue.price;
+        ? slotRateForHall(chosenHall, timeSlot)
+        : venue.price;
   const estimatedTotal =
     chosenPackage.pricingModel === "per_guest"
       ? basePackagePrice * Math.max(1, guestCountNum)
@@ -229,8 +290,19 @@ export function BookingRequestForm() {
     estimatedTotal <= 0
       ? 0
       : depositType === "fixed"
-      ? Math.min(estimatedTotal, Math.max(0, depositValue))
-      : Math.round((estimatedTotal * Math.min(100, Math.max(0, depositValue))) / 100);
+        ? Math.min(estimatedTotal, Math.max(0, depositValue))
+        : Math.round((estimatedTotal * Math.min(100, Math.max(0, depositValue))) / 100);
+  const estimatedBalance = Math.max(0, estimatedTotal - estimatedDeposit);
+
+  const selectedSlotIsFree = selectedDayHallFree
+    ? timeSlot === "morning"
+      ? selectedDayHallFree.morning
+      : timeSlot === "evening"
+        ? selectedDayHallFree.evening
+        : selectedDayHallFree.fullDay
+    : null;
+
+  const chosenSlotOption = SLOT_OPTIONS.find((s) => s.key === timeSlot) || SLOT_OPTIONS[0];
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -239,7 +311,13 @@ export function BookingRequestForm() {
     if (!customerName.trim()) next.customer = t("enterName", locale);
     if (!eventDate) next.date = t("dateRequired", locale);
     else if (eventDate < new Date().toISOString().slice(0, 10)) next.date = t("futureDate", locale);
-    else if (heldDates.includes(eventDate)) next.date = t("dateError", locale);
+    else if (selectedDayHallFree) {
+      if (selectedSlotIsFree === false) {
+        next.date = `${chosenHall?.name || "This hall"} is booked for ${chosenSlotOption.label} on this date.`;
+      }
+    } else if (heldDates.includes(eventDate)) {
+      next.date = t("dateError", locale);
+    }
     const guestCount = Number(guests);
     if (!guests || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuests) {
       next.guests = `Enter between 1 and ${maxGuests} guests`;
@@ -252,20 +330,13 @@ export function BookingRequestForm() {
       return;
     }
 
-    const slotLabel =
-      timeSlot === "morning"
-        ? "Morning (08:00 – 13:00)"
-        : timeSlot === "evening"
-        ? "Evening (15:00 – 22:00)"
-        : "Full Day (09:00 – 22:00)";
-
     const summaryLines = [
       "Booking Request Details:",
       `• Venue: ${venue.name} (${venue.area})`,
       `• Full name: ${customerName.trim()}`,
       `• Event date: ${eventDate}`,
       `• Hall / Space: ${chosenHall!.name}`,
-      `• Time Slot: ${slotLabel}`,
+      `• Time Slot: ${chosenSlotOption.fullLabel}`,
       `• Guests: ${guestCount}`,
       `• Package: ${chosenPackage.name}`,
       `• Estimated Amount: ${formatETB(estimatedTotal, locale)}`,
@@ -304,7 +375,11 @@ export function BookingRequestForm() {
         );
       }
 
-      if (typeof data.id !== "string" || !data.id) throw new Error("The request receipt could not be loaded. Check My inquiries before submitting again.");
+      if (typeof data.id !== "string" || !data.id) {
+        throw new Error(
+          "The request receipt could not be loaded. Check My inquiries before submitting again."
+        );
+      }
       setStatus("success");
       router.replace(venueInquiryReceiptHref(data.id));
     } catch (err) {
@@ -314,23 +389,58 @@ export function BookingRequestForm() {
         err instanceof TypeError
           ? "Unable to connect. Check your internet connection and try again."
           : err instanceof Error
-          ? err.message
-          : "Unable to submit booking"
+            ? err.message
+            : "Unable to submit booking"
       );
     }
   }
 
   return (
-    <div className="page-stack narrow-form">
-      <PageHeading title={t("bookingRequest", locale)} description={venue.name} />
-      <div className="booking-layout">
+    <div className="chk-page">
+      <div className="chk-breadcrumbs">
+        <Link href="/venues">{t("venues", locale)}</Link>
+        <span aria-hidden="true">/</span>
+        <Link href={`/venues/${venue.id}`}>{venue.name}</Link>
+        <span aria-hidden="true">/</span>
+        <span>{t("bookingRequest", locale)}</span>
+      </div>
+
+      <header className="chk-head">
+        <div className="chk-head-copy">
+          <h1>{t("bookingRequest", locale)}</h1>
+          <p>{venue.name} · {venue.area}, Addis Ababa</p>
+        </div>
+      </header>
+
+      <div className="chk-steps" aria-label="Booking progress">
+        <span className="chk-step is-active">
+          <span className="chk-step-num">1</span>
+          <span>Event &amp; Space</span>
+        </span>
+        <span className="chk-step-sep" aria-hidden="true" />
+        <span className="chk-step">
+          <span className="chk-step-num">2</span>
+          <span>Venue Confirms in Chat</span>
+        </span>
+        <span className="chk-step-sep" aria-hidden="true" />
+        <span className="chk-step">
+          <span className="chk-step-num">3</span>
+          <span>Deposit Locks Date</span>
+        </span>
+      </div>
+
+      <div className="chk-layout">
         <FormState status={status} locale={locale} message={message}>
-          <form className="card form-card" onSubmit={onSubmit} noValidate>
-            <div className="form-section">
-              <h2>{t("eventDetails", locale)}</h2>
-              <div className="form-grid-2col">
+          <form className="chk-card" onSubmit={onSubmit} noValidate>
+            <section className="chk-section">
+              <div className="chk-section-head">
+                <h2>1. Space &amp; schedule</h2>
+                <p>Pick your preferred hall, date, and event time window.</p>
+              </div>
+
+              <div className="chk-field-grid">
                 {venues.length > 1 && (
-                  <div className="form-grid-full">
+                  <div className="chk-field-full">
                     <label className="label" htmlFor="booking-venue">
                       {t("venue", locale)}
                     </label>
@@ -350,23 +460,6 @@ export function BookingRequestForm() {
                 )}
 
                 <div>
-                  <label className="label" htmlFor="booking-customer">
-                    {t("fullName", locale)} <span aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id="booking-customer"
-                    className={`field ${errors.customer ? "field-error" : ""}`}
-                    value={customerName}
-                    onChange={(e) => {
-                      setCustomerName(e.target.value);
-                      setErrors((v) => ({ ...v, customer: "" }));
-                    }}
-                    aria-invalid={Boolean(errors.customer)}
-                  />
-                  {errors.customer && <p className="field-error-text">{errors.customer}</p>}
-                </div>
-
-                <div>
                   <label className="label" htmlFor="booking-date">
                     {t("eventDateLabel", locale)} <span aria-hidden="true">*</span>
                   </label>
@@ -374,7 +467,7 @@ export function BookingRequestForm() {
                     id="booking-date"
                     className={`field ${errors.date ? "field-error" : ""}`}
                     type="date"
-                    min={new Date().toISOString().slice(0, 10)}
+                    min={todayKey}
                     value={eventDate}
                     onChange={(e) => {
                       setEventDate(e.target.value);
@@ -382,6 +475,18 @@ export function BookingRequestForm() {
                     }}
                     aria-invalid={Boolean(errors.date)}
                   />
+                  {eventDate && selectedDayHallFree && (
+                    <span
+                      className={`chk-avail-pill ${selectedSlotIsFree ? "is-open" : "is-booked"}`}
+                    >
+                      {selectedSlotIsFree
+                        ? `${chosenHall?.name || "Hall"} · ${chosenSlotOption.label} available`
+                        : `${chosenHall?.name || "Hall"} · ${chosenSlotOption.label} booked`}
+                    </span>
+                  )}
+                  {eventDate && !selectedDayHallFree && heldDates.includes(eventDate) && (
+                    <span className="chk-avail-pill is-booked">Date fully booked</span>
+                  )}
                   {errors.date && <p className="field-error-text">{errors.date}</p>}
                 </div>
 
@@ -401,30 +506,62 @@ export function BookingRequestForm() {
                     >
                       {halls.map((h) => (
                         <option key={h.id} value={h.id}>
-                          {h.name} (up to {h.capacity} guests)
+                          {h.name} (up to {formatNumber(h.capacity, locale)} guests)
                         </option>
                       ))}
                     </select>
                     {errors.hall && <p className="field-error-text">{errors.hall}</p>}
                   </div>
                 )}
+              </div>
 
-                <div>
-                  <label className="label" htmlFor="booking-slot">
-                    Time Slot
-                  </label>
-                  <select
-                    id="booking-slot"
-                    className="field"
-                    value={timeSlot}
-                    onChange={(e) => setTimeSlot(e.target.value as "full_day" | "morning" | "evening")}
-                  >
-                    <option value="full_day">Full Day (09:00 – 22:00)</option>
-                    <option value="morning">Morning (08:00 – 13:00)</option>
-                    <option value="evening">Evening (15:00 – 22:00)</option>
-                  </select>
+              <div>
+                <span className="label">Time Slot</span>
+                <div className="chk-slot-grid" role="radiogroup" aria-label="Time slot">
+                  {SLOT_OPTIONS.map((slot) => {
+                    const isActive = timeSlot === slot.key;
+                    const slotRate = slotRateForHall(chosenHall, slot.key);
+                    const slotFree = selectedDayHallFree
+                      ? slot.key === "morning"
+                        ? selectedDayHallFree.morning
+                        : slot.key === "evening"
+                          ? selectedDayHallFree.evening
+                          : selectedDayHallFree.fullDay
+                      : true;
+                    return (
+                      <button
+                        key={slot.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        className={`chk-slot-card ${isActive ? "is-active" : ""} ${!slotFree ? "is-unavailable" : ""}`}
+                        onClick={() => {
+                          setTimeSlot(slot.key);
+                          setErrors((v) => ({ ...v, date: "" }));
+                        }}
+                      >
+                        <div className="chk-slot-top">
+                          <span className="chk-slot-title">{slot.label}</span>
+                          {!slotFree && <span className="chk-slot-status">Booked</span>}
+                        </div>
+                        <span className="chk-slot-time">{slot.window}</span>
+                        {slotRate > 0 && (
+                          <span className="chk-slot-price">{formatETB(slotRate, locale)}</span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+            </section>
 
+            <section className="chk-section">
+              <div className="chk-section-head">
+                <h2>2. Package &amp; guests</h2>
+                <p>Select a package to preview the estimated total and deposit.</p>
+              </div>
+
+              <div className="chk-field-grid">
                 <div>
                   <label className="label" htmlFor="booking-guests">
                     {t("guestLabel", locale)} <span aria-hidden="true">*</span>
@@ -435,6 +572,7 @@ export function BookingRequestForm() {
                     type="number"
                     min="1"
                     max={maxGuests}
+                    placeholder={`Up to ${maxGuests}`}
                     value={guests}
                     onChange={(e) => {
                       setGuests(e.target.value);
@@ -442,31 +580,77 @@ export function BookingRequestForm() {
                     }}
                     aria-invalid={Boolean(errors.guests)}
                   />
+                  <p className="chk-field-hint">
+                    Max {formatNumber(maxGuests, locale)} guests for {chosenHall?.name || venue.name}
+                  </p>
                   {errors.guests && <p className="field-error-text">{errors.guests}</p>}
                 </div>
+              </div>
 
-                <div>
-                  <label className="label" htmlFor="booking-package">
-                    {t("package", locale)} <span aria-hidden="true">*</span>
-                  </label>
-                  <select
-                    id="booking-package"
-                    className="field"
-                    value={chosenPackage.name}
-                    onChange={(e) => setPackageName(e.target.value)}
-                  >
-                    {packageOptions.map((item) => (
-                      <option key={item.id || item.name} value={item.name}>
-                        {item.name} —{" "}
+              <div className="chk-pkg-grid" role="radiogroup" aria-label={t("package", locale)}>
+                {packageOptions.map((item) => {
+                  const isActive = chosenPackage.name === item.name;
+                  const scopedHall = item.hallId ? halls.find((h) => h.id === item.hallId) : null;
+                  return (
+                    <button
+                      key={item.id || item.name}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      className={`chk-pkg-card ${isActive ? "is-active" : ""}`}
+                      onClick={() => {
+                        setPackageName(item.name);
+                        if (item.hallId && halls.some((h) => h.id === item.hallId)) {
+                          setSelectedHallId(item.hallId);
+                        }
+                      }}
+                    >
+                      <div className="chk-pkg-head">
+                        <div>
+                          <div className="chk-pkg-name">{item.name}</div>
+                          {scopedHall && <span className="chk-pkg-scope">{scopedHall.name}</span>}
+                        </div>
+                        <span className="chk-pkg-check" aria-hidden="true">
+                          {isActive && <Check size={12} />}
+                        </span>
+                      </div>
+                      {item.description && <p className="chk-pkg-desc">{item.description}</p>}
+                      <div className="chk-pkg-price">
                         {item.priceEtb > 0
                           ? `${formatETB(item.priceEtb, locale)}${item.pricingModel === "per_guest" ? " / guest" : ""}`
                           : "Custom Quote"}
-                      </option>
-                    ))}
-                  </select>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="chk-section">
+              <div className="chk-section-head">
+                <h2>3. Contact &amp; event notes</h2>
+                <p>Share any seating, catering, or timing preferences for the venue team.</p>
+              </div>
+
+              <div className="chk-field-grid">
+                <div className="chk-field-full">
+                  <label className="label" htmlFor="booking-customer">
+                    {t("fullName", locale)} <span aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="booking-customer"
+                    className={`field ${errors.customer ? "field-error" : ""}`}
+                    value={customerName}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      setErrors((v) => ({ ...v, customer: "" }));
+                    }}
+                    aria-invalid={Boolean(errors.customer)}
+                  />
+                  {errors.customer && <p className="field-error-text">{errors.customer}</p>}
                 </div>
 
-                <div className="form-grid-full">
+                <div className="chk-field-full">
                   <label className="label" htmlFor="booking-notes">
                     {t("notes", locale)}
                   </label>
@@ -479,61 +663,86 @@ export function BookingRequestForm() {
                   />
                 </div>
               </div>
-            </div>
-            <div className="form-actions">
-              <Link className="btn btn-secondary" href={`/venues/${venue.id}`}>
-                {t("cancel", locale)}
-              </Link>
-              <button
-                className="btn btn-primary"
-                type="submit"
-                data-tg-primary
-                disabled={status === "loading"}
-              >
-                {status === "loading" ? t("saving", locale) : t("submit", locale)}{" "}
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            </div>
-            <p className="muted">{t("dateRule", locale)}</p>
+
+              <div className="chk-actions">
+                <Link className="btn btn-secondary" href={`/venues/${venue.id}`}>
+                  {t("cancel", locale)}
+                </Link>
+                <button
+                  className="btn btn-primary"
+                  type="submit"
+                  data-tg-primary
+                  disabled={status === "loading"}
+                >
+                  {status === "loading" ? t("saving", locale) : t("submit", locale)}{" "}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </section>
           </form>
         </FormState>
-        <aside className="card booking-summary">
-          <h2>{t("bookingSummary", locale)}</h2>
-          <img className="summary-image" src={venue.photos?.[0] || venueImage(venue)} alt={`${venue.area} venue`} />
-          <h3>{venue.name}</h3>
-          <p>
-            <MapPin size={15} aria-hidden="true" />
-            {venue.area}
-          </p>
-          <dl>
-            <div>
-              <dt>{t("package", locale)}</dt>
-              <dd>{chosenPackage.name}</dd>
-            </div>
+
+        <aside className="chk-summary" aria-label={t("bookingSummary", locale)}>
+          <img
+            className="chk-summary-image"
+            src={venue.photos?.[0] || venueImage(venue)}
+            alt={`${venue.name} in ${venue.area}`}
+          />
+          <div className="chk-summary-head">
+            <span className="chk-summary-pill">
+              <ShieldCheck size={12} aria-hidden="true" />
+              Direct venue request
+            </span>
+            <h2>{venue.name}</h2>
+            <p className="chk-summary-loc">
+              <MapPin size={14} aria-hidden="true" />
+              {venue.area}, Addis Ababa
+            </p>
+          </div>
+
+          <dl className="chk-ledger">
             {chosenHall && (
-              <div>
+              <div className="chk-ledger-row is-text">
                 <dt>Hall</dt>
                 <dd>{chosenHall.name}</dd>
               </div>
             )}
-            <div>
+            <div className="chk-ledger-row is-text">
+              <dt>Time slot</dt>
+              <dd>{chosenSlotOption.label}</dd>
+            </div>
+            <div className="chk-ledger-row is-text">
               <dt>{t("date", locale)}</dt>
               <dd>{eventDate ? formatDate(eventDate, locale) : "—"}</dd>
             </div>
-            <div>
+            <div className="chk-ledger-row">
               <dt>{t("guests", locale)}</dt>
-              <dd>{guests || "—"}</dd>
+              <dd>{guests ? formatNumber(guestCountNum, locale) : "—"}</dd>
             </div>
-            <div>
-              <dt>{t("amount", locale)}</dt>
+            <div className="chk-ledger-row is-text">
+              <dt>{t("package", locale)}</dt>
+              <dd>{chosenPackage.name}</dd>
+            </div>
+            <div className="chk-ledger-row">
+              <dt>Estimated total</dt>
               <dd>{estimatedTotal > 0 ? formatETB(estimatedTotal, locale) : "Custom Quote"}</dd>
             </div>
-            <div>
+            <div className="chk-ledger-row is-total">
               <dt>{t("depositDue", locale)}</dt>
               <dd>{estimatedDeposit > 0 ? formatETB(estimatedDeposit, locale) : "—"}</dd>
             </div>
+            {estimatedBalance > 0 && (
+              <div className="chk-ledger-row">
+                <dt>Balance due later</dt>
+                <dd>{formatETB(estimatedBalance, locale)}</dd>
+              </div>
+            )}
           </dl>
-          <p className="muted">{t("dateRule", locale)}</p>
+
+          <p className="chk-summary-note">
+            No payment charged today — the venue reviews and confirms availability in chat first.{" "}
+            {t("dateRule", locale)}
+          </p>
         </aside>
       </div>
     </div>
@@ -544,49 +753,122 @@ function VenueInquiryReceipt({ threadId }: { threadId: string }) {
   const { locale } = useDemo();
   const { id, kind } = parseInquiryThreadId(threadId);
   const [receipt, setReceipt] = useState<{
-    venue?: { name?: string }
-    subject?: string | null
-    eventDate?: string | null
-    guestCount?: number
+    venue?: { name?: string };
+    subject?: string | null;
+    eventDate?: string | null;
+    guestCount?: number;
   } | null>(null);
   const [unavailable, setUnavailable] = useState(kind !== "venue" || !id);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   useEffect(() => {
-    if (kind !== "venue" || !id) { setUnavailable(true); return; }
+    if (kind !== "venue" || !id) {
+      setUnavailable(true);
+      return;
+    }
     const controller = new AbortController();
-    fetch(`/api/inquiries/${encodeURIComponent(id)}`, { signal: controller.signal, cache: "no-store" })
-      .then((response) => response.ok ? response.json() : null)
+    fetch(`/api/inquiries/${encodeURIComponent(id)}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (controller.signal.aborted) return;
         if (data?.conversation) setReceipt(data.conversation);
         else setUnavailable(true);
       })
-      .catch(() => { if (!controller.signal.aborted) setUnavailable(true); });
+      .catch(() => {
+        if (!controller.signal.aborted) setUnavailable(true);
+      });
     return () => controller.abort();
   }, [id, kind]);
 
-  return <div className="page-stack narrow-form">
-    {!unavailable && <div className="success-hero">
-      <span className="success-mark"><Check size={25} aria-hidden="true" /></span>
-      <p className="eyebrow">Booking request receipt</p>
-      <h1>Booking request sent</h1>
-      <p>Your request was sent to the venue. Follow the conversation for a response.</p>
-    </div>}
-    <section className="card booking-summary">
-      {unavailable ? <h1>Receipt unavailable</h1> : <h2>Request receipt</h2>}
-      {id && <p>Reference: {id}</p>}
-      {receipt && <dl>
-        <div><dt>{t("venue", locale)}</dt><dd>{receipt.venue?.name || receipt.subject || "Venue"}</dd></div>
-        {receipt.eventDate && <div><dt>{t("date", locale)}</dt><dd>{formatDate(receipt.eventDate, locale)}</dd></div>}
-        {typeof receipt.guestCount === "number" && receipt.guestCount > 0 && <div><dt>{t("guests", locale)}</dt><dd>{formatNumber(receipt.guestCount, locale)}</dd></div>}
-      </dl>}
-      {unavailable && <p className="muted" role="status">Receipt details could not be loaded. Check My inquiries for your request before submitting again.</p>}
-      <div className="form-actions">
-        {kind === "venue" && id && !unavailable && <Link className="btn btn-primary" href={inquiryHref(threadId)}>Open Chat <ArrowRight size={16} aria-hidden="true" /></Link>}
-        <Link className="btn btn-secondary" href="/my-inquiries">My inquiries</Link>
-      </div>
-    </section>
-  </div>;
+  const handleCopyRef = async () => {
+    if (!id) return;
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedRef(true);
+      window.setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      setCopiedRef(false);
+    }
+  };
+
+  return (
+    <div className="chk-page">
+      <section className="chk-receipt-card">
+        <div
+          className={`chk-receipt-icon ${unavailable ? "is-danger" : "is-success"}`}
+          aria-hidden="true"
+        >
+          {unavailable ? <AlertTriangle size={26} /> : <Check size={28} />}
+        </div>
+
+        {unavailable ? (
+          <h1>Receipt unavailable</h1>
+        ) : (
+          <>
+            <p className="eyebrow">Booking request receipt</p>
+            <h1>Booking request sent</h1>
+            <p>Your request was sent to the venue. Follow the conversation for a response.</p>
+          </>
+        )}
+
+        {id && (
+          <div className="chk-ref-pill">
+            <span>Reference: {id}</span>
+            <button
+              type="button"
+              className="chk-copy-btn"
+              onClick={handleCopyRef}
+              aria-label="Copy reference"
+            >
+              {copiedRef ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+              {copiedRef ? "Copied" : "Copy"}
+            </button>
+          </div>
+        )}
+
+        {receipt && (
+          <dl className="chk-ledger chk-receipt-ledger">
+            <div className="chk-ledger-row is-text">
+              <dt>{t("venue", locale)}</dt>
+              <dd>{receipt.venue?.name || receipt.subject || "Venue"}</dd>
+            </div>
+            {receipt.eventDate && (
+              <div className="chk-ledger-row is-text">
+                <dt>{t("date", locale)}</dt>
+                <dd>{formatDate(receipt.eventDate, locale)}</dd>
+              </div>
+            )}
+            {typeof receipt.guestCount === "number" && receipt.guestCount > 0 && (
+              <div className="chk-ledger-row">
+                <dt>{t("guests", locale)}</dt>
+                <dd>{formatNumber(receipt.guestCount, locale)}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+
+        {unavailable && (
+          <p role="status">
+            Receipt details could not be loaded. Check My inquiries for your request before submitting again.
+          </p>
+        )}
+
+        <div className="chk-receipt-actions">
+          {kind === "venue" && id && !unavailable && (
+            <Link className="btn btn-primary" href={inquiryHref(threadId)}>
+              Open Chat <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          )}
+          <Link className="btn btn-secondary" href="/my-inquiries">
+            My inquiries
+          </Link>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export function BookingSubmitted() {
@@ -602,6 +884,7 @@ function BookingPaymentSubmitted() {
   const bookingId = params.get("booking") || "";
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState<any>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   useEffect(() => {
     if (!bookingId) {
@@ -625,46 +908,77 @@ function BookingPaymentSubmitted() {
     booking?.status === "confirmed"
       ? "Confirmed"
       : booking?.status === "cancelled"
-      ? "Canceled"
-      : "Requested";
+        ? "Canceled"
+        : "Requested";
+
+  const handleCopyRef = async () => {
+    if (!booking?.id) return;
+    try {
+      await navigator.clipboard.writeText(booking.id);
+      setCopiedRef(true);
+      window.setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      setCopiedRef(false);
+    }
+  };
 
   return (
-    <div className="page-stack narrow-form">
-      <div className="success-hero">
-        <span className="success-mark">
-          <Check size={25} aria-hidden="true" />
-        </span>
+    <div className="chk-page">
+      <section className="chk-receipt-card">
+        <div className="chk-receipt-icon is-success" aria-hidden="true">
+          <Check size={28} />
+        </div>
         <p className="eyebrow">{t("bookingSubmitted", locale)}</p>
         <h1>{t("bookingRequest", locale)}</h1>
-        <p>
-          {t("requested", locale)} · {booking?.id ? booking.id.slice(0, 8) : "—"}
-        </p>
-      </div>
-      {booking && (
-        <div className="card booking-summary">
-          <h2>{t("bookingSummary", locale)}</h2>
-          <p>{booking.venue?.name || t("venue", locale)}</p>
-          <p>
-            {formatDate(booking.startTime.slice(0, 10), locale)} · {formatNumber(booking.guestCount, locale)}{" "}
-            {t("guests", locale)}
-          </p>
-          <StatusBadge status={badgeStatus} locale={locale} />
-          <p>{t("dateRule", locale)}</p>
-          <div className="form-actions">
-            <Link className="btn btn-secondary" href="/my-bookings">
-              {t("myBookings", locale)}
-            </Link>
+        {booking?.id && (
+          <div className="chk-ref-pill">
+            <span>ID: {booking.id.slice(0, 8)}</span>
             <button
-              className="btn btn-primary"
               type="button"
-              data-tg-primary
-              onClick={() => router.push(`/payments/deposit?booking=${booking.id}`)}
+              className="chk-copy-btn"
+              onClick={handleCopyRef}
+              aria-label="Copy booking ID"
             >
-              Continue to Deposit Payment <ArrowRight size={16} aria-hidden="true" />
+              {copiedRef ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+              {copiedRef ? "Copied" : "Copy"}
             </button>
           </div>
-        </div>
-      )}
+        )}
+
+        {booking && (
+          <>
+            <StatusBadge status={badgeStatus} locale={locale} />
+            <dl className="chk-ledger chk-receipt-ledger">
+              <div className="chk-ledger-row is-text">
+                <dt>{t("venue", locale)}</dt>
+                <dd>{booking.venue?.name || t("venue", locale)}</dd>
+              </div>
+              <div className="chk-ledger-row is-text">
+                <dt>{t("date", locale)}</dt>
+                <dd>{formatDate(booking.startTime.slice(0, 10), locale)}</dd>
+              </div>
+              <div className="chk-ledger-row">
+                <dt>{t("guests", locale)}</dt>
+                <dd>{formatNumber(booking.guestCount, locale)}</dd>
+              </div>
+            </dl>
+            <p>{t("dateRule", locale)}</p>
+            <div className="chk-receipt-actions">
+              <Link className="btn btn-secondary" href="/my-bookings">
+                {t("myBookings", locale)}
+              </Link>
+              <button
+                className="btn btn-primary"
+                type="button"
+                data-tg-primary
+                onClick={() => router.push(`/payments/deposit?booking=${booking.id}`)}
+              >
+                Continue to Deposit Payment <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import "@/app/styles/admin-bento.css";
 import React, { useState } from "react";
 import { AlertTriangle, CheckCircle2, CreditCard, XCircle } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
@@ -43,37 +44,29 @@ export function PaymentsQueueCard({
   const pendingCount = payments.filter((p) => p.status === "pending_verification").length;
 
   return (
-    <div style={{ display: "grid", gap: "16px" }}>
-      {/* 24h SLA Overdue & Customer-Disputed Escalations */}
-      <div className="card" style={{ padding: "18px", background: "#fff", border: `1px solid ${escalations.length > 0 ? "#fca5a5" : "var(--line)"}`, borderRadius: "10px" }}>
-        <h3 style={{ margin: "0 0 10px", fontSize: "15px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px", color: escalations.length > 0 ? "#991b1b" : "inherit" }}>
-          <AlertTriangle size={16} />
+    <div className="adm-set-stack">
+      <div className={`adm-panel ${escalations.length > 0 ? "adm-set-panel-danger" : ""}`}>
+        <h3 className="adm-panel-title">
+          <AlertTriangle size={16} aria-hidden="true" />
           24h Escalations &amp; Disputed Customer Transfers ({escalations.length})
         </h3>
         {escalations.length === 0 ? (
-          <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>
+          <p className="adm-set-empty">
             No overdue (&gt;24h) or disputed customer transfers awaiting Ops override.
           </p>
         ) : (
-          <div style={{ display: "grid", gap: "10px" }}>
+          <div className="adm-set-list">
             {escalations.map((p) => (
-              <div
-                key={p.id}
-                style={{
-                  padding: "12px",
-                  borderRadius: "8px",
-                  border: "1px solid #fecaca",
-                  background: "#fef2f2",
-                  display: "grid",
-                  gap: "8px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", fontSize: "12px" }}>
+              <div key={p.id} className="adm-set-row is-danger">
+                <div className="adm-set-row is-flex is-danger">
                   <div>
-                    <strong>ETB {Number(p.amountEtb).toLocaleString()}</strong> ({String(p.provider || p.settlementMode).toUpperCase()}) ·{" "}
-                    {p.venueName || "Provider"} · Payer: {p.payerName || "Customer"} ({p.payerPhone || "—"}) · Ref:{" "}
-                    <code>{p.referenceCode}</code>
-                    {p.agreedTotalEtb ? ` · Agreed Total: ETB ${Number(p.agreedTotalEtb).toLocaleString()}` : ""}
+                    <strong className="adm-mono">ETB {Number(p.amountEtb).toLocaleString()}</strong> (
+                    {String(p.provider || p.settlementMode).toUpperCase()}) ·{" "}
+                    {p.venueName || "Provider"} · Payer: {p.payerName || "Customer"} (
+                    {p.payerPhone || "—"}) · Ref: <code>{p.referenceCode}</code>
+                    {p.agreedTotalEtb
+                      ? ` · Agreed Total: ETB ${Number(p.agreedTotalEtb).toLocaleString()}`
+                      : ""}
                     {p.receiptImageUrl && (
                       <>
                         {" · "}
@@ -81,49 +74,48 @@ export function PaymentsQueueCard({
                       </>
                     )}
                   </div>
-                  <div style={{ display: "flex", gap: "6px" }}>
+                  <div className="adm-set-actions">
                     {p.customerDisputedAt && (
-                      <span className="pill" style={{ background: "#fee2e2", color: "#991b1b", fontSize: "10px", fontWeight: 700 }}>
-                        CUSTOMER DISPUTED
-                      </span>
+                      <span className="adm-pill adm-pill-danger">CUSTOMER DISPUTED</span>
                     )}
                     {p.verificationDueAt && new Date(p.verificationDueAt).getTime() < nowMs && (
-                      <span className="pill" style={{ background: "#fef3c7", color: "#92400e", fontSize: "10px", fontWeight: 700 }}>
-                        &gt;24H OVERDUE
-                      </span>
+                      <span className="adm-pill adm-pill-warning">&gt;24H OVERDUE</span>
                     )}
                   </div>
                 </div>
                 {p.customerDisputeReason && (
-                  <div style={{ fontSize: "12px", color: "#7f1d1d" }}>
+                  <div className="adm-set-dispute-note">
                     Customer Dispute Reason: <em>{p.customerDisputeReason}</em>
                   </div>
                 )}
-                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                <div className="adm-set-inline-input">
                   <input
-                    className="field"
-                    style={{ flex: 1, minWidth: "240px", fontSize: "12px" }}
+                    className="field adm-set-field-sm adm-set-inline-grow"
                     value={overrideReasons[p.id] || ""}
-                    onChange={(e) => setOverrideReasons({ ...overrideReasons, [p.id]: e.target.value })}
-                    placeholder="Mandatory Ops override reason (sent to both provider and customer)..."
+                    onChange={(e) =>
+                      setOverrideReasons({ ...overrideReasons, [p.id]: e.target.value })
+                    }
+                    placeholder="Mandatory Ops override reason (sent to both provider and customer)…"
                   />
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn btn-primary adm-set-btn-sm"
                     disabled={busyId === p.id || !(overrideReasons[p.id] || "").trim()}
-                    onClick={() => onVerifyPayment(p.id, "approve", (overrideReasons[p.id] || "").trim())}
-                    style={{ fontSize: "11px", padding: "5px 10px" }}
+                    onClick={() =>
+                      onVerifyPayment(p.id, "approve", (overrideReasons[p.id] || "").trim())
+                    }
                   >
-                    <CheckCircle2 size={13} /> Override &amp; Confirm Paid
+                    <CheckCircle2 size={13} aria-hidden="true" /> Override &amp; Confirm Paid
                   </button>
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="btn btn-secondary adm-set-btn-sm adm-set-btn-danger"
                     disabled={busyId === p.id || !(overrideReasons[p.id] || "").trim()}
-                    onClick={() => onVerifyPayment(p.id, "reject", (overrideReasons[p.id] || "").trim())}
-                    style={{ fontSize: "11px", padding: "5px 10px", color: "#b91c1c" }}
+                    onClick={() =>
+                      onVerifyPayment(p.id, "reject", (overrideReasons[p.id] || "").trim())
+                    }
                   >
-                    <XCircle size={13} /> Override Reject
+                    <XCircle size={13} aria-hidden="true" /> Override Reject
                   </button>
                 </div>
               </div>
@@ -132,90 +124,97 @@ export function PaymentsQueueCard({
         )}
       </div>
 
-      {/* Partner B2B & Inbound Payments Queue */}
-      <div className="card" style={{ padding: "18px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}>
-        <h3 style={{ margin: "0 0 10px", fontSize: "15px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-          <CreditCard size={16} style={{ color: "var(--teal)" }} />
-          Partner Top-Ups, Subscriptions &amp; Payment Ledger ({b2bPending.length} B2B pending · {pendingCount} total pending)
+      <div className="adm-panel">
+        <h3 className="adm-panel-title">
+          <CreditCard size={16} className="adm-set-icon-accent" aria-hidden="true" />
+          Partner Top-Ups, Subscriptions &amp; Payment Ledger ({b2bPending.length} B2B pending ·{" "}
+          {pendingCount} total pending)
         </h3>
         {payments.length === 0 ? (
-          <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>No payment submissions yet.</p>
+          <p className="adm-set-empty">No payment submissions yet.</p>
         ) : (
-          <div style={{ display: "grid", gap: "10px" }}>
+          <div className="adm-set-list">
             {payments.slice(0, 25).map((p) => {
               const isCustomerTransfer = CUSTOMER_TRANSFER_PURPOSES.has(p.purpose);
               const needsOverride = isCustomerTransfer && p.status === "pending_verification";
               return (
                 <div
                   key={p.id}
-                  style={{
-                    padding: "12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--line)",
-                    background: p.status === "pending_verification" ? "#fffbeb" : "#fafbf9",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "10px",
-                  }}
+                  className={`adm-set-row is-flex ${p.status === "pending_verification" ? "is-warning" : ""}`}
                 >
-                  <div style={{ fontSize: "12px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                      <strong>ETB {Number(p.amountEtb).toLocaleString()}</strong>
-                      <span className="pill" style={{ fontSize: "10px" }}>{String(p.purpose).replace(/_/g, " ")}</span>
-                      <span className="pill" style={{ fontSize: "10px" }}>{String(p.provider || p.settlementMode).toUpperCase()}</span>
-                      <span className="pill" style={{ fontSize: "10px" }}>{p.status}</span>
+                  <div>
+                    <div className="adm-set-actions">
+                      <strong className="adm-mono">
+                        ETB {Number(p.amountEtb).toLocaleString()}
+                      </strong>
+                      <span className="adm-pill adm-pill-neutral adm-set-cap">
+                        {String(p.purpose).replace(/_/g, " ")}
+                      </span>
+                      <span className="adm-pill adm-pill-neutral">
+                        {String(p.provider || p.settlementMode).toUpperCase()}
+                      </span>
+                      <span
+                        className={`adm-pill ${
+                          p.status === "succeeded"
+                            ? "adm-pill-success"
+                            : p.status === "rejected"
+                              ? "adm-pill-danger"
+                              : "adm-pill-warning"
+                        }`}
+                      >
+                        {p.status}
+                      </span>
                     </div>
-                    <div style={{ color: "var(--muted)", marginTop: "4px" }}>
-                      {p.venueName || "Partner"} · Payer: {p.payerName || "User"} ({p.payerPhone || "—"}) · Ref:{" "}
-                      <code>{p.referenceCode}</code> · Cut: ETB {Number(p.platformFeeEtb || 0).toLocaleString()}
+                    <div className="adm-set-meta">
+                      {p.venueName || "Partner"} · Payer: {p.payerName || "User"} (
+                      {p.payerPhone || "—"}) · Ref: <code>{p.referenceCode}</code> · Cut: ETB{" "}
+                      {Number(p.platformFeeEtb || 0).toLocaleString()}
                       {p.receiptImageUrl && (
                         <>
                           {" · "}
-                          <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" style={{ fontWeight: 500 }} />
+                          <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" />
                         </>
                       )}
                     </div>
                   </div>
 
                   {p.status === "pending_verification" && !needsOverride && (
-                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                    <div className="adm-set-actions">
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className="btn btn-primary adm-set-btn-sm"
                         disabled={busyId === p.id}
                         onClick={() => onVerifyPayment(p.id, "approve")}
-                        style={{ fontSize: "11px", padding: "5px 10px", display: "inline-flex", alignItems: "center", gap: "4px" }}
                       >
-                        <CheckCircle2 size={13} /> Verify &amp; Credit
+                        <CheckCircle2 size={13} aria-hidden="true" /> Verify &amp; Credit
                       </button>
                       <button
                         type="button"
-                        className="btn btn-secondary"
+                        className="btn btn-secondary adm-set-btn-sm adm-set-btn-danger"
                         disabled={busyId === p.id}
                         onClick={() => onVerifyPayment(p.id, "reject")}
-                        style={{ fontSize: "11px", padding: "5px 10px", color: "#b91c1c" }}
                       >
-                        <XCircle size={13} /> Reject
+                        <XCircle size={13} aria-hidden="true" /> Reject
                       </button>
                     </div>
                   )}
                   {needsOverride && (
-                    <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                    <div className="adm-set-inline-input">
                       <input
-                        className="field"
-                        style={{ width: "200px", fontSize: "11px", padding: "4px 8px" }}
+                        className="field adm-set-inline-override"
                         value={overrideReasons[p.id] || ""}
-                        onChange={(e) => setOverrideReasons({ ...overrideReasons, [p.id]: e.target.value })}
-                        placeholder="Ops override reason..."
+                        onChange={(e) =>
+                          setOverrideReasons({ ...overrideReasons, [p.id]: e.target.value })
+                        }
+                        placeholder="Ops override reason…"
                       />
                       <button
                         type="button"
-                        className="btn btn-secondary"
+                        className="btn btn-secondary adm-set-btn-sm"
                         disabled={busyId === p.id || !(overrideReasons[p.id] || "").trim()}
-                        onClick={() => onVerifyPayment(p.id, "approve", (overrideReasons[p.id] || "").trim())}
-                        style={{ fontSize: "11px", padding: "4px 8px" }}
+                        onClick={() =>
+                          onVerifyPayment(p.id, "approve", (overrideReasons[p.id] || "").trim())
+                        }
                       >
                         Ops Confirm
                       </button>

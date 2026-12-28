@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Wallet } from "lucide-react";
 import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
+import { verifyPaymentTransfer } from "@/lib/client-payments";
 import { PlatformSettingsCard } from "./admin/settlements/PlatformSettingsCard";
 import { CreditCallQueueCard } from "./admin/settlements/CreditCallQueueCard";
 import { PaymentsQueueCard } from "./admin/settlements/PaymentsQueueCard";
@@ -227,13 +228,7 @@ export function AdminSettlementsTab({
             window.prompt("Reason for rejecting reference code:", "Invalid reference / mismatch") ||
             "Rejected by operations"
           : undefined;
-      const res = await fetch(`/api/payments/${paymentId}/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, rejectionReason, overrideReason }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to verify payment");
+      await verifyPaymentTransfer({ paymentId, action, rejectionReason, overrideReason });
       onStatusMessage({
         type: "success",
         text: `Payment ${action === "approve" ? "verified & applied" : "rejected"}.`,

@@ -15,6 +15,7 @@ interface VenueGalleryModalProps {
   sections: GallerySection[];
   initialPhotoUrl?: string | null;
   onClose: () => void;
+  fallbackSrc?: string;
 }
 
 export function VenueGalleryModal({
@@ -22,6 +23,7 @@ export function VenueGalleryModal({
   sections,
   initialPhotoUrl = null,
   onClose,
+  fallbackSrc,
 }: VenueGalleryModalProps) {
   const flatPhotos = useMemo(() => {
     const list: Array<{ url: string; caption: string }> = [];
@@ -103,7 +105,19 @@ export function VenueGalleryModal({
         <div className="vd-modal-body">
           {activePhoto ? (
             <div className="vd-gallery-hero" style={{ aspectRatio: "16 / 10" }}>
-              <img src={activePhoto.url} alt={activePhoto.caption} />
+              <img
+                src={activePhoto.url}
+                alt={activePhoto.caption}
+                onError={
+                  fallbackSrc
+                    ? (e) => {
+                        if (!e.currentTarget.src.endsWith(fallbackSrc)) {
+                          e.currentTarget.src = fallbackSrc;
+                        }
+                      }
+                    : undefined
+                }
+              />
               {flatPhotos.length > 1 && (
                 <>
                   <button
@@ -154,7 +168,20 @@ export function VenueGalleryModal({
                         setActiveIndex(found >= 0 ? found : 0);
                       }}
                     >
-                      <img src={url} alt={`${sec.title} photo ${idx + 1}`} loading="lazy" />
+                      <img
+                        src={url}
+                        alt={`${sec.title} photo ${idx + 1}`}
+                        loading="lazy"
+                        onError={
+                          fallbackSrc
+                            ? (e) => {
+                                if (!e.currentTarget.src.endsWith(fallbackSrc)) {
+                                  e.currentTarget.src = fallbackSrc;
+                                }
+                              }
+                            : undefined
+                        }
+                      />
                     </button>
                   ))}
                 </div>

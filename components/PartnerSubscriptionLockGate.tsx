@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, LockKeyhole, RefreshCw, Upload, Wallet } from "lucide-react";
 import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
 import { useSession } from "@/components/SessionProvider";
+import { PAYMENT_PROVIDERS, uploadReceiptFile } from "@/lib/client-payments";
+import "@/app/styles/vendor-bento.css";
 
 interface SubscriptionEntry {
   id: string;
@@ -57,7 +59,9 @@ export function PartnerSubscriptionLockGate({
   const [receiptNote, setReceiptNote] = useState("");
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
 
   const isOpsOrAdmin = account?.role === "super_admin" || account?.role === "ops_admin";
 
@@ -93,8 +97,7 @@ export function PartnerSubscriptionLockGate({
         matchedSub =
           list.find(
             (s) =>
-              s.partnerType === partnerType &&
-              (!partnerId || s.partnerId === partnerId)
+              s.partnerType === partnerType && (!partnerId || s.partnerId === partnerId)
           ) ?? null;
         setSubscription(matchedSub);
       }
@@ -107,8 +110,7 @@ export function PartnerSubscriptionLockGate({
           const matchedWallet =
             cData.wallets.find(
               (w: CreditWalletEntry) =>
-                w.partnerType === partnerType &&
-                (!partnerId || w.partnerId === partnerId)
+                w.partnerType === partnerType && (!partnerId || w.partnerId === partnerId)
             ) ?? null;
           setWallet(matchedWallet);
         }
@@ -161,19 +163,15 @@ export function PartnerSubscriptionLockGate({
   const annualFeeEtb =
     subscription?.annualFeeEtb ??
     (partnerType === "venue"
-      ? (settings?.annualVenueSubscriptionEtb ?? 12000)
-      : (settings?.annualVendorSubscriptionEtb ?? 6000));
+      ? settings?.annualVenueSubscriptionEtb ?? 12000
+      : settings?.annualVendorSubscriptionEtb ?? 6000);
 
   const handleReceiptUpload = async (file: File) => {
     setUploadingReceipt(true);
     setFeedback(null);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads/receipt", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to upload receipt");
-      setReceiptImageUrl(data.url);
+      const url = await uploadReceiptFile(file);
+      setReceiptImageUrl(url);
     } catch (err: any) {
       setFeedback({ type: "error", text: err.message || "Receipt upload failed" });
     } finally {
@@ -185,7 +183,10 @@ export function PartnerSubscriptionLockGate({
     e.preventDefault();
     if (!targetPartnerId) return;
     if (!receiptImageUrl) {
-      setFeedback({ type: "error", text: "Upload a receipt screenshot before submitting your transfer." });
+      setFeedback({
+        type: "error",
+        text: "Upload a receipt screenshot before submitting your transfer.",
+      });
       return;
     }
     setSubmitting(true);
@@ -222,78 +223,61 @@ export function PartnerSubscriptionLockGate({
     }
   };
 
+  const hasPositiveCredits = Boolean(wallet && wallet.balanceEtb > 0);
+
   return (
-    <div style={{ maxWidth: "740px", margin: "24px auto", display: "grid", gap: "16px" }}>
-      <section
-        className="card"
-        style={{
-          padding: "24px",
-          border: "1px solid #fecaca",
-          background: "#fff",
-          display: "grid",
-          gap: "16px",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-            <div
-              style={{
-                width: "44px",
-                height: "44px",
-                borderRadius: "10px",
-                background: "#fee2e2",
-                color: "#b91c1c",
-                display: "grid",
-                placeItems: "center",
-                flexShrink: 0,
-              }}
-            >
+    <div className="vnd-lock-wrap">
+      <section className="vnd-lock-card">
+        <div className="vnd-lock-head">
+          <div className="vnd-lock-brand">
+            <div className="vnd-lock-icon" aria-hidden="true">
               <LockKeyhole size={22} />
             </div>
             <div>
-              <span className="pill" style={{ background: "#fee2e2", color: "#991b1b", fontSize: "11px", fontWeight: 700 }}>
-                SUBSCRIPTION LOCKED ({effectiveStatus.replace(/_/g, " ").toUpperCase()})
+              <span className="adm-pill adm-pill-danger">
+                Subscription locked · {effectiveStatus.replace(/_/g, " ").toUpperCase()}
               </span>
-              <h2 style={{ margin: "4px 0 0", fontSize: "20px" }}>
-                Annual Subscription Required — {subscription?.partnerName || (partnerType === "venue" ? "Venue" : "Vendor")}
+              <h2 className="vnd-lock-title">
+                Annual Subscription Required —{" "}
+                {subscription?.partnerName || (partnerType === "venue" ? "Venue" : "Vendor")}
               </h2>
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={loadGateState}
-            style={{ fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "5px" }}
-          >
-            <RefreshCw size={13} /> Check Status
+          <button type="button" className="btn btn-secondary" onClick={loadGateState}>
+            <RefreshCw size={13} aria-hidden="true" /> Check Status
           </button>
         </div>
 
-        <p style={{ margin: 0, fontSize: "14px", color: "var(--muted)", lineHeight: 1.55 }}>
-          Your promotional / annual subscription period has ended. Under platform rules, management tools and public
-          discovery are paused until the annual fee is settled, even if you hold positive commission credits.
+        <p className="vnd-lock-desc">
+          Your promotional or annual subscription period has ended. Management tools and public
+          discovery are paused until the annual fee is settled, even if you hold positive
+          commission credits.
         </p>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "12px" }}>
-          <div style={{ padding: "12px 14px", borderRadius: "8px", background: "var(--paper)", border: "1px solid var(--line)" }}>
-            <div style={{ fontSize: "11px", color: "var(--muted)", display: "flex", alignItems: "center", gap: "6px" }}>
-              <Wallet size={13} /> Preserved Commission Credit Balance
+        <div className="vnd-lock-stats">
+          <div className="vnd-lock-stat">
+            <div className="vnd-lock-stat-label">
+              <Wallet size={13} aria-hidden="true" /> Preserved Commission Credit Balance
             </div>
-            <div style={{ fontSize: "20px", fontWeight: 800, marginTop: "4px", color: wallet && wallet.balanceEtb > 0 ? "var(--teal-dark)" : "#b91c1c" }}>
+            <div
+              className={`vnd-tabular vnd-lock-stat-val ${
+                hasPositiveCredits ? "is-positive" : "is-danger"
+              }`}
+            >
               ETB {(wallet?.balanceEtb ?? 0).toLocaleString()}
             </div>
-            <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+            <div className="vnd-lock-stat-note">
               Safely preserved &amp; reactivates automatically once renewed.
             </div>
           </div>
 
-          <div style={{ padding: "12px 14px", borderRadius: "8px", background: "var(--paper)", border: "1px solid var(--line)" }}>
-            <div style={{ fontSize: "11px", color: "var(--muted)" }}>Annual Subscription Fee</div>
-            <div style={{ fontSize: "20px", fontWeight: 800, marginTop: "4px" }}>
+          <div className="vnd-lock-stat">
+            <div className="vnd-lock-stat-label">Annual Subscription Fee</div>
+            <div className="vnd-tabular vnd-lock-stat-val">
               ETB {annualFeeEtb.toLocaleString()} / year
             </div>
-            <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
+            <div className="vnd-lock-stat-note">
               {subscription?.currentPeriodEnd
                 ? `Ended: ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}`
                 : "Immediate 365-day activation upon Ops verification"}
@@ -302,65 +286,72 @@ export function PartnerSubscriptionLockGate({
         </div>
 
         {settings && (
-          <div style={{ padding: "12px 14px", borderRadius: "8px", background: "#f0fdfa", border: "1px solid #99f6e4", fontSize: "13px" }}>
-            <strong>Pay Yabota Platform Account:</strong>
-            <div style={{ marginTop: "6px", display: "grid", gap: "4px" }}>
+          <div className="vnd-lock-platform">
+            <strong>Pay Addis Gathering Platform Account:</strong>
+            <span>
+              • Telebirr Merchant: <code>{settings.platformTelebirrMerchantCode}</code> (Phone:{" "}
+              <code>{settings.platformTelebirrPhone}</code>)
+            </span>
+            <span>
+              • CBE Transfer: <code>{settings.platformCbeAccountNumber}</code> (
+              {settings.platformCbeAccountHolder})
+            </span>
+          </div>
+        )}
+
+        {pendingSubPayment && (
+          <div className="vnd-banner is-warning" role="status">
+            <div className="vnd-banner-main">
+              <AlertTriangle size={16} className="vnd-banner-icon" aria-hidden="true" />
               <span>
-                • Telebirr Merchant: <code>{settings.platformTelebirrMerchantCode}</code> (Phone:{" "}
-                <code>{settings.platformTelebirrPhone}</code>)
-              </span>
-              <span>
-                • CBE Transfer: <code>{settings.platformCbeAccountNumber}</code> ({settings.platformCbeAccountHolder})
+                Pending Verification: Transfer{" "}
+                <strong className="vnd-tabular">
+                  ETB {Number(pendingSubPayment.amountEtb).toLocaleString()}
+                </strong>{" "}
+                via {String(pendingSubPayment.provider).toUpperCase()} (Ref:{" "}
+                <code>{pendingSubPayment.referenceCode}</code>) is awaiting Addis Gathering Ops
+                approval.
               </span>
             </div>
           </div>
         )}
 
-        {pendingSubPayment && (
-          <div style={{ padding: "12px 14px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #fde68a", display: "flex", gap: "8px", alignItems: "center", fontSize: "13px", color: "#92400e" }}>
-            <AlertTriangle size={16} />
-            <span>
-              Pending Verification: Transfer <strong>ETB {Number(pendingSubPayment.amountEtb).toLocaleString()}</strong>{" "}
-              via {String(pendingSubPayment.provider).toUpperCase()} (Ref: <code>{pendingSubPayment.referenceCode}</code>)
-              is awaiting Yabota Ops approval.
-            </span>
-          </div>
-        )}
-
         {feedback && (
-          <div className={feedback.type === "error" ? "error-message" : "success-message"}>
-            {feedback.text}
+          <div
+            className={`vnd-banner ${feedback.type === "error" ? "is-error" : "is-success"}`}
+            role="status"
+          >
+            <span>{feedback.text}</span>
           </div>
         )}
 
-        <form onSubmit={handleRenewSubmit} style={{ display: "grid", gap: "12px", borderTop: "1px solid var(--line)", paddingTop: "14px" }}>
-          <strong style={{ fontSize: "14px", display: "flex", alignItems: "center", gap: "6px" }}>
-            <CheckCircle2 size={16} style={{ color: "var(--teal)" }} />
+        <form onSubmit={handleRenewSubmit} className="vnd-lock-form">
+          <strong className="vnd-lock-form-title">
+            <CheckCircle2 size={16} style={{ color: "var(--teal)" }} aria-hidden="true" />
             Submit Annual Subscription Transfer Reference
           </strong>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "10px" }}>
+          <div className="vnd-lock-grid">
             <div>
-              <label className="label" style={{ fontSize: "12px" }}>Transfer Method</label>
+              <label className="label">Transfer Method</label>
               <select
                 className="field"
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
               >
-                <option value="telebirr">Telebirr</option>
-                <option value="cbe">CBE Bank Transfer</option>
-                <option value="awash">Awash Bank</option>
-                <option value="abyssinia">Bank of Abyssinia</option>
-                <option value="dashen">Dashen Bank</option>
-                <option value="other_bank">Other Bank</option>
+                {PAYMENT_PROVIDERS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
-              <label className="label" style={{ fontSize: "12px" }}>Amount (ETB)</label>
+              <label className="label">Amount (ETB)</label>
               <input className="field" value={annualFeeEtb} readOnly />
             </div>
             <div>
-              <label className="label" style={{ fontSize: "12px" }}>Transaction Reference (optional)</label>
+              <label className="label">Transaction Reference (optional)</label>
               <input
                 className="field"
                 value={referenceCode}
@@ -370,13 +361,17 @@ export function PartnerSubscriptionLockGate({
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px", alignItems: "end" }}>
+          <div className="vnd-lock-grid">
             <div>
-              <label className="label" style={{ fontSize: "12px" }}>Receipt Screenshot *</label>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <label className="btn btn-secondary" style={{ fontSize: "12px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                  <Upload size={13} />
-                  {uploadingReceipt ? "Uploading..." : receiptImageUrl ? "Receipt Uploaded ✓" : "Upload Receipt *"}
+              <label className="label">Receipt Screenshot *</label>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                <label className="btn btn-secondary vnd-upload-label">
+                  <Upload size={13} aria-hidden="true" />
+                  {uploadingReceipt
+                    ? "Uploading..."
+                    : receiptImageUrl
+                    ? "Receipt Uploaded"
+                    : "Upload Receipt *"}
                   <input
                     type="file"
                     accept="image/*,application/pdf"
@@ -387,17 +382,11 @@ export function PartnerSubscriptionLockGate({
                     }}
                   />
                 </label>
-                {receiptImageUrl && (
-                  <ReceiptPreviewLink
-                    url={receiptImageUrl}
-                    label="View"
-                    style={{ fontSize: "12px" }}
-                  />
-                )}
+                {receiptImageUrl && <ReceiptPreviewLink url={receiptImageUrl} label="View" />}
               </div>
             </div>
             <div>
-              <label className="label" style={{ fontSize: "12px" }}>Note (Optional)</label>
+              <label className="label">Note (Optional)</label>
               <input
                 className="field"
                 value={receiptNote}

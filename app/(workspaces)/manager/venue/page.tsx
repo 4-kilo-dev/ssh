@@ -79,6 +79,148 @@ function ManagerVenueContent() {
     { id: "profile", label: "Venue Profile", icon: <Building2 size={14} /> },
   ];
 
+  const isInquiriesFullBleed = Boolean(isStaffAuthorized && venue && activeSection === "inquiries");
+
+  const statusBannerEl = statusMessage ? (
+    <div
+      className={`mgr-status-banner ${statusMessage.type === "success" ? "is-success" : "is-error"}`}
+      role="status"
+    >
+      {statusMessage.type === "success" ? (
+        <Check size={18} aria-hidden="true" className="mgr-status-icon" />
+      ) : (
+        <ShieldAlert size={18} aria-hidden="true" className="mgr-status-icon" />
+      )}
+      <div>
+        <strong>{statusMessage.type === "success" ? "Saved" : "Notice"}</strong>
+        <p>{statusMessage.text}</p>
+      </div>
+    </div>
+  ) : null;
+
+  const conciergeBannerEl =
+    venue && ws.isConciergeOperator ? (
+      <div className="card mgr-concierge-banner">
+        <div>
+          <div className="mgr-concierge-title-row">
+            <ShieldCheck size={17} style={{ color: "var(--teal)" }} />
+            <strong className="mgr-concierge-title">
+              Concierge Mode — Editing on behalf of {venue.name}
+            </strong>
+            <span
+              className={`mgr-pill ${venue.listingStatus === "published" ? "is-published" : "is-draft"}`}
+            >
+              {venue.listingStatus || "published"}
+            </span>
+          </div>
+          <p className="mgr-concierge-sub">
+            Every edit, hall, photo, package, booking confirmation, and reply is recorded in the
+            platform audit log.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          {venue.listingStatus !== "published" ? (
+            <button
+              type="button"
+              onClick={() => ws.handleToggleListingStatus("published")}
+              className="btn btn-primary"
+              style={{ fontSize: "12px", padding: "6px 12px" }}
+            >
+              Publish Listing
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => ws.handleToggleListingStatus("draft")}
+              className="btn btn-secondary"
+              style={{ fontSize: "12px", padding: "6px 12px" }}
+            >
+              Move to Draft
+            </button>
+          )}
+        </div>
+      </div>
+    ) : null;
+
+  const venueSwitcherEl =
+    venue && (ws.managedVenues.length > 1 || ws.isConciergeOperator) && ws.managedVenues.length > 0 ? (
+      <div className="card mgr-venue-switcher">
+        <div className="mgr-venue-switcher-label">
+          <Building2 size={16} style={{ color: "var(--teal)" }} />
+          <span>
+            {ws.isConciergeOperator ? "Concierge Venue Selector:" : "Switch Property:"}
+          </span>
+          <span className="mgr-venue-switcher-count">
+            ({ws.managedVenues.length} accessible)
+          </span>
+        </div>
+        <select
+          value={venue.id}
+          onChange={(e) => ws.switchVenue(e.target.value)}
+          className="field mgr-venue-switcher-select"
+          aria-label="Switch managed venue"
+        >
+          {ws.managedVenues.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name} ({v.area}) — {v.listingStatus || "published"}
+            </option>
+          ))}
+        </select>
+      </div>
+    ) : null;
+
+  if (isInquiriesFullBleed && venue) {
+    const hasTopStrip = Boolean(statusBannerEl || conciergeBannerEl || venueSwitcherEl);
+    return (
+      <PartnerSubscriptionLockGate partnerType="venue" partnerId={venue.id}>
+        <ManagerInquiriesTab
+          venueId={venue.id}
+          venueName={venue.name}
+          topStripSlot={
+            hasTopStrip ? (
+              <>
+                {statusBannerEl}
+                {conciergeBannerEl}
+                {venueSwitcherEl}
+              </>
+            ) : undefined
+          }
+          inquiries={ws.inquiries}
+          selectedInquiry={ws.selectedInquiry}
+          inquiryMessages={ws.inquiryMessages}
+          replyContent={ws.replyContent}
+          setReplyContent={ws.setReplyContent}
+          sendingReply={ws.sendingReply}
+          onRefreshInquiries={() => ws.loadInquiries()}
+          onSelectInquiry={ws.handleSelectInquiry}
+          onSendReply={ws.handleSendReply}
+          linkedPayments={ws.inquiryLinkedPayments}
+          hasConfirmedBooking={ws.inquiryHasConfirmed}
+          attachmentUrl={ws.inquiryAttachmentUrl}
+          onUploadAttachment={ws.handleUploadInquiryAttachment}
+          uploadingAttachment={ws.uploadingInquiryAttachment}
+          quotedTotalEtb={ws.inquiryQuotedTotal}
+          setQuotedTotalEtb={ws.setInquiryQuotedTotal}
+          quotedDepositEtb={ws.inquiryQuotedDeposit}
+          setQuotedDepositEtb={ws.setInquiryQuotedDeposit}
+          onVerifyPayment={ws.handleVerifyInquiryPayment}
+          busyPaymentId={ws.inquiryBusyPaymentId}
+          moderationBanner={ws.inquiryModerationBanner}
+          otherPartyTyping={ws.otherPartyTyping}
+          onTypingChange={ws.sendTyping}
+          loadingMessages={ws.loadingInquiryMessages}
+          decidingInquiry={ws.decidingInquiry}
+          onDecideInquiry={ws.handleDecideInquiry}
+          packages={packages}
+          venueDepositType={venue.depositType === "fixed" ? "fixed" : "percentage"}
+          venueDepositValue={venue.depositValue ?? 25}
+          selectedDateAvailability={ws.selectedInquiryAvailability}
+          canEdit={ws.canEditVenue}
+        />
+      </PartnerSubscriptionLockGate>
+    );
+  }
+
   return (
     <div className="page-stack manager-workspace-page">
       <header className="page-heading">
@@ -108,22 +250,7 @@ function ManagerVenueContent() {
         </div>
       </header>
 
-      {statusMessage && (
-        <div
-          className={`mgr-status-banner ${statusMessage.type === "success" ? "is-success" : "is-error"}`}
-          role="status"
-        >
-          {statusMessage.type === "success" ? (
-            <Check size={18} aria-hidden="true" className="mgr-status-icon" />
-          ) : (
-            <ShieldAlert size={18} aria-hidden="true" className="mgr-status-icon" />
-          )}
-          <div>
-            <strong>{statusMessage.type === "success" ? "Saved" : "Notice"}</strong>
-            <p>{statusMessage.text}</p>
-          </div>
-        </div>
-      )}
+      {statusBannerEl}
 
       {ws.loading && !venue && !account ? (
         <div className="card mgr-empty-card" style={{ color: "var(--muted)" }}>
@@ -251,74 +378,8 @@ function ManagerVenueContent() {
         )
       ) : (
         <div className="mgr-stack">
-          {ws.isConciergeOperator && (
-            <div className="card mgr-concierge-banner">
-              <div>
-                <div className="mgr-concierge-title-row">
-                  <ShieldCheck size={17} style={{ color: "var(--teal)" }} />
-                  <strong className="mgr-concierge-title">
-                    Concierge Mode — Editing on behalf of {venue.name}
-                  </strong>
-                  <span
-                    className={`mgr-pill ${venue.listingStatus === "published" ? "is-published" : "is-draft"}`}
-                  >
-                    {venue.listingStatus || "published"}
-                  </span>
-                </div>
-                <p className="mgr-concierge-sub">
-                  Every edit, hall, photo, package, booking confirmation, and reply is recorded in
-                  the platform audit log.
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                {venue.listingStatus !== "published" ? (
-                  <button
-                    type="button"
-                    onClick={() => ws.handleToggleListingStatus("published")}
-                    className="btn btn-primary"
-                    style={{ fontSize: "12px", padding: "6px 12px" }}
-                  >
-                    Publish Listing
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => ws.handleToggleListingStatus("draft")}
-                    className="btn btn-secondary"
-                    style={{ fontSize: "12px", padding: "6px 12px" }}
-                  >
-                    Move to Draft
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {(ws.managedVenues.length > 1 || ws.isConciergeOperator) && ws.managedVenues.length > 0 && (
-            <div className="card mgr-venue-switcher">
-              <div className="mgr-venue-switcher-label">
-                <Building2 size={16} style={{ color: "var(--teal)" }} />
-                <span>
-                  {ws.isConciergeOperator ? "Concierge Venue Selector:" : "Switch Property:"}
-                </span>
-                <span className="mgr-venue-switcher-count">
-                  ({ws.managedVenues.length} accessible)
-                </span>
-              </div>
-              <select
-                value={venue.id}
-                onChange={(e) => ws.switchVenue(e.target.value)}
-                className="field mgr-venue-switcher-select"
-                aria-label="Switch managed venue"
-              >
-                {ws.managedVenues.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name} ({v.area}) — {v.listingStatus || "published"}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {conciergeBannerEl}
+          {venueSwitcherEl}
 
           <PartnerSubscriptionLockGate partnerType="venue" partnerId={venue.id}>
             <div className="mgr-stack">
@@ -368,43 +429,6 @@ function ManagerVenueContent() {
                 />
               )}
 
-              {activeSection === "inquiries" && (
-                <ManagerInquiriesTab
-                  venueId={venue.id}
-                  venueName={venue.name}
-                  inquiries={ws.inquiries}
-                  selectedInquiry={ws.selectedInquiry}
-                  inquiryMessages={ws.inquiryMessages}
-                  replyContent={ws.replyContent}
-                  setReplyContent={ws.setReplyContent}
-                  sendingReply={ws.sendingReply}
-                  onRefreshInquiries={() => ws.loadInquiries()}
-                  onSelectInquiry={ws.handleSelectInquiry}
-                  onSendReply={ws.handleSendReply}
-                  linkedPayments={ws.inquiryLinkedPayments}
-                  hasConfirmedBooking={ws.inquiryHasConfirmed}
-                  attachmentUrl={ws.inquiryAttachmentUrl}
-                  onUploadAttachment={ws.handleUploadInquiryAttachment}
-                  uploadingAttachment={ws.uploadingInquiryAttachment}
-                  quotedTotalEtb={ws.inquiryQuotedTotal}
-                  setQuotedTotalEtb={ws.setInquiryQuotedTotal}
-                  quotedDepositEtb={ws.inquiryQuotedDeposit}
-                  setQuotedDepositEtb={ws.setInquiryQuotedDeposit}
-                  onVerifyPayment={ws.handleVerifyInquiryPayment}
-                  busyPaymentId={ws.inquiryBusyPaymentId}
-                  moderationBanner={ws.inquiryModerationBanner}
-                  otherPartyTyping={ws.otherPartyTyping}
-                  onTypingChange={ws.sendTyping}
-                  loadingMessages={ws.loadingInquiryMessages}
-                  decidingInquiry={ws.decidingInquiry}
-                  onDecideInquiry={ws.handleDecideInquiry}
-                  packages={packages}
-                  venueDepositType={venue.depositType === "fixed" ? "fixed" : "percentage"}
-                  venueDepositValue={venue.depositValue ?? 25}
-                  selectedDateAvailability={ws.selectedInquiryAvailability}
-                  canEdit={ws.canEditVenue}
-                />
-              )}
 
               {activeSection === "spaces" && (
                 <>

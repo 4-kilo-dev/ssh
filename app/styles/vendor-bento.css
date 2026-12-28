@@ -1,0 +1,679 @@
+/* ==========================================================================
+   Vendor Workspace — Token-Safe Bento Surface & Workflow Layer
+   Uses only existing Light, Dark, and UI Lab tokens from app/tokens.css.
+   Zero hardcoded hex/rgba colors. Table dividers go on tbody td (not tr).
+   ========================================================================== */
+
+.vnd-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.vnd-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vnd-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Status / feedback banner */
+.vnd-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.vnd-banner-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vnd-banner-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.vnd-banner.is-success {
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.vnd-banner.is-error {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.vnd-banner.is-warning {
+  background: var(--warning-bg);
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.vnd-banner.is-info {
+  background: var(--info-bg);
+  border-color: var(--info);
+  color: var(--info);
+}
+
+/* Filter bar (segmented tabs + search) */
+.vnd-filter-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vnd-search-wrap {
+  position: relative;
+  min-width: 220px;
+  flex: 0 1 300px;
+}
+
+.vnd-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.vnd-search-input {
+  width: 100%;
+  padding-left: 36px;
+}
+
+/* Compact inline links / helper copy */
+.vnd-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--teal);
+  text-decoration: none;
+}
+
+.vnd-inline-link:hover {
+  color: var(--teal-dark);
+  text-decoration: underline;
+}
+
+.vnd-muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.vnd-tabular {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Empty state card */
+.vnd-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 24px;
+  color: var(--muted);
+}
+
+.vnd-empty h2,
+.vnd-empty h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.vnd-empty p {
+  margin: 0;
+  font-size: 13px;
+  max-width: 440px;
+}
+
+/* Collapsible FAQ section header */
+/* Key-value info rows inside bento panels */
+.vnd-kv-list {
+  display: grid;
+  gap: 10px;
+}
+
+.vnd-kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.vnd-kv-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.vnd-kv-label {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.vnd-kv-value {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Pending customer transfers highlight panel */
+.vnd-pending-box {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning);
+}
+
+.vnd-pending-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--warning);
+}
+
+.vnd-pending-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.vnd-pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Wallet & receiving accounts */
+.vnd-wallet-balance {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.vnd-wallet-balance.is-danger {
+  color: var(--danger);
+}
+
+.vnd-platform-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  display: grid;
+  gap: 5px;
+  color: var(--ink);
+}
+
+.vnd-acct-list {
+  display: grid;
+  gap: 8px;
+}
+
+.vnd-acct-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.vnd-acct-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vnd-upload-label {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+/* Credit ledger table — Tailwind v4 dark-mode safe: border-bottom on tbody td */
+.vnd-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.vnd-ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.vnd-ledger-table thead th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.vnd-ledger-table tbody td {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+.vnd-ledger-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.vnd-ledger-table th.is-right,
+.vnd-ledger-table td.is-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.vnd-amt-pos {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.vnd-amt-neg {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* Listing editor forms & photo grid */
+.vnd-form-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 680px) {
+  .vnd-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vnd-form-full {
+  grid-column: 1 / -1;
+}
+
+.vnd-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+.vnd-photo-tile {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.vnd-photo-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.vnd-photo-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--danger);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.vnd-photo-remove:hover {
+  background: var(--danger);
+  color: var(--surface);
+  border-color: var(--danger);
+}
+
+.vnd-photo-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 12px;
+}
+
+/* Listing preview */
+.vnd-preview-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--teal-soft);
+  border: 1px solid var(--teal);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.vnd-preview-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.vnd-preview-price {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.vnd-preview-price span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.vnd-preview-price strong {
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.vnd-preview-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.vnd-preview-gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+/* Notifications list */
+.vnd-notice-list {
+  display: grid;
+  gap: 10px;
+}
+
+.vnd-notice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.vnd-notice-row.is-unread {
+  border-left: 3px solid var(--teal);
+  background: color-mix(in srgb, var(--teal-soft) 32%, var(--surface));
+}
+
+.vnd-notice-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  color: var(--teal);
+  flex-shrink: 0;
+}
+
+.vnd-notice-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.vnd-notice-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vnd-notice-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.vnd-notice-body p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.vnd-notice-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.vnd-notice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--teal);
+  display: inline-block;
+}
+
+/* PartnerSubscriptionLockGate — token-safe */
+.vnd-lock-wrap {
+  max-width: 760px;
+  margin: 24px auto;
+  display: grid;
+  gap: 16px;
+}
+
+.vnd-lock-card {
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--danger);
+  display: grid;
+  gap: 16px;
+}
+
+.vnd-lock-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vnd-lock-brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.vnd-lock-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.vnd-lock-title {
+  margin: 6px 0 0;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.vnd-lock-desc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.vnd-lock-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.vnd-lock-stat {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+
+.vnd-lock-stat-label {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vnd-lock-stat-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.vnd-lock-stat-val.is-positive {
+  color: var(--teal);
+}
+
+.vnd-lock-stat-val.is-danger {
+  color: var(--danger);
+}
+
+.vnd-lock-stat-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.vnd-lock-platform {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--teal-soft);
+  border: 1px solid var(--teal);
+  font-size: 13px;
+  color: var(--ink);
+  display: grid;
+  gap: 6px;
+}
+
+.vnd-lock-form {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.vnd-lock-form-title {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+
+.vnd-lock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
