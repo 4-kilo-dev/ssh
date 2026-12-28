@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getVenueById, addVenuePhoto, removeVenuePhoto } from "@/lib/services/venue-service";
 import { checkVenueAccess } from "@/lib/services/venue-staff-service";
-import { uploadToS3, deleteFromS3 } from "@/lib/storage/s3";
+import { isSafePhotoUrl } from "@/lib/server/url";
+import {
+  deleteFromS3,
+  extractVenueMediaKey,
+  normalizeVenuePhotoUrl,
+  uploadToS3,
+} from "@/lib/storage/s3";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 
@@ -14,17 +21,6 @@ const ALLOWED_IMAGE_MIMES = new Set([
   "image/webp",
   "image/avif",
 ]);
-
-function isSafePhotoUrl(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("/images/")) return !trimmed.includes("..");
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
 
 type RouteParams = {
   params: Promise<{ id: string }>;
@@ -135,7 +131,9 @@ export async function POST(req: Request, { params }: RouteParams) {
       const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
       const key = `venues/${id}/${Date.now()}-${safeName}`;
 
-      photoUrl = await uploadToS3({ buffer, key, contentType: mimeType });
+      photoUrl = normalizeVenuePhotoUrl(
+        await uploadToS3({ buffer, key, contentType: mimeType })
+      );
     } else {
       const body = await req.json().catch(() => ({}));
       const { preset, photoUrl: directUrl } = body;
@@ -159,7 +157,9 @@ export async function POST(req: Request, { params }: RouteParams) {
         const mimeType = ext === "png" ? "image/png" : "image/jpeg";
         const key = `venues/${id}/${normalized}-${Date.now()}.${ext}`;
 
-        photoUrl = await uploadToS3({ buffer, key, contentType: mimeType });
+        photoUrl = normalizeVenuePhotoUrl(
+          await uploadToS3({ buffer, key, contentType: mimeType })
+        );
       } else if (directUrl && typeof directUrl === "string") {
         if (!isSafePhotoUrl(directUrl)) {
           return NextResponse.json(
@@ -167,7 +167,7 @@ export async function POST(req: Request, { params }: RouteParams) {
             { status: 400 }
           );
         }
-        photoUrl = directUrl.trim();
+        photoUrl = normalizeVenuePhotoUrl(directUrl);
       } else {
         return NextResponse.json({
           error: "Either multipart form-data 'file', JSON 'preset' (e.g. 'bellevue'), or 'photoUrl' is required",
@@ -184,9 +184,7 @@ export async function POST(req: Request, { params }: RouteParams) {
       venue: updated,
     }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to upload photo";
-    const status = message.includes("Unauthorized") ? 403 : message.includes("not found") ? 404 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to upload photo");
   }
 }
 
@@ -223,8 +221,12 @@ export async function DELETE(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "photoUrl parameter is required" }, { status: 400 });
     }
 
+    const normalizedTarget = normalizeVenuePhotoUrl(photoUrl);
     const existingPhotos = Array.isArray(venue.photos) ? venue.photos : [];
-    if (!existingPhotos.includes(photoUrl)) {
+    const existsOnVenue = existingPhotos.some(
+      (p) => p === photoUrl || normalizeVenuePhotoUrl(p) === normalizedTarget
+    );
+    if (!existsOnVenue) {
       return NextResponse.json({ error: "Photo not found on this venue" }, { status: 404 });
     }
 
@@ -232,10 +234,8 @@ export async function DELETE(req: Request, { params }: RouteParams) {
 
     // Only delete objects owned under this venue's S3 prefix (`venues/{id}/...`).
     try {
-      const parsed = new URL(photoUrl);
-      const parts = parsed.pathname.split("/").filter(Boolean);
-      const key = parts.length >= 2 ? parts.slice(1).join("/") : "";
-      if (key.startsWith(`venues/${id}/`)) {
+      const key = extractVenueMediaKey(photoUrl);
+      if (key && key.startsWith(`venues/${id}/`)) {
         await deleteFromS3(key);
       }
     } catch {
@@ -244,8 +244,6 @@ export async function DELETE(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", photos: updated.photos, venue: updated });
   } catch (err) {
-    console.error("[/api/venues/[id]/photos]", err);
-    const message = "Failed to delete photo";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, "Failed to delete photo");
   }
 }

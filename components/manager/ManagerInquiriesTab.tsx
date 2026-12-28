@@ -1,10 +1,30 @@
 "use client";
 
-import React from "react";
-import { MessageSquare, Send } from "lucide-react";
-import type { InquiryItem, InquiryMessageItem } from "./types";
+import React, { useEffect, useMemo, useState } from "react";
+import { Calendar, CheckCircle2, XCircle } from "lucide-react";
+import { formatEtbAmount } from "@/lib/format";
+import { useDemo } from "@/lib/store";
+import { PartnerMessenger } from "@/components/messenger/PartnerMessenger";
+import type {
+  MessengerFilterTab,
+  MessengerInfoRow,
+  MessengerMessage,
+  MessengerPendingPayment,
+  MessengerStatusTone,
+  MessengerThread,
+} from "@/components/messenger/types";
+import type { InquiryItem, InquiryMessageItem, PackageItem } from "./types";
+
+interface DateAvailabilitySummary {
+  status: "open" | "partial" | "booked" | "unknown";
+  freeHallsCount: number;
+  totalHallsCount: number;
+}
 
 interface ManagerInquiriesTabProps {
+  venueId?: string;
+  venueName?: string;
+  topStripSlot?: React.ReactNode;
   inquiries: InquiryItem[];
   selectedInquiry: InquiryItem | null;
   inquiryMessages: InquiryMessageItem[];
@@ -14,9 +34,51 @@ interface ManagerInquiriesTabProps {
   onRefreshInquiries: () => void;
   onSelectInquiry: (inq: InquiryItem) => void;
   onSendReply: (e: React.FormEvent) => void;
+  linkedPayments?: any[];
+  hasConfirmedBooking?: boolean;
+  attachmentUrl?: string | null;
+  onUploadAttachment?: (file: File) => void;
+  uploadingAttachment?: boolean;
+  quotedTotalEtb?: string;
+  setQuotedTotalEtb?: (val: string) => void;
+  quotedDepositEtb?: string;
+  setQuotedDepositEtb?: (val: string) => void;
+  onVerifyPayment?: (paymentId: string, action: "approve" | "reject") => void;
+  busyPaymentId?: string | null;
+  moderationBanner?: string | null;
+  otherPartyTyping?: boolean;
+  onTypingChange?: (isTyping: boolean) => void;
+  loadingMessages?: boolean;
+  decidingInquiry?: boolean;
+  onDecideInquiry?: (decision: "accepted" | "declined", dateAlreadyBooked?: boolean) => void;
+  packages?: PackageItem[];
+  venueDepositType?: "percentage" | "fixed";
+  venueDepositValue?: number;
+  selectedDateAvailability?: DateAvailabilitySummary | null;
+  canEdit?: boolean;
+}
+
+type InquiryFilter = "all" | "pending" | "accepted" | "declined";
+
+const VENUE_QUICK_REPLIES = [
+  "We have halls available on that date!",
+  "Happy to share a package quote.",
+  "Would you like to schedule a venue tour?",
+];
+
+function decisionToTone(decision?: string | null): {
+  tone: MessengerStatusTone;
+  label: string;
+} {
+  if (decision === "accepted") return { tone: "confirmed", label: "Accepted" };
+  if (decision === "declined") return { tone: "declined", label: "Declined" };
+  return { tone: "new", label: "Pending" };
 }
 
 export function ManagerInquiriesTab({
+  venueId,
+  venueName,
+  topStripSlot,
   inquiries,
   selectedInquiry,
   inquiryMessages,
@@ -26,176 +88,451 @@ export function ManagerInquiriesTab({
   onRefreshInquiries,
   onSelectInquiry,
   onSendReply,
+  linkedPayments = [],
+  hasConfirmedBooking = false,
+  attachmentUrl = null,
+  onUploadAttachment,
+  uploadingAttachment = false,
+  quotedTotalEtb = "",
+  setQuotedTotalEtb,
+  quotedDepositEtb = "",
+  setQuotedDepositEtb,
+  onVerifyPayment,
+  busyPaymentId = null,
+  moderationBanner = null,
+  otherPartyTyping = false,
+  onTypingChange,
+  loadingMessages = false,
+  decidingInquiry = false,
+  onDecideInquiry,
+  packages = [],
+  venueDepositType = "percentage",
+  venueDepositValue = 25,
+  selectedDateAvailability = null,
+  canEdit = true,
 }: ManagerInquiriesTabProps) {
-  return (
-    <div className="card" style={{ padding: "24px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <MessageSquare size={20} style={{ color: "var(--teal)" }} />
-          <div>
-            <h3 style={{ margin: 0, fontSize: "17px" }}>Customer Inquiries &amp; Messages ({inquiries.length})</h3>
-            <p style={{ margin: "2px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-              Pre-booking inquiry threads between customers and this venue. Private messages are strictly authorized.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onRefreshInquiries}
-          className="btn btn-secondary"
-          style={{ fontSize: "12px", padding: "6px 12px" }}
-        >
-          Refresh Inquiries
-        </button>
-      </div>
+  const { locale } = useDemo();
+  const [showDeclineOptions, setShowDeclineOptions] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<InquiryFilter>("all");
 
-      {inquiries.length === 0 ? (
-        <div
-          style={{
-            padding: "30px",
-            textAlign: "center",
-            background: "var(--paper)",
-            borderRadius: "8px",
-            border: "1px dashed var(--line)",
-            color: "var(--muted)",
-            fontSize: "13px",
-          }}
-        >
-          <MessageSquare size={28} style={{ margin: "0 auto 8px", opacity: 0.5 }} />
-          <p style={{ margin: 0 }}>No customer inquiries yet for this venue.</p>
+  // Auto-select first conversation when opening the tab so right pane isn't blank
+  useEffect(() => {
+    if (!selectedInquiry && inquiries.length > 0) {
+      onSelectInquiry(inquiries[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inquiries.length, selectedInquiry?.id]);
+
+  useEffect(() => {
+    setShowDeclineOptions(false);
+  }, [selectedInquiry?.id]);
+
+  const activePackages = useMemo(() => packages.filter((p) => p.isActive), [packages]);
+
+  const filters = useMemo<ReadonlyArray<MessengerFilterTab<InquiryFilter>>>(() => {
+    let pending = 0;
+    let accepted = 0;
+    let declined = 0;
+    for (const inq of inquiries) {
+      if (inq.bookingDecision === "accepted") accepted += 1;
+      else if (inq.bookingDecision === "declined") declined += 1;
+      else pending += 1;
+    }
+    return [
+      { key: "all", label: "All", count: inquiries.length },
+      { key: "pending", label: "Needs Action", count: pending },
+      { key: "accepted", label: "Accepted", count: accepted },
+      { key: "declined", label: "Declined", count: declined },
+    ];
+  }, [inquiries]);
+
+  const visibleThreads = useMemo<MessengerThread[]>(() => {
+    const q = query.trim().toLowerCase();
+    return inquiries
+      .filter((inq) => {
+        const decision = inq.bookingDecision || "pending";
+        if (filter !== "all" && decision !== filter) return false;
+        if (!q) return true;
+        const haystack = [
+          inq.customer?.name || "",
+          inq.customer?.phone || "",
+          inq.subject || "",
+          inq.eventDate || "",
+          inq.id,
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(q);
+      })
+      .map((inq) => {
+        const decision = inq.bookingDecision || "pending";
+        const { tone, label } = decisionToTone(decision);
+        return {
+          id: inq.id,
+          customerName: inq.customer?.name || "Customer",
+          customerPhone: inq.customer?.phone || null,
+          preview: inq.subject || "Venue Inquiry",
+          timestamp: inq.updatedAt,
+          statusKey: decision,
+          statusTone: tone,
+          statusLabel: label,
+          needsAttention: decision === "pending",
+          eventDate: inq.eventDate || null,
+        };
+      });
+  }, [inquiries, filter, query]);
+
+  const activeThread = useMemo<MessengerThread | null>(() => {
+    if (!selectedInquiry) return null;
+    const match = visibleThreads.find((th) => th.id === selectedInquiry.id);
+    if (match) return match;
+    const decision = selectedInquiry.bookingDecision || "pending";
+    const { tone, label } = decisionToTone(decision);
+    return {
+      id: selectedInquiry.id,
+      customerName: selectedInquiry.customer?.name || "Customer",
+      customerPhone: selectedInquiry.customer?.phone || null,
+      preview: selectedInquiry.subject || "Venue Inquiry",
+      timestamp: selectedInquiry.updatedAt,
+      statusKey: decision,
+      statusTone: tone,
+      statusLabel: label,
+      needsAttention: decision === "pending",
+      eventDate: selectedInquiry.eventDate || null,
+    };
+  }, [selectedInquiry, visibleThreads]);
+
+  const messages = useMemo<MessengerMessage[]>(() => {
+    if (!selectedInquiry) return [];
+    return inquiryMessages.map((msg) => {
+      const isManagerSender = msg.senderId !== selectedInquiry.customerId;
+      return {
+        id: msg.id,
+        isPartnerSender: isManagerSender,
+        senderName: isManagerSender ? "You" : selectedInquiry.customer?.name || "Customer",
+        content: msg.content,
+        createdAt: msg.createdAt,
+        isAutoReply: Boolean(msg.isAutoReply),
+        quotedTotalEtb: msg.quotedTotalEtb ?? null,
+        quotedDepositEtb: msg.quotedDepositEtb ?? null,
+        attachmentUrl: msg.attachmentUrl ?? null,
+        moderationFlagged: Boolean(msg.moderationFlagged),
+      };
+    });
+  }, [inquiryMessages, selectedInquiry]);
+
+  const pendingPayments = useMemo<MessengerPendingPayment[]>(
+    () =>
+      linkedPayments
+        .filter((p) => p.status === "pending_verification")
+        .map((p) => ({
+          id: p.id,
+          amountEtb: p.amountEtb,
+          provider: p.provider,
+          referenceCode: p.referenceCode,
+          agreedTotalEtb: p.agreedTotalEtb ?? null,
+          receiptImageUrl: p.receiptImageUrl ?? null,
+        })),
+    [linkedPayments]
+  );
+
+  const handleApplyPackage = (packageId: string) => {
+    if (!packageId || !setQuotedTotalEtb || !setQuotedDepositEtb) return;
+    const pkg = activePackages.find((p) => p.id === packageId);
+    if (!pkg) return;
+    const guests =
+      selectedInquiry?.guestCount && selectedInquiry.guestCount > 0
+        ? selectedInquiry.guestCount
+        : 1;
+    const total = pkg.pricingModel === "per_guest" ? pkg.priceEtb * guests : pkg.priceEtb;
+    const deposit =
+      venueDepositType === "fixed"
+        ? Math.min(total, venueDepositValue)
+        : Math.round((total * venueDepositValue) / 100);
+    setQuotedTotalEtb(String(total));
+    setQuotedDepositEtb(String(deposit));
+  };
+
+  const infoEventRows: MessengerInfoRow[] = selectedInquiry
+    ? [
+        ...(selectedInquiry.eventDate
+          ? [{ label: "Date", value: selectedInquiry.eventDate, tabular: true }]
+          : []),
+        ...(selectedInquiry.guestCount
+          ? [
+              {
+                label: "Guests",
+                value: selectedInquiry.guestCount.toLocaleString(),
+                tabular: true,
+              },
+            ]
+          : []),
+        ...(selectedInquiry.eventStartTime || selectedInquiry.eventEndTime
+          ? [
+              {
+                label: "Time",
+                value: `${selectedInquiry.eventStartTime || "—"} – ${
+                  selectedInquiry.eventEndTime || "—"
+                }`,
+                tabular: true,
+              },
+            ]
+          : []),
+        ...(selectedInquiry.customer?.phone
+          ? [
+              {
+                label: "Phone",
+                value: (
+                  <a className="vnd-inline-link" href={`tel:${selectedInquiry.customer.phone}`}>
+                    {selectedInquiry.customer.phone}
+                  </a>
+                ),
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const availabilityBadge =
+    selectedInquiry?.eventDate &&
+    selectedDateAvailability &&
+    selectedDateAvailability.status !== "unknown" ? (
+      <span className={`mgr-inq-avail-pill is-${selectedDateAvailability.status}`}>
+        <Calendar size={12} aria-hidden="true" />
+        {selectedDateAvailability.status === "booked"
+          ? `Fully booked (${selectedInquiry.eventDate})`
+          : `${selectedDateAvailability.freeHallsCount}/${selectedDateAvailability.totalHallsCount} open`}
+      </span>
+    ) : null;
+
+  const decisionBar =
+    canEdit && onDecideInquiry && !hasConfirmedBooking && selectedInquiry?.bookingDecision === "pending" ? (
+      showDeclineOptions ? (
+        <div className="mgr-inq-decline-box">
+          <strong>How would you like to decline this request?</strong>
+          <div className="mgr-inq-decline-actions">
+            <button
+              type="button"
+              className="btn btn-secondary mgr-btn-danger"
+              disabled={decidingInquiry}
+              style={{ fontSize: "12px", padding: "6px 12px" }}
+              onClick={() => {
+                setShowDeclineOptions(false);
+                onDecideInquiry("declined", true);
+              }}
+            >
+              Decline &amp; mark date booked
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={decidingInquiry}
+              style={{ fontSize: "12px", padding: "6px 12px" }}
+              onClick={() => {
+                setShowDeclineOptions(false);
+                onDecideInquiry("declined", false);
+              }}
+            >
+              Decline only (keep date open)
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ fontSize: "12px", padding: "6px 12px" }}
+              onClick={() => setShowDeclineOptions(false)}
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       ) : (
-        <div className="manager-split-layout">
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <h5 style={{ margin: "0 0 6px", fontSize: "12px", fontWeight: 700, color: "var(--muted)" }}>
-              Inquiry Threads ({inquiries.length})
-            </h5>
-            {inquiries.map((inq) => {
-              const isSelected = selectedInquiry?.id === inq.id;
-              return (
-                <button
-                  key={inq.id}
-                  type="button"
-                  onClick={() => onSelectInquiry(inq)}
-                  style={{
-                    textAlign: "left",
-                    padding: "10px 12px",
-                    borderRadius: "8px",
-                    border: `1px solid ${isSelected ? "var(--teal)" : "var(--line)"}`,
-                    background: isSelected ? "var(--teal-soft)" : "var(--paper)",
-                    cursor: "pointer",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "4px",
-                  }}
-                >
-                  <strong style={{ fontSize: "13px", color: isSelected ? "var(--teal-dark)" : "var(--ink)" }}>
-                    {inq.subject || "Venue Inquiry"}
-                  </strong>
-                  <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                    From: {inq.customerId.slice(0, 8)} •{" "}
-                    {new Date(inq.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </span>
-                </button>
-              );
-            })}
+        <div className="mgr-inq-decision-bar">
+          <div>
+            <strong style={{ fontSize: "12.5px", color: "var(--ink)" }}>
+              Respond to this request
+            </strong>
+            <div style={{ fontSize: "11.5px", color: "var(--muted)", marginTop: "2px" }}>
+              Accepting lets the customer proceed to checkout.
+            </div>
           </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              background: "var(--paper)",
-              borderRadius: "8px",
-              border: "1px solid var(--line)",
-              padding: "16px",
-              minHeight: "340px",
-            }}
-          >
-            {selectedInquiry ? (
-              <>
-                <div style={{ borderBottom: "1px solid var(--line)", paddingBottom: "10px", marginBottom: "12px" }}>
-                  <h4 style={{ margin: 0, fontSize: "14px" }}>{selectedInquiry.subject || "Inquiry Details"}</h4>
-                  <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                    Thread #{selectedInquiry.id.slice(0, 8)} • Customer: {selectedInquiry.customerId.slice(0, 8)}
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "10px",
-                    maxHeight: "320px",
-                    flex: 1,
-                    overflowY: "auto",
-                    paddingRight: "6px",
-                    marginBottom: "14px",
-                  }}
-                >
-                  {inquiryMessages.map((msg) => {
-                    const isManagerSender = msg.senderId !== selectedInquiry.customerId;
-                    return (
-                      <div
-                        key={msg.id}
-                        style={{
-                          alignSelf: isManagerSender ? "flex-end" : "flex-start",
-                          maxWidth: "80%",
-                          background: isManagerSender ? "var(--teal-soft)" : "var(--surface)",
-                          border: `1px solid ${isManagerSender ? "var(--teal)" : "var(--line)"}`,
-                          borderRadius: "8px",
-                          padding: "8px 12px",
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", marginBottom: "3px" }}>
-                          <span
-                            style={{
-                              fontSize: "10px",
-                              fontWeight: 700,
-                              color: isManagerSender ? "var(--teal-dark)" : "var(--muted)",
-                            }}
-                          >
-                            {isManagerSender ? "You (Manager)" : "Customer"}
-                          </span>
-                          <span style={{ fontSize: "10px", color: "var(--muted)" }}>
-                            {new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          </span>
-                        </div>
-                        <p style={{ margin: 0, fontSize: "13px", whiteSpace: "pre-wrap" }}>{msg.content}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <form onSubmit={onSendReply} style={{ display: "flex", gap: "8px", alignItems: "flex-end" }}>
-                  <div style={{ flex: 1 }}>
-                    <input
-                      className="field"
-                      value={replyContent}
-                      onChange={(e) => setReplyContent(e.target.value)}
-                      placeholder="Type a reply to the customer..."
-                      required
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={sendingReply || !replyContent.trim()}
-                    style={{ padding: "8px 14px", fontSize: "12px" }}
-                  >
-                    <Send size={13} aria-hidden="true" />
-                    {sendingReply ? "Sending..." : "Reply"}
-                  </button>
-                </form>
-              </>
-            ) : (
-              <div style={{ textAlign: "center", color: "var(--muted)", padding: "40px 0" }}>
-                Select a conversation on the left to read messages.
-              </div>
-            )}
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={decidingInquiry}
+              onClick={() => onDecideInquiry("accepted")}
+              style={{ padding: "6px 12px", fontSize: "12px" }}
+            >
+              <CheckCircle2 size={13} aria-hidden="true" /> Accept
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline mgr-btn-danger"
+              disabled={decidingInquiry}
+              onClick={() => setShowDeclineOptions(true)}
+              style={{ padding: "6px 12px", fontSize: "12px" }}
+            >
+              <XCircle size={13} aria-hidden="true" /> Decline
+            </button>
           </div>
         </div>
+      )
+    ) : null;
+
+  const infoDealContent = selectedInquiry ? (
+    <div className="msg-kv-list">
+      {availabilityBadge && (
+        <div className="msg-kv-row">
+          <span className="msg-kv-label">Halls</span>
+          <span className="msg-kv-value">{availabilityBadge}</span>
+        </div>
       )}
+      <div className="msg-kv-row">
+        <span className="msg-kv-label">Booking</span>
+        <span
+          className="msg-kv-value"
+          style={{
+            color:
+              hasConfirmedBooking || selectedInquiry.bookingDecision === "accepted"
+                ? "var(--success)"
+                : selectedInquiry.bookingDecision === "declined"
+                  ? "var(--danger)"
+                  : undefined,
+          }}
+        >
+          {hasConfirmedBooking
+            ? "Confirmed"
+            : selectedInquiry.bookingDecision === "accepted"
+              ? "Accepted"
+              : selectedInquiry.bookingDecision === "declined"
+                ? selectedInquiry.declineReason === "date_already_booked"
+                  ? "Declined (Date booked)"
+                  : "Declined"
+                : "Awaiting decision"}
+        </span>
+      </div>
     </div>
+  ) : null;
+
+  return (
+    <PartnerMessenger
+      locale={locale}
+      title="Inquiries"
+      partnerName={venueName || "Venue"}
+      topStripSlot={topStripSlot}
+      threads={visibleThreads}
+      selectedThreadId={activeThread?.id ?? null}
+      onSelectThread={(threadId) => {
+        const match = inquiries.find((i) => i.id === threadId);
+        if (match) onSelectInquiry(match);
+      }}
+      filters={filters}
+      activeFilter={filter}
+      onFilterChange={setFilter}
+      searchQuery={query}
+      onSearchChange={setQuery}
+      emptyTitle="No customer inquiries yet"
+      emptyDescription="Customer questions and booking requests for this venue will open here."
+      onRefresh={onRefreshInquiries}
+      faqConfig={
+        venueId
+          ? {
+              partnerType: "venue",
+              partnerId: venueId,
+              partnerName: venueName,
+            }
+          : null
+      }
+      activeThread={activeThread}
+      messages={messages}
+      loadingMessages={loadingMessages}
+      headerSubtitle={
+        selectedInquiry
+          ? [selectedInquiry.subject || "Venue Inquiry", selectedInquiry.eventDate]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined
+      }
+      headerBadgesSlot={
+        <>
+          {availabilityBadge}
+          {hasConfirmedBooking && <span className="mgr-pill is-published">Confirmed</span>}
+        </>
+      }
+      topBannerSlot={decisionBar}
+      moderationBanner={moderationBanner}
+      hideModeration={hasConfirmedBooking}
+      pendingPayments={pendingPayments}
+      canVerifyPayments={Boolean(canEdit && onVerifyPayment)}
+      busyPaymentId={busyPaymentId}
+      onVerifyPayment={onVerifyPayment}
+      otherPartyTyping={otherPartyTyping}
+      quickReplies={VENUE_QUICK_REPLIES}
+      replyContent={replyContent}
+      setReplyContent={setReplyContent}
+      onTypingChange={onTypingChange}
+      onSend={onSendReply}
+      sending={sendingReply}
+      canCompose={canEdit}
+      allowQuote={Boolean(setQuotedTotalEtb && setQuotedDepositEtb)}
+      quotedTotalEtb={quotedTotalEtb}
+      setQuotedTotalEtb={setQuotedTotalEtb}
+      quotedDepositEtb={quotedDepositEtb}
+      setQuotedDepositEtb={setQuotedDepositEtb}
+      quoteExtraSlot={
+        activePackages.length > 0 ? (
+          <div>
+            <label className="label" htmlFor="inq-quote-pkg" style={{ fontSize: "11px" }}>
+              Fill from package (optional)
+            </label>
+            <select
+              id="inq-quote-pkg"
+              className="field"
+              defaultValue=""
+              onChange={(e) => handleApplyPackage(e.target.value)}
+            >
+              <option value="">Choose a package to pre-fill price…</option>
+              {activePackages.map((pkg) => (
+                <option key={pkg.id} value={pkg.id}>
+                  {pkg.name} — {formatEtbAmount(pkg.priceEtb)}
+                  {pkg.pricingModel === "per_guest" ? " / guest" : " flat"}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : undefined
+      }
+      attachmentUrl={attachmentUrl}
+      onUploadAttachment={onUploadAttachment}
+      uploadingAttachment={uploadingAttachment}
+      infoEventRows={infoEventRows}
+      infoBrief={selectedInquiry?.subject || null}
+      infoDealContent={infoDealContent}
+      infoActionsSlot={
+        canEdit && onDecideInquiry && !hasConfirmedBooking && selectedInquiry?.bookingDecision === "pending" ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ width: "100%" }}
+              disabled={decidingInquiry}
+              onClick={() => onDecideInquiry("accepted")}
+            >
+              <CheckCircle2 size={14} aria-hidden="true" /> Accept Request
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline mgr-btn-danger"
+              style={{ width: "100%" }}
+              disabled={decidingInquiry}
+              onClick={() => setShowDeclineOptions(true)}
+            >
+              <XCircle size={14} aria-hidden="true" /> Decline Request
+            </button>
+          </>
+        ) : null
+      }
+    />
   );
 }

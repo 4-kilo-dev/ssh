@@ -27,7 +27,7 @@ export async function POST(req: Request) {
 
     const ip = getClientIp(req);
     const phoneKey = normalizeEthiopianPhone(phone) ?? phone.trim();
-    const rate = checkRateLimit(`login:${ip}:${phoneKey}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
+    const rate = await checkRateLimit(`login:${ip}:${phoneKey}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
     if (!rate.allowed) {
       return NextResponse.json(
         { status: "error", error: "Too many sign-in attempts. Please try again later." },

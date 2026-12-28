@@ -17,6 +17,9 @@ import {
 import { getVenueById } from "./venue-service";
 import { checkVenueAccess } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
+import { validateEtbNonNegativeInt } from "@/lib/validation";
+import { assertPartnerSubscriptionUnlockedForAccount } from "./subscription-guard";
 
 const ALLOWED_PRICING_MODELS = new Set<PackagePricingModel>(["flat", "per_guest"]);
 
@@ -45,13 +48,6 @@ export interface UpdateVenuePackageInput {
   sortOrder?: number;
 }
 
-function validateEtbNonNegativeInt(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new Error(`${field} must be a non-negative integer (ETB)`);
-  }
-  return value;
-}
-
 function validateOptionalPositiveInt(value: unknown, field: string): number | null {
   if (value === undefined || value === null || value === "") {
     return null;
@@ -75,6 +71,7 @@ export async function createVenuePackage(
   if (!access.authorized) {
     throw new Error("Unauthorized: caller cannot manage packages for this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, callerId);
 
   const trimmedName = typeof input.name === "string" ? input.name.trim() : "";
   if (!trimmedName) {
@@ -174,6 +171,7 @@ export async function updateVenuePackage(
   if (!access.authorized) {
     throw new Error("Unauthorized: caller cannot manage packages for this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", pkg.venueId, callerId);
 
   const patch: Partial<typeof venuePackages.$inferInsert> = {
     updatedAt: new Date(),
@@ -251,6 +249,12 @@ export async function updateVenuePackage(
     metadata: { fields: Object.keys(updates) },
   });
 
+  publishDataChanged({
+    domains: ["venues"],
+    venueId: pkg.venueId,
+    includePublic: true,
+  }).catch(() => {});
+
   return updated;
 }
 
@@ -264,6 +268,7 @@ export async function deleteVenuePackage(packageId: string, callerId: string): P
   if (!access.authorized) {
     throw new Error("Unauthorized: caller cannot manage packages for this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", pkg.venueId, callerId);
 
   const db = getDb();
   await db.delete(venuePackages).where(eq(venuePackages.id, packageId));

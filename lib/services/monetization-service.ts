@@ -25,6 +25,7 @@ import {
   type Venue,
 } from "../db/schema";
 import { getPlatformSettings } from "./settlement-service";
+import { getEffectivePartnerSubscription } from "./subscription-guard";
 import { isPlatformOpsRole, listVenuesForAccount } from "./venue-staff-service";
 import { logAuditEvent } from "./audit-service";
 import { createNotification } from "./notification-service";
@@ -115,14 +116,23 @@ export async function listSubscriptionsForCaller(callerId: string) {
   const venueMap = new Map(venueRows.map((v) => [v.id, v.name]));
   const vendorMap = new Map(vendorRows.map((v) => [v.id, v.name]));
 
+  const enriched = await Promise.all(
+    rows.map(async (r) => {
+      const effective = await getEffectivePartnerSubscription(r.partnerType, r.partnerId);
+      return {
+        ...r,
+        effectiveStatus: effective.effectiveStatus,
+        isLocked: effective.isLocked,
+        partnerName:
+          r.partnerType === "venue"
+            ? venueMap.get(r.partnerId) ?? "Venue"
+            : vendorMap.get(r.partnerId) ?? "Vendor",
+      };
+    })
+  );
+
   return {
-    subscriptions: rows.map((r) => ({
-      ...r,
-      partnerName:
-        r.partnerType === "venue"
-          ? venueMap.get(r.partnerId) ?? "Venue"
-          : vendorMap.get(r.partnerId) ?? "Vendor",
-    })),
+    subscriptions: enriched,
     settings,
   };
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { checkVenueAccess } from "@/lib/services/venue-staff-service";
 import {
@@ -69,12 +70,6 @@ export async function POST(
 
     return NextResponse.json({ status: "ok", payoutAccount: created }, { status: 201 });
   } catch (err: any) {
-    const msg = err.message || "Failed to create payout account";
-    const status = msg.includes("Unauthorized")
-      ? 403
-      : msg.includes("not found")
-      ? 404
-      : 400;
-    return NextResponse.json({ error: msg }, { status });
+    return apiErrorResponse(err, "Failed to create payout account");
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import "@/app/styles/admin-bento.css";
 import React from "react";
 import { Landmark } from "lucide-react";
 import type { SettlementSettingsRecord } from "./types";
@@ -20,44 +21,25 @@ export function PlatformSettingsCard({
   onSave,
 }: PlatformSettingsCardProps) {
   return (
-    <form
-      onSubmit={onSave}
-      className="card"
-      style={{ padding: "18px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+    <form onSubmit={onSave} className="adm-panel">
+      <div className="adm-panel-head">
         <div>
-          <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}>
-            <Landmark size={16} style={{ color: "var(--teal)" }} />
-            Platform Settlement Mode, Commission &amp; Collection Accounts
+          <h3 className="adm-panel-title">
+            <Landmark size={16} className="adm-set-icon-accent" aria-hidden="true" />
+            Global Prepaid Credit Policy, Price Floors, Holds &amp; Addis Gathering Accounts
           </h3>
-          <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-            Default settlement applies to every venue without an explicit per-venue override.
+          <p className="adm-panel-sub">
+            Unified Direct-to-Provider transfers + Prepaid Commission Credit Wallet. Defaults apply unless overridden by Category Config or Partner Override.
           </p>
         </div>
         {!isSuperAdmin && (
-          <span className="pill" style={{ fontSize: "11px", background: "#f1f5f9", color: "#475569" }}>
-            Read-Only (Super Admin Only)
-          </span>
+          <span className="adm-pill adm-pill-neutral">Read-Only (Super Admin Only)</span>
         )}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "12px" }}>
+      <div className="adm-set-form-grid">
         <div>
-          <label className="label">Default Settlement Mode</label>
-          <select
-            className="field"
-            disabled={!isSuperAdmin}
-            value={settings.defaultSettlementMode}
-            onChange={(e) => setSettings({ ...settings, defaultSettlementMode: e.target.value })}
-          >
-            <option value="platform_collected">1. Yabota Collects &amp; Routes (Escrow)</option>
-            <option value="direct_to_venue">2. Direct to Venue + Statements</option>
-            <option value="gateway_split">3. Automated Gateway Split</option>
-          </select>
-        </div>
-        <div>
-          <label className="label">Commission Type</label>
+          <label className="label adm-set-label">Default Commission Type</label>
           <select
             className="field"
             disabled={!isSuperAdmin}
@@ -69,8 +51,8 @@ export function PlatformSettingsCard({
           </select>
         </div>
         <div>
-          <label className="label">
-            Commission Value ({settings.defaultCommissionType === "percentage" ? "%" : "ETB"})
+          <label className="label adm-set-label">
+            Default Cut ({settings.defaultCommissionType === "percentage" ? "%" : "ETB"})
           </label>
           <input
             type="number"
@@ -84,19 +66,142 @@ export function PlatformSettingsCard({
           />
         </div>
         <div>
-          <label className="label">Commission Basis</label>
-          <select
+          <label className="label adm-set-label">Starter Venue Credit (ETB)</label>
+          <input
+            type="number"
+            min={0}
             className="field"
             disabled={!isSuperAdmin}
-            value={settings.defaultCommissionBasis}
-            onChange={(e) => setSettings({ ...settings, defaultCommissionBasis: e.target.value })}
-          >
-            <option value="payment">Per Deposit / Payment</option>
-            <option value="subtotal">Full Booking Subtotal</option>
-          </select>
+            value={settings.initialVenueCreditEtb}
+            onChange={(e) =>
+              setSettings({ ...settings, initialVenueCreditEtb: Number(e.target.value) })
+            }
+          />
         </div>
         <div>
-          <label className="label">Annual Venue Fee (ETB)</label>
+          <label className="label adm-set-label">Starter Vendor Credit (ETB)</label>
+          <input
+            type="number"
+            min={0}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.initialVendorCreditEtb}
+            onChange={(e) =>
+              setSettings({ ...settings, initialVendorCreditEtb: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Low Credit Alert Threshold (ETB)</label>
+          <input
+            type="number"
+            min={0}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.lowCreditThresholdEtb}
+            onChange={(e) =>
+              setSettings({ ...settings, lowCreditThresholdEtb: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Relisting Floor (ETB, &gt; 2,000)</label>
+          <input
+            type="number"
+            min={2001}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.relistingFloorEtb}
+            onChange={(e) =>
+              setSettings({ ...settings, relistingFloorEtb: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Min Credit Top-Up (ETB)</label>
+          <input
+            type="number"
+            min={1}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.minCreditTopupEtb}
+            onChange={(e) =>
+              setSettings({ ...settings, minCreditTopupEtb: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Venue Min Price Floor (%)</label>
+          <input
+            type="number"
+            min={1}
+            max={100}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.venueMinPriceFloorPct}
+            onChange={(e) =>
+              setSettings({ ...settings, venueMinPriceFloorPct: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Vendor Min Price Floor (%)</label>
+          <input
+            type="number"
+            min={1}
+            max={100}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.vendorMinPriceFloorPct}
+            onChange={(e) =>
+              setSettings({ ...settings, vendorMinPriceFloorPct: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Checkout Hold (Minutes)</label>
+          <input
+            type="number"
+            min={1}
+            max={120}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.checkoutHoldMinutes}
+            onChange={(e) =>
+              setSettings({ ...settings, checkoutHoldMinutes: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Verification SLA (Hours)</label>
+          <input
+            type="number"
+            min={1}
+            max={168}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.paymentVerificationSlaHours}
+            onChange={(e) =>
+              setSettings({ ...settings, paymentVerificationSlaHours: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Onboarding Free Grace (Days)</label>
+          <input
+            type="number"
+            min={0}
+            max={730}
+            className="field"
+            disabled={!isSuperAdmin}
+            value={settings.onboardingGraceDays}
+            onChange={(e) =>
+              setSettings({ ...settings, onboardingGraceDays: Number(e.target.value) })
+            }
+          />
+        </div>
+        <div>
+          <label className="label adm-set-label">Annual Venue Fee (ETB)</label>
           <input
             type="number"
             min={0}
@@ -109,7 +214,7 @@ export function PlatformSettingsCard({
           />
         </div>
         <div>
-          <label className="label">Annual Vendor Fee (ETB)</label>
+          <label className="label adm-set-label">Annual Vendor Fee (ETB)</label>
           <input
             type="number"
             min={0}
@@ -122,7 +227,9 @@ export function PlatformSettingsCard({
           />
         </div>
         <div>
-          <label className="label">Boost Price (ETB / {settings.premiumBoostDurationDays}d)</label>
+          <label className="label adm-set-label">
+            Boost Price (ETB / {settings.premiumBoostDurationDays}d)
+          </label>
           <input
             type="number"
             min={0}
@@ -135,7 +242,7 @@ export function PlatformSettingsCard({
           />
         </div>
         <div>
-          <label className="label">Yabota CBE Account Number</label>
+          <label className="label adm-set-label">Addis Gathering CBE Account Number</label>
           <input
             className="field"
             disabled={!isSuperAdmin}
@@ -146,7 +253,7 @@ export function PlatformSettingsCard({
           />
         </div>
         <div>
-          <label className="label">Yabota CBE Account Holder</label>
+          <label className="label adm-set-label">Addis Gathering CBE Account Holder</label>
           <input
             className="field"
             disabled={!isSuperAdmin}
@@ -157,7 +264,7 @@ export function PlatformSettingsCard({
           />
         </div>
         <div>
-          <label className="label">Yabota Telebirr Merchant</label>
+          <label className="label adm-set-label">Addis Gathering Telebirr Merchant</label>
           <input
             className="field"
             disabled={!isSuperAdmin}
@@ -168,7 +275,7 @@ export function PlatformSettingsCard({
           />
         </div>
         <div>
-          <label className="label">Yabota Telebirr Phone</label>
+          <label className="label adm-set-label">Addis Gathering Telebirr Phone</label>
           <input
             className="field"
             disabled={!isSuperAdmin}
@@ -181,9 +288,9 @@ export function PlatformSettingsCard({
       </div>
 
       {isSuperAdmin && (
-        <div style={{ marginTop: "12px", display: "flex", justifyContent: "flex-end" }}>
-          <button type="submit" className="btn btn-primary" disabled={savingSettings} style={{ fontSize: "12px" }}>
-            {savingSettings ? "Saving..." : "Save Global Settlement Policy"}
+        <div className="adm-set-actions is-end">
+          <button type="submit" className="btn btn-primary adm-set-btn-sm" disabled={savingSettings}>
+            {savingSettings ? "Saving…" : "Save Global Revenue & Credit Policy"}
           </button>
         </div>
       )}

@@ -48,15 +48,31 @@ export default function Me() {
         </View>
       )}
 
-      {account ? <Section title="Your account">
-        {([
-          ['/my-event', 'My event'], ['/saved', 'Saved venues and vendors'],
-          ['/payments', 'Payments'], ['/vendor-inquiries', 'Vendor inquiries'],
-          ['/profile', 'Profile and preferences'], ['/notifications', 'Notifications'], ['/tickets', 'Support tickets'],
-        ] as const).map(([path, title]) => <Button key={path} title={title} variant="secondary" onPress={() => router.push(path)} />)}
-      </Section> : null}
+      {account ? (
+        <Section title="Your account">
+          {(
+            [
+              ["/my-event", "My event"],
+              ["/saved", "Saved venues and vendors"],
+              ["/payments", "Payments"],
+              ["/vendor-inquiries", "Vendor inquiries"],
+              ["/profile", "Profile and preferences"],
+              ["/notifications", "Notifications"],
+              ["/tickets", "Support tickets"],
+            ] as const
+          ).map(([path, title]) => (
+            <Button key={path} title={title} variant="secondary" onPress={() => router.push(path)} />
+          ))}
+        </Section>
+      ) : null}
       <Section title="About Addis Gathering">
-        <Button title="Contact us" variant="secondary" onPress={() => router.push('/contact')} />
+        <Button title="List your venue" variant="secondary" onPress={() => router.push("/venue-apply")} />
+        <Button
+          title="FAQ, terms and privacy"
+          variant="secondary"
+          onPress={() => router.push("/information")}
+        />
+        <Button title="Contact us" variant="secondary" onPress={() => router.push("/contact")} />
       </Section>
       <Section title={t("language")}>
         <Segmented<Locale>
@@ -72,7 +88,18 @@ export default function Me() {
 
       {account ? (
         <Section title={t("help")}>
-          <Button title={t("help")} icon="help-buoy-outline" variant="secondary" onPress={() => router.push("/support")} />
+          <Button
+            title={t("changePasswordButton")}
+            icon="key-outline"
+            variant="secondary"
+            onPress={() => router.push("/change-password")}
+          />
+          <Button
+            title={t("help")}
+            icon="help-buoy-outline"
+            variant="secondary"
+            onPress={() => router.push("/support")}
+          />
           <Button title={t("signOut")} icon="log-out-outline" variant="danger" onPress={confirmSignOut} />
         </Section>
       ) : null}

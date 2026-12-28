@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { verifyPaymentTransaction } from "@/lib/services/settlement-service";
 
 export async function POST(
@@ -13,8 +14,9 @@ export async function POST(
 
   const { id } = await context.params;
   try {
-    const body = await req.json();
-    const action = body.action === "reject" ? "reject" : body.action === "approve" ? "approve" : null;
+    const body = await req.json().catch(() => ({}));
+    const action =
+      body.action === "reject" ? "reject" : body.action === "approve" ? "approve" : null;
     if (!action) {
       return NextResponse.json(
         { error: "action must be 'approve' or 'reject'" },
@@ -27,16 +29,11 @@ export async function POST(
       callerId: auth.account.id,
       action,
       rejectionReason: body.rejectionReason,
+      overrideReason: body.overrideReason,
     });
 
     return NextResponse.json({ status: "ok", payment });
   } catch (err: any) {
-    const msg = err.message || "Failed to verify payment";
-    const status = msg.includes("Unauthorized")
-      ? 403
-      : msg.includes("not found")
-      ? 404
-      : 400;
-    return NextResponse.json({ error: msg }, { status });
+    return apiErrorResponse(err, "Failed to verify payment");
   }
 }

@@ -1,8 +1,13 @@
 "use client";
 
-import React from "react";
-import { Filter, RotateCcw } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Activity, RotateCcw } from "lucide-react";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { useDebouncedSearch } from "./shared/useDebouncedSearch";
+import { AdmPagination } from "./shared/AdmPagination";
 import type { AuditLogItem } from "./types";
+
+const AUDIT_PAGE_SIZE = 50;
 
 interface AdminAuditTabProps {
   auditLogs: AuditLogItem[];
@@ -19,24 +24,35 @@ export function AdminAuditTab({
   onSelectTargetFilter,
   onRefresh,
 }: AdminAuditTabProps) {
+  const [page, setPage] = useState(1);
+  const { searchInput, setSearchInput, debouncedQuery, isPending } = useDebouncedSearch(150, () =>
+    setPage(1)
+  );
+
+  const filteredLogs = useMemo(() => {
+    if (!debouncedQuery) return auditLogs;
+    return auditLogs.filter(
+      (log) =>
+        log.action.toLowerCase().includes(debouncedQuery) ||
+        log.targetType.toLowerCase().includes(debouncedQuery) ||
+        log.targetId.toLowerCase().includes(debouncedQuery) ||
+        JSON.stringify(log.metadata ?? {}).toLowerCase().includes(debouncedQuery)
+    );
+  }, [auditLogs, debouncedQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / AUDIT_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * AUDIT_PAGE_SIZE;
+  const visibleLogs = filteredLogs.slice(pageStart, pageStart + AUDIT_PAGE_SIZE);
+
   return (
-    <div className="card" style={{ padding: "20px", background: "#fff", border: "1px solid var(--line)", borderRadius: "10px" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "12px",
-          marginBottom: "16px",
-          paddingBottom: "14px",
-          borderBottom: "1px solid var(--line)",
-        }}
-      >
+    <div className="adm-bento">
+      <div className="adm-header adm-reveal" style={{ "--stagger": 0 } as React.CSSProperties}>
         <div>
-          <h2 style={{ fontSize: "16px", fontWeight: 600, margin: 0 }}>Activity log</h2>
-          <p style={{ color: "var(--muted)", fontSize: "12px", margin: "2px 0 0" }}>
-            Recent reservations, venue updates, and account actions across the platform.
+          <p className="adm-eyebrow">Platform Audit Trail</p>
+          <h1 className="adm-title">Activity Log</h1>
+          <p className="adm-subtitle">
+            Recent reservations, venue updates, payments, and account actions across the platform.
           </p>
         </div>
 
@@ -44,118 +60,145 @@ export function AdminAuditTab({
           type="button"
           onClick={onRefresh}
           disabled={auditLoading}
-          className="btn btn-secondary"
-          style={{ fontSize: "11px", padding: "5px 10px", display: "inline-flex", alignItems: "center", gap: "5px" }}
+          className="adm-action-btn"
         >
           <RotateCcw size={13} className={auditLoading ? "animate-spin" : ""} />
-          <span>Refresh log</span>
+          <span>Refresh Log</span>
         </button>
       </div>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-          padding: "8px 12px",
-          borderRadius: "8px",
-          background: "#fafbf9",
-          border: "1px solid var(--line)",
-          marginBottom: "14px",
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: "11px", fontWeight: 600, color: "var(--ink)" }}>
-          <Filter size={13} /> Filter:
-        </div>
-        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-          {[
-            { id: "all", label: "All" },
-            { id: "booking", label: "Bookings" },
-            { id: "slot_block", label: "Calendar holds" },
-            { id: "support_ticket", label: "Support tickets" },
-            { id: "account", label: "Accounts" },
-          ].map((target) => (
-            <button
-              key={target.id}
-              type="button"
-              onClick={() => onSelectTargetFilter(target.id)}
-              className={auditTargetFilter === target.id ? "btn btn-primary" : "btn btn-secondary"}
-              style={{ fontSize: "11px", padding: "3px 8px" }}
-            >
-              {target.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <section className="adm-panel adm-reveal" style={{ "--stagger": 1 } as React.CSSProperties}>
+        <div className="adm-panel-head">
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <h2 className="adm-panel-title">
+              <Activity size={16} style={{ color: "var(--adm-accent)" }} />
+              <span>Recorded Events ({filteredLogs.length})</span>
+            </h2>
 
-      <div style={{ overflowX: "auto", borderRadius: "8px", border: "1px solid var(--line)" }}>
-        {auditLoading ? (
-          <div style={{ padding: "3rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
-            Loading activity...
+            <div className="adm-toggle-group" role="tablist" aria-label="Filter activity by item type" style={{ flexWrap: "wrap" }}>
+              {[
+                { id: "all", label: "All" },
+                { id: "booking", label: "Bookings" },
+                { id: "slot_block", label: "Calendar Holds" },
+                { id: "support_ticket", label: "Support Tickets" },
+                { id: "account", label: "Accounts" },
+              ].map((target) => (
+                <button
+                  key={target.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={auditTargetFilter === target.id}
+                  onClick={() => {
+                    onSelectTargetFilter(target.id);
+                    setPage(1);
+                  }}
+                  className={`adm-toggle-btn ${auditTargetFilter === target.id ? "is-active" : ""}`}
+                >
+                  {target.label}
+                </button>
+              ))}
+            </div>
           </div>
-        ) : auditLogs.length === 0 ? (
-          <div style={{ padding: "3rem", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
-            No activity found matching filter.
+
+          <div className="adm-table-toolbar">
+            {auditLogs.length > 0 && (
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Filter by action, item, or details…"
+                aria-label="Filter activity log"
+                className="adm-table-search"
+              />
+            )}
           </div>
+        </div>
+
+        {auditLoading && auditLogs.length === 0 ? (
+          <LoadingSkeleton label="Loading activity…" rows={5} compact />
+        ) : filteredLogs.length === 0 ? (
+          <div className="adm-empty-box">No activity found matching your filters.</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", textAlign: "left" }}>
-            <thead>
-              <tr style={{ background: "#f8faf9", borderBottom: "1px solid var(--line)", color: "var(--muted)" }}>
-                <th style={{ padding: "8px 12px", fontWeight: 600, textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.05em" }}>Timestamp</th>
-                <th style={{ padding: "8px 12px", fontWeight: 600, textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.05em" }}>Action</th>
-                <th style={{ padding: "8px 12px", fontWeight: 600, textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.05em" }}>Item</th>
-                <th style={{ padding: "8px 12px", fontWeight: 600, textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.05em" }}>User</th>
-                <th style={{ padding: "8px 12px", fontWeight: 600, textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.05em" }}>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {auditLogs.map((log) => {
-                const actionColor = log.action.includes("created")
-                  ? "#059669"
-                  : log.action.includes("confirmed")
-                  ? "#2563eb"
-                  : log.action.includes("cancelled") || log.action.includes("released")
-                  ? "#dc2626"
-                  : "#d97706";
-
-                return (
-                  <tr key={log.id} style={{ borderBottom: "1px solid #eef2ee" }}>
-                    <td style={{ padding: "8px 12px", whiteSpace: "nowrap", color: "var(--muted)" }}>
-                      {new Date(log.createdAt).toLocaleString()}
-                    </td>
-                    <td style={{ padding: "8px 12px", whiteSpace: "nowrap" }}>
-                      <span
-                        className="pill"
-                        style={{
-                          fontSize: "11px",
-                          fontWeight: 500,
-                          background: "rgba(0,0,0,0.04)",
-                          color: actionColor,
-                        }}
-                      >
-                        {log.action}
-                      </span>
-                    </td>
-                    <td style={{ padding: "8px 12px", whiteSpace: "nowrap" }}>
-                      <span style={{ fontWeight: 500 }}>{log.targetType}</span>
-                      <code style={{ fontSize: "11px", color: "var(--muted)", marginLeft: "4px" }}>
-                        #{log.targetId.slice(0, 8)}
-                      </code>
-                    </td>
-                    <td style={{ padding: "8px 12px", whiteSpace: "nowrap", color: "var(--muted)" }}>
-                      {log.actorId ? <code>{log.actorId.slice(0, 8)}...</code> : <span style={{ color: "var(--muted)" }}>System</span>}
-                    </td>
-                    <td style={{ padding: "8px 12px", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px", color: "#475569" }}>
-                      {JSON.stringify(log.metadata)}
-                    </td>
+          <>
+            <div
+              className="adm-table-scroll"
+              style={{ opacity: isPending ? 0.72 : 1, transition: "opacity 160ms ease" }}
+            >
+              <table className="adm-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Action</th>
+                    <th>Item</th>
+                    <th>Actor</th>
+                    <th>Details</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {visibleLogs.map((log) => {
+                    const actionTone =
+                      log.action.includes("created") || log.action.includes("approved")
+                        ? "adm-pill-success"
+                        : log.action.includes("confirmed") || log.action.includes("updated")
+                        ? "adm-pill-info"
+                        : log.action.includes("cancelled") ||
+                          log.action.includes("released") ||
+                          log.action.includes("removed") ||
+                          log.action.includes("rejected")
+                        ? "adm-pill-danger"
+                        : "adm-pill-warning";
+
+                    return (
+                      <tr key={log.id}>
+                        <td className="adm-mono" style={{ whiteSpace: "nowrap", fontSize: "11.5px", color: "var(--adm-muted)" }}>
+                          {new Date(log.createdAt).toLocaleString()}
+                        </td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <span className={`adm-pill adm-mono ${actionTone}`}>{log.action}</span>
+                        </td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <span style={{ fontWeight: 600, color: "var(--adm-text)" }}>
+                            {log.targetType.replace(/_/g, " ")}
+                          </span>
+                          <span className="adm-mono" style={{ fontSize: "11px", color: "var(--adm-muted)", marginLeft: "6px" }}>
+                            #{log.targetId.slice(0, 8)}
+                          </span>
+                        </td>
+                        <td className="adm-mono" style={{ whiteSpace: "nowrap", fontSize: "11.5px", color: "var(--adm-muted)" }}>
+                          {log.actorId ? `${log.actorId.slice(0, 8)}…` : "System"}
+                        </td>
+                        <td
+                          className="adm-mono"
+                          style={{
+                            maxWidth: "380px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            fontSize: "11px",
+                            color: "var(--adm-muted)",
+                          }}
+                        >
+                          {JSON.stringify(log.metadata)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <AdmPagination
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={filteredLogs.length}
+              pageSize={AUDIT_PAGE_SIZE}
+              noun="events"
+              ariaLabel="Activity log pagination"
+              onPageChange={setPage}
+            />
+          </>
         )}
-      </div>
+      </section>
     </div>
   );
 }

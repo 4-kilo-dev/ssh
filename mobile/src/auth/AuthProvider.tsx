@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import * as SecureStore from "expo-secure-store";
+import { storage as SecureStore } from "./storage";
 import { setAuthToken, setSessionExpiredHandler, ApiError } from "@/api/client";
 import { authApi, type AuthResult } from "@/api/endpoints";
 import { queryClient } from "@/api/queryClient";
@@ -22,6 +22,8 @@ interface AuthContextValue {
   signIn: (phone: string, password: string) => Promise<Account>;
   signUp: (name: string, phone: string, password: string) => Promise<Account>;
   activate: (token: string, password: string) => Promise<Account>;
+  resetPassword: (phone: string, code: string, newPassword: string, token?: string) => Promise<Account>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<Account>;
   signOut: () => Promise<void>;
   refreshAccount: () => Promise<void>;
 }
@@ -101,18 +103,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (phone: string, password: string) => finish(await authApi.login(phone, password)),
-    [finish]
+    [finish],
   );
 
   const signUp = useCallback(
     async (name: string, phone: string, password: string) =>
       finish(await authApi.register(name, phone, password)),
-    [finish]
+    [finish],
   );
 
   const activate = useCallback(
     async (token: string, password: string) => finish(await authApi.setPassword(token, password)),
-    [finish]
+    [finish],
   );
 
   const refreshAccount = useCallback(async () => {
@@ -120,6 +122,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await SecureStore.setItemAsync(ACCOUNT_KEY, JSON.stringify(fresh));
     setAccount(fresh);
   }, []);
+  const resetPassword = useCallback(
+    async (phone: string, code: string, newPassword: string, token?: string) =>
+      finish(await authApi.resetPassword(token ? { token, newPassword } : { phone, code, newPassword })),
+    [finish],
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) =>
+      finish(await authApi.changePassword(currentPassword, newPassword)),
+    [finish],
+  );
 
   const signOut = useCallback(async () => {
     try {
@@ -131,8 +144,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [forgetSession]);
 
   const value = useMemo(
-    () => ({ ready, account, signIn, signUp, activate, signOut, refreshAccount }),
-    [ready, account, signIn, signUp, activate, signOut, refreshAccount]
+    () => ({
+      ready,
+      account,
+      signIn,
+      signUp,
+      activate,
+      resetPassword,
+      changePassword,
+      signOut,
+      refreshAccount,
+    }),
+    [ready, account, signIn, signUp, activate, resetPassword, changePassword, signOut, refreshAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

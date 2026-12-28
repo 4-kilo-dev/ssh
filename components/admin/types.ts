@@ -7,6 +7,33 @@ export interface Account {
   role: string;
 }
 
+export interface BookingTrendBucket {
+  key: string;
+  label: string;
+  fullLabel: string;
+  bookingCount: number;
+  confirmedCount: number;
+  confirmedValueEtb: number;
+}
+
+export interface YearTrendSeries {
+  year: number;
+  totalBookings: number;
+  confirmedCount: number;
+  confirmedValueEtb: number;
+  monthly: BookingTrendBucket[];
+  weekly: BookingTrendBucket[];
+}
+
+export interface BookingTrendData {
+  monthly: BookingTrendBucket[];
+  weekly: BookingTrendBucket[];
+  availableYears?: number[];
+  yearly?: BookingTrendBucket[];
+  allYearsMonthly?: BookingTrendBucket[];
+  byYear?: Record<string, YearTrendSeries>;
+}
+
 export interface OverviewData {
   venuesCount: number;
   hallsCount: number;
@@ -19,6 +46,11 @@ export interface OverviewData {
   pendingPayoutsCount?: number;
   pendingPayoutsEtb?: number;
   settledPlatformRevenueEtb?: number;
+  lowCreditPartnersCount?: number;
+  delistedPartnersCount?: number;
+  escalatedPaymentsCount?: number;
+  openModerationFlagsCount?: number;
+  bookingTrend?: BookingTrendData;
 }
 
 export interface SuperAdminMetrics {
@@ -28,6 +60,8 @@ export interface SuperAdminMetrics {
   averageBookingValueEtb: number;
   revenueBySource: {
     commissionsSettledEtb: number;
+    creditTopupsSettledEtb?: number;
+    creditsConsumedEtb?: number;
     subscriptionsSettledEtb: number;
     boostsSettledEtb: number;
     commissionsInvoicedEtb: number;
@@ -55,6 +89,13 @@ export interface SuperAdminMetrics {
       confirmedBookingsCount: number;
       confirmedGmvEtb: number;
     }>;
+    topVenues?: Array<{
+      venueId: string;
+      name: string;
+      area: string;
+      confirmedBookingsCount: number;
+      confirmedGmvEtb: number;
+    }>;
   };
   funnel: {
     confirmationRatePct: number;
@@ -69,6 +110,10 @@ export interface OpsMetrics {
     oldestPendingPaymentHours: number;
     expiringHolds24hCount: number;
     unverifiedPayoutAccountsCount: number;
+    lowCreditPartnersCount?: number;
+    delistedPartnersCount?: number;
+    escalatedPaymentsCount?: number;
+    openModerationFlagsCount?: number;
   };
   conciergeReadiness: {
     conciergeVenuesCount: number;
@@ -109,6 +154,7 @@ export interface SupportTicketItem {
 
 export type TabKey =
   | "overview"
+  | "venues"
   | "vendors"
   | "settlements"
   | "onboard"
@@ -130,6 +176,7 @@ export interface VenueDirectoryItem {
   settlementMode?: string | null;
   commissionTypeOverride?: string | null;
   commissionValueOverride?: number | null;
+  minPriceFloorPctOverride?: number | null;
   verified?: boolean;
   boostStatus?: string;
   hallCount?: number;

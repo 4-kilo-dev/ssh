@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { transferVenueOwnership } from "@/lib/services/venue-staff-service";
 
@@ -42,8 +43,6 @@ export async function POST(req: Request, { params }: RouteParams) {
       venue,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to transfer ownership";
-    const status = message.includes("Unauthorized") ? 403 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to transfer ownership");
   }
 }

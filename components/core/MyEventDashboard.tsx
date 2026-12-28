@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link } from "@/lib/nav";
-import { ArrowRight, CalendarDays, CheckCircle2, Clock3, Wallet } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useNavBase } from "@/lib/nav";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
+import { ArrowRight, CalendarDays, CheckCircle2, Clock3, Heart, Wallet } from "lucide-react";
 import { useDemo } from "@/lib/store";
 import { formatDate, formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { StatusBadge } from "@/components/StatusBadge";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { venueImage } from "@/lib/images";
 import { PageHeading } from "./shared";
+import { inquiryHref, venueInquiryThreadId } from "@/lib/inquiry-links";
+import { venueRequestStage } from "@/lib/venue-request-stage";
 
 interface CustomerEventKpis {
   countdown: {
@@ -62,35 +66,44 @@ const emptyKpis: CustomerEventKpis = {
 
 export function MyEventDashboard() {
   const { locale, venues } = useDemo();
+  const isWeb = useNavBase() === "";
   const [loading, setLoading] = useState(true);
   const [kpis, setKpis] = useState<CustomerEventKpis>(emptyKpis);
   const [bookings, setBookings] = useState<any[]>([]);
-  const [paymentsCount, setPaymentsCount] = useState(0);
+  const [inquiries, setInquiries] = useState<any[]>([]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadDashboard = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     Promise.all([
       fetch("/api/my-event/kpis"),
       fetch("/api/bookings"),
-      fetch("/api/payments"),
+      fetch("/api/inquiries"),
     ])
-      .then(async ([kpiRes, bRes, pRes]) => {
-        if (cancelled) return;
+      .then(async ([kpiRes, bRes, iRes]) => {
         const kpiData = kpiRes.ok ? await kpiRes.json() : null;
         const bData = bRes.ok ? await bRes.json() : [];
-        const pData = pRes.ok ? await pRes.json() : { payments: [] };
         if (kpiData?.kpis) setKpis(kpiData.kpis);
         setBookings(Array.isArray(bData) ? bData : []);
-        setPaymentsCount(Array.isArray(pData.payments) ? pData.payments.length : 0);
+        if (iRes.ok) {
+          const data = await iRes.json();
+          setInquiries(Array.isArray(data) ? data : []);
+        }
       })
       .catch(() => {})
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!silent) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    loadDashboard(false);
+  }, [loadDashboard]);
+
+  useRealtimeSubscription(
+    ["bookings", "payments", "inquiries", "notifications"],
+    () => loadDashboard(true),
+    { enabled: isWeb }
+  );
 
   const latest = bookings[0] ?? null;
   const latestVenue = latest
@@ -105,9 +118,7 @@ export function MyEventDashboard() {
     return (
       <div className="page-stack">
         <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
-        <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-          <p className="muted">Loading your event summary...</p>
-        </section>
+        <LoadingSkeleton label="Loading your event summary…" rows={6} />
       </div>
     );
   }
@@ -115,6 +126,39 @@ export function MyEventDashboard() {
   return (
     <div className="page-stack">
       <PageHeading title={t("myEventTitle", locale)} description={t("customerDashboard", locale)} />
+      {inquiries.filter((inq) => inq.bookingDecision !== "declined" && !bookings.some((b) => b.inquiryConversationId === inq.id && b.status === "confirmed")).map((inq) => {
+        const booking = bookings.find((b) => b.inquiryConversationId === inq.id && b.status !== "cancelled");
+        const stage = venueRequestStage(inq.bookingDecision, booking, inq.hasQuote === true);
+        return <section className="card" key={inq.id} style={{ padding: "16px" }}>
+          <p className="eyebrow">Venue request</p>
+          <h2>{inq.venue?.name || inq.subject || "Venue inquiry"}</h2>
+          <p><strong>{stage.label}</strong> · {stage.next}</p>
+          <Link className="btn btn-secondary" href={inquiryHref(venueInquiryThreadId(inq.id))}>Open conversation <ArrowRight size={15} /></Link>
+        </section>;
+      })}
+
+      <div className="my-event-actions" aria-label="Event planning actions">
+        <Link className="btn btn-primary" href="/my-bookings">
+          <CalendarDays size={16} aria-hidden="true" />
+          {t("myBookings", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+        <Link className="btn btn-secondary" href="/my-inquiries">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          {t("myInquiries", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+        <Link className="btn btn-secondary" href="/saved">
+          <Heart size={16} aria-hidden="true" />
+          {t("saved", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+        <Link className="btn btn-secondary" href="/my-payments">
+          <Wallet size={16} aria-hidden="true" />
+          {t("payments", locale)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
 
       <section className="kpi-band-stack" aria-label="Event Planner KPIs">
         <div className="kpi-grid-3">
@@ -204,21 +248,6 @@ export function MyEventDashboard() {
         </div>
       </section>
 
-      <div className="stats-grid">
-        <div className="stat-card">
-          <span>{t("myBookings", locale)}</span>
-          <strong>{formatNumber(kpis.planning.totalBookingsCount, locale)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>{t("inquiries", locale)}</span>
-          <strong>{formatNumber(kpis.planning.totalInquiriesCount, locale)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>{t("payments", locale)}</span>
-          <strong>{formatNumber(paymentsCount, locale)}</strong>
-        </div>
-      </div>
-
       {latest ? (
         <section className="card my-event-feature">
           <div>
@@ -243,9 +272,6 @@ export function MyEventDashboard() {
               <Link className="btn btn-primary" href={`/my-bookings/${latest.id}`}>
                 {t("bookingDetail", locale)}
               </Link>
-              <Link className="btn btn-secondary" href="/my-bookings">
-                {t("myBookings", locale)}
-              </Link>
             </div>
           </div>
           <img
@@ -254,28 +280,23 @@ export function MyEventDashboard() {
           />
         </section>
       ) : (
-        <div className="card">
-          <h2>{t("noBookings", locale)}</h2>
-          <Link className="btn btn-primary" href="/venues">
-            {t("exploreVenues", locale)}
-          </Link>
+        <div className="card my-event-empty">
+          <div>
+            <p className="eyebrow">{t("recentActivity", locale)}</p>
+            <h2>{t("noBookings", locale)}</h2>
+            <p className="muted">Start planning by choosing a venue or finding the right event team.</p>
+          </div>
+          <div className="form-actions">
+            <Link className="btn btn-primary" href="/venues">
+              {t("exploreVenues", locale)}
+            </Link>
+            <Link className="btn btn-secondary" href="/vendors">
+              {t("exploreVendors", locale)}
+            </Link>
+          </div>
         </div>
       )}
 
-      <div className="link-card-grid">
-        <Link className="card link-card" href="/my-inquiries">
-          <strong>{t("myInquiries", locale)}</strong>
-          <ArrowRight size={17} aria-hidden="true" />
-        </Link>
-        <Link className="card link-card" href="/my-payments">
-          <strong>{t("payments", locale)}</strong>
-          <ArrowRight size={17} aria-hidden="true" />
-        </Link>
-        <Link className="card link-card" href="/saved">
-          <strong>{t("saved", locale)}</strong>
-          <ArrowRight size={17} aria-hidden="true" />
-        </Link>
-      </div>
     </div>
   );
 }

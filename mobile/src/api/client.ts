@@ -45,7 +45,7 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
     Accept: "application/json",
     "x-addisvenue-client": "mobile",
   };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
   const sentToken = authToken;
   if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
 
@@ -58,7 +58,7 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
       credentials: "omit",
       signal: controller.signal,
     });
@@ -82,10 +82,35 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
     if (res.status === 401 && sentToken && sentToken === authToken && onSessionExpired) {
       onSessionExpired();
     }
-    const message =
-      (data && (data.error || data.reason)) || `Request failed (${res.status})`;
+    const message = (data && (data.error || data.reason)) || `Request failed (${res.status})`;
     throw new ApiError(String(message), res.status);
   }
 
   return data as T;
+}
+
+export async function receiptBytes(path: string) {
+  if (!authToken || !path.startsWith("/api/uploads/receipt/file?key="))
+    throw Error("Invalid or inaccessible receipt.");
+  const token = authToken;
+  const response = await fetch(API_URL + path, {
+    headers: { Authorization: "Bearer " + token, "x-addisvenue-client": "mobile" },
+    credentials: "omit",
+    redirect: "error",
+  });
+  if (!response.ok) throw Error("Receipt unavailable (" + response.status + ")");
+  const mime = response.headers.get("content-type")?.split(";")[0] ?? "";
+  const extension = (
+    {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/avif": "avif",
+      "image/webp": "webp",
+      "application/pdf": "pdf",
+    } as Record<string, string>
+  )[mime];
+  if (!extension) throw Error("Unsupported attachment.");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (token !== authToken || bytes.length > 10 * 1024 * 1024) throw Error("Cannot display this receipt.");
+  return { bytes, extension };
 }

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { getHallById } from "@/lib/services/hall-service";
+import { getVenueById } from "@/lib/services/venue-service";
+import { checkVenueAccess } from "@/lib/services/venue-staff-service";
+import { authenticateSession } from "@/lib/auth/require-auth";
+import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import {
   checkHallAvailability,
   getHallAvailabilityTimeline,
@@ -11,7 +15,9 @@ type RouteParams = {
 
 /**
  * GET /api/venues/[id]/halls/[hallId]/availability
- * Public endpoint to query derived availability for a hall.
+ * Derived availability for a hall. Venue staff see claim details (block reasons,
+ * claim ids); everyone else sees only free/busy, and only for published venues,
+ * matching /api/venues/[id]/availability.
  * Supports:
  * - date=YYYY-MM-DD -> returns hourly breakdown
  * - startTime=ISO&endTime=ISO -> returns { available: boolean, conflict: ... }
@@ -24,11 +30,28 @@ export async function GET(req: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Hall not found" }, { status: 404 });
     }
 
+    let isStaff = false;
+    if (getSessionTokenFromRequest(req)) {
+      const auth = await authenticateSession(req);
+      if (auth.account) {
+        isStaff = (await checkVenueAccess(id, auth.account.id, "receptionist")).authorized;
+      }
+    }
+    if (!isStaff) {
+      const venue = await getVenueById(id);
+      if (!venue || venue.listingStatus !== "published") {
+        return NextResponse.json({ error: "Hall not found" }, { status: 404 });
+      }
+    }
+
     const { searchParams } = new URL(req.url);
 
     const dateParam = searchParams.get("date");
     if (dateParam) {
       const timeline = await getHallAvailabilityTimeline(hallId, dateParam);
+      if (!isStaff) {
+        timeline.slots = timeline.slots.map(({ reason: _reason, ...slot }) => slot);
+      }
       return NextResponse.json({ status: "ok", timeline });
     }
 
@@ -47,10 +70,18 @@ export async function GET(req: Request, { params }: RouteParams) {
       }
 
       const result = await checkHallAvailability(hallId, startTime, endTime);
+      const conflict =
+        result.conflict && !isStaff
+          ? {
+              claimType: result.conflict.claimType,
+              startTime: result.conflict.startTime,
+              endTime: result.conflict.endTime,
+            }
+          : result.conflict;
       return NextResponse.json({
         status: "ok",
         available: result.available,
-        conflict: result.conflict,
+        conflict,
       });
     }
 

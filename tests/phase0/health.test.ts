@@ -21,6 +21,8 @@ import { setupTestDatabase, type TestDbInstance } from "../helpers/db";
 import { healthCheck } from "@/lib/db/schema";
 import { GET, POST } from "@/app/api/health/route";
 import { eq } from "drizzle-orm";
+import { createAccount } from "@/lib/services/account-service";
+import { createSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 
 describe("Phase 0 — Database and Test Harness", () => {
   let testDb: TestDbInstance;
@@ -77,9 +79,20 @@ describe("Phase 0 — Database and Test Harness", () => {
   });
 
   it("proves POST /api/health route handler writes to the database and returns the record", async () => {
+    const anonRes = await POST(
+      new Request("http://localhost:3000/api/health", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: "anonymous write" }),
+      })
+    );
+    expect(anonRes.status).toBe(401);
+
+    const admin = await createAccount({ name: "Health Admin", phone: "+251911990001", role: "super_admin" });
+    const { sessionToken } = await createSession(admin.id);
     const request = new Request("http://localhost:3000/api/health", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", cookie: `${SESSION_COOKIE_NAME}=${sessionToken}` },
       body: JSON.stringify({ note: "end-to-end route test" }),
     });
 

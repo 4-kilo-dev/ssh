@@ -113,6 +113,55 @@
       "when": 1795981613593,
       "tag": "0015_shocking_korvac",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796144569425,
+      "tag": "0016_pale_machine_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796316176957,
+      "tag": "0017_amusing_giant_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796643600930,
+      "tag": "0018_sturdy_ironclad",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796891559160,
+      "tag": "0019_yielding_big_bertha",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797070123186,
+      "tag": "0020_fast_whizzer",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797160000000,
+      "tag": "0021_inquiry_booking_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798374000000,
+      "tag": "0023_rate_limits",
+      "breakpoints": true
     }
   ]
 }

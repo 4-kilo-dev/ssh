@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { cancelBooking } from "@/lib/services/booking-service";
 import { createNotification } from "@/lib/services/notification-service";
@@ -39,16 +40,6 @@ export async function POST(
     }
     return NextResponse.json(updated, { status: 200 });
   } catch (err: any) {
-    const msg = err.message || "Failed to cancel booking";
-    if (msg.includes("not found")) {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    if (msg.includes("authorized") || msg.includes("Forbidden")) {
-      return NextResponse.json({ error: msg }, { status: 403 });
-    }
-    if (msg.includes("already cancelled")) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return apiErrorResponse(err, "Failed to cancel booking");
   }
 }

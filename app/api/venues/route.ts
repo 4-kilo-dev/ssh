@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { authenticateManager } from "@/lib/auth/require-manager";
 import { createVenue, listVenues } from "@/lib/services/venue-service";
 import { attachVenueStats } from "@/lib/services/list-details-service";
 import { isPlatformOpsRole } from "@/lib/services/venue-staff-service";
+import { CATALOG_CACHE_TAGS, withCatalogCache } from "@/lib/cache-tags";
 
 /**
  * GET /api/venues
@@ -31,12 +33,25 @@ export async function GET(req: Request) {
       }
     }
 
-    const list = await attachVenueStats(
-      await listVenues({ area, type, query, includeAllStatuses: includeDrafts })
-    );
+    const list = includeDrafts
+      ? await attachVenueStats(await listVenues({ area, type, query, includeAllStatuses: true }))
+      : await withCatalogCache(
+          async () => attachVenueStats(await listVenues({ area, type, query, includeAllStatuses: false })),
+          ["api-venues", area || "", type || "", query || ""],
+          [CATALOG_CACHE_TAGS.venues],
+          60
+        );
     const venues =
       Number.isFinite(guests) && guests > 0 ? list.filter((v) => v.maxCapacity >= guests) : list;
-    return NextResponse.json({ status: "ok", venues });
+    const publicVenues = venues.map((venue) => ({ ...venue, contactPhone: null, contactEmail: null }));
+    return NextResponse.json(
+      { status: "ok", venues: publicVenues },
+      {
+        headers: includeDrafts
+          ? { "Cache-Control": "private, no-store" }
+          : { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" },
+      }
+    );
   } catch (err) {
     console.error("[/api/venues]", err);
     const message = "Failed to list venues";
@@ -100,8 +115,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ status: "ok", venue }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create venue";
-    const status = message.includes("already owns") ? 409 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to create venue");
   }
 }

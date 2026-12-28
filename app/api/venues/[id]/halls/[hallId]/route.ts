@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getHallById, updateHall, deleteHall } from "@/lib/services/hall-service";
 
@@ -49,9 +50,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", hall: updated }, { status: 200 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to update hall";
-    const status = message.includes("Unauthorized") ? 403 : message.includes("not found") ? 404 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to update hall");
   }
 }
 
@@ -75,8 +74,6 @@ export async function DELETE(req: Request, { params }: RouteParams) {
     await deleteHall(hallId, auth.account.id);
     return NextResponse.json({ status: "ok", success: true }, { status: 200 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to delete hall";
-    const status = message.includes("Unauthorized") ? 403 : message.includes("not found") ? 404 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to delete hall");
   }
 }

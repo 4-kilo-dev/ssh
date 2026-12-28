@@ -28,6 +28,8 @@
 .v2-chip[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
 .v2-price-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .v2-price-pair label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.v2-date-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.v2-date-range label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
 .v2-filters .field { min-height: 40px; font-size: 14px; }
 .v2-clear { margin-top: 14px; }
 .v2-search { position: relative; }
@@ -53,6 +55,17 @@
 .v2-card-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .v2-badge-featured { color: var(--warning); background: var(--warning-bg); }
 .v2-card-tags { margin: 10px 0 0; }
+.vendor-filter-bar { display: none; }
+.desktop-vendor-filter-button { flex: 0 0 auto; }
+.vendor-filter-drawer { display: flex; position: fixed; inset: 0; z-index: 60; align-items: center; justify-content: center; background: rgba(16, 28, 24, .48); }
+.vendor-filter-drawer .mobile-filter-backdrop { position: absolute; inset: 0; border: 0; background: transparent; }
+.vendor-filter-drawer .mobile-filter-sheet { position: relative; z-index: 1; width: min(720px, calc(100vw - 32px)); max-height: min(88dvh, 820px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--site-line); border-radius: 20px; box-shadow: 0 18px 48px rgba(20, 38, 33, .26); }
+.vendor-filter-drawer .mobile-filter-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 28px 12px; border-bottom: 1px solid var(--site-line); }
+.vendor-filter-drawer .mobile-filter-sheet-head h2 { margin: 0; font-size: 22px; }
+.vendor-filter-drawer .mobile-filter-sheet-handle { display: none; }
+.vendor-filter-drawer .mobile-filter-sheet-body { overflow-y: auto; padding: 4px 28px 20px; }
+.vendor-filter-drawer .mobile-filter-sheet-foot { display: flex; justify-content: space-between; gap: 12px; padding: 14px 28px 18px; border-top: 1px solid var(--site-line); background: var(--surface); border-radius: 0 0 20px 20px; }
+.vendor-filter-drawer .mobile-filter-sheet-foot .btn { min-height: 44px; }
 
 /* Map view: area groups with a pin, non-interactive */
 .v2-map { display: grid; gap: 22px; }
@@ -63,6 +76,12 @@
 @media (max-width: 700px) {
   .v2-toolbar-controls { justify-content: flex-start; }
   .v2-sort .field { min-width: 0; }
+  .vendor-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .desktop-vendor-filter-button { display: none; }
+  .vendor-filter-drawer { align-items: flex-end; justify-content: stretch; }
+  .vendor-filter-drawer .mobile-filter-sheet { width: 100%; max-height: 90dvh; border-radius: 20px 20px 0 0; border-bottom: 0; }
+  .vendor-filter-drawer .mobile-filter-sheet-body { padding: 4px 16px 16px; }
+  .vendor-filter-drawer .mobile-filter-sheet-foot { display: grid; grid-template-columns: 1fr; padding: 10px 16px 14px; border-radius: 0; }
 }
 @media (max-width: 420px) {
   .v2-sort { width: 100%; }

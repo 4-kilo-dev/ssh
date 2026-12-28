@@ -5,6 +5,9 @@ const MAX_INIT_DATA_AGE_SECONDS = 24 * 60 * 60;
 export type VerifiedTelegramUser = { id: number; first_name: string; last_name?: string; username?: string; language_code?: string; photo_url?: string };
 
 function safeEqualHex(left: string, right: string): boolean {
+  if (!/^[0-9a-f]{64}$/i.test(left) || !/^[0-9a-f]{64}$/i.test(right)) {
+    return false;
+  }
   const leftBuffer = Buffer.from(left, "hex");
   const rightBuffer = Buffer.from(right, "hex");
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);

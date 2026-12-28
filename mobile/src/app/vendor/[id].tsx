@@ -1,3 +1,4 @@
+import { Questions } from "@/features/Questions";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useVendor } from "@/api/queries";
@@ -23,10 +24,13 @@ export default function VendorScreen() {
   const { width } = useWindowDimensions();
   const vendorQ = useVendor(id);
   const router = useRouter();
-  const inquire = useAfterSignIn(() => router.push({ pathname: "/vendor-inquiry/new", params: { vendorId: id } }));
+  const inquire = useAfterSignIn(() =>
+    router.push({ pathname: "/vendor-inquiry/new", params: { vendorId: id } }),
+  );
 
   if (vendorQ.isPending) return <LoadingView />;
-  if (vendorQ.isError || !vendorQ.data) return <ErrorView error={vendorQ.error} onRetry={() => vendorQ.refetch()} />;
+  if (vendorQ.isError || !vendorQ.data)
+    return <ErrorView error={vendorQ.error} onRetry={() => vendorQ.refetch()} />;
 
   const v = vendorQ.data;
 
@@ -34,19 +38,35 @@ export default function VendorScreen() {
     <View style={layout.screen}>
       <Stack.Screen options={{ title: v.name }} />
       <ScrollView contentContainerStyle={layout.scrollContent}>
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>{(v.media?.length ? v.media.map(absoluteUrl) : [vendorImage(v)]).map((uri, i) => <RemoteImage key={`${uri}-${i}`} uri={uri} style={{ width, height: width * 0.56 }} />)}</ScrollView>
+        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+          {(v.media?.length ? v.media.map(absoluteUrl) : [vendorImage(v)]).map((uri, i) => (
+            <RemoteImage key={`${uri}-${i}`} uri={uri} style={{ width, height: width * 0.56 }} />
+          ))}
+        </ScrollView>
         <View style={styles.body}>
           <VendorBadges vendor={v} />
           <Text variant="title">{v.name}</Text>
+          <Questions key={id} kind="vendor" id={id} />
           <SaveButton type="vendor" id={id} />
           <Text color={colors.muted}>{[v.category, v.area].filter(Boolean).join(" · ")}</Text>
 
           <Card style={styles.card}>
-            {v.startingPriceEtb != null ? <InfoRow icon="cash-outline" label="Starting price" value={etb(v.startingPriceEtb)} /> : null}
-            {v.priceRange ? <InfoRow icon="pricetag-outline" label={t("priceRange")} value={v.priceRange} /> : null}
+            {v.startingPriceEtb != null ? (
+              <InfoRow icon="cash-outline" label="Starting price" value={etb(v.startingPriceEtb)} />
+            ) : null}
+            {v.priceRange ? (
+              <InfoRow icon="pricetag-outline" label={t("priceRange")} value={v.priceRange} />
+            ) : null}
             {v.area ? <InfoRow icon="location-outline" label={t("area")} value={v.area} /> : null}
             {v.phone ? <InfoRow icon="call-outline" label={t("phone")} value={formatPhone(v.phone)} /> : null}
             {v.email ? <InfoRow icon="mail-outline" label="Email" value={v.email} /> : null}
+            {!v.phone && !v.email ? (
+              <InfoRow
+                icon="shield-checkmark-outline"
+                label={t("status")}
+                value="Direct contact unlocks after booking confirmation on Yabota."
+              />
+            ) : null}
           </Card>
 
           {v.description ? (
@@ -55,15 +75,53 @@ export default function VendorScreen() {
               <Text>{v.description}</Text>
             </View>
           ) : null}
-          {v.services?.length ? <View style={styles.about}><Text variant="heading">Services</Text>{v.services.map((service) => <Text key={service}>• {service}</Text>)}</View> : null}
-          {v.videos?.length ? <View style={styles.about}><Text variant="heading">Videos</Text>{v.videos.filter((url) => /^https?:\/\//i.test(url)).map((url, i) => <Button key={url} title={`Watch video ${i + 1}`} variant="secondary" icon="play-circle-outline" onPress={() => openWebsite(url, t("cannotOpen"))} />)}</View> : null}
-          {v.phone ? <View style={styles.about}><Button title={t("telegram")} icon="paper-plane-outline" variant="secondary" onPress={() => openTelegram(v.phone!, t("cannotOpen"))} /></View> : null}
+          {v.services?.length ? (
+            <View style={styles.about}>
+              <Text variant="heading">Services</Text>
+              {v.services.map((service) => (
+                <Text key={service}>• {service}</Text>
+              ))}
+            </View>
+          ) : null}
+          {v.videos?.length ? (
+            <View style={styles.about}>
+              <Text variant="heading">Videos</Text>
+              {v.videos
+                .filter((url) => /^https?:\/\//i.test(url))
+                .map((url, i) => (
+                  <Button
+                    key={url}
+                    title={`Watch video ${i + 1}`}
+                    variant="secondary"
+                    icon="play-circle-outline"
+                    onPress={() => openWebsite(url, t("cannotOpen"))}
+                  />
+                ))}
+            </View>
+          ) : null}
+          {v.phone ? (
+            <View style={styles.about}>
+              <Button
+                title={t("telegram")}
+                icon="paper-plane-outline"
+                variant="secondary"
+                onPress={() => openTelegram(v.phone!, t("cannotOpen"))}
+              />
+            </View>
+          ) : null}
         </View>
       </ScrollView>
 
       <BottomBar>
         <Button title="Send inquiry" icon="chatbubble-outline" onPress={inquire} style={layout.flex} />
-        {v.phone ? <Button title={t("call")} icon="call" variant="secondary" onPress={() => callPhone(v.phone!, t("cannotOpen"))} /> : null}
+        {v.phone ? (
+          <Button
+            title={t("call")}
+            icon="call"
+            variant="secondary"
+            onPress={() => callPhone(v.phone!, t("cannotOpen"))}
+          />
+        ) : null}
       </BottomBar>
     </View>
   );

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getSessionTokenFromRequest } from "@/lib/auth/session";
 import { getVenueById } from "@/lib/services/venue-service";
@@ -106,12 +107,6 @@ export async function POST(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", package: created }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create package";
-    const status = message.includes("Unauthorized")
-      ? 403
-      : message.includes("not found")
-      ? 404
-      : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to create package");
   }
 }

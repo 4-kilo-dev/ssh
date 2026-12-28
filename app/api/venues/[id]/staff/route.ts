@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import {
   listVenueStaff,
@@ -71,9 +72,7 @@ export async function POST(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", member }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to add staff member";
-    const status = message.includes("Unauthorized") ? 403 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to add staff member");
   }
 }
 
@@ -109,9 +108,7 @@ export async function PATCH(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", member: updated });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to update staff member";
-    const status = message.includes("Unauthorized") ? 403 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to update staff member");
   }
 }
 
@@ -145,8 +142,6 @@ export async function DELETE(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", message: "Staff member removed successfully" });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to remove staff member";
-    const status = message.includes("Unauthorized") ? 403 : 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to remove staff member");
   }
 }

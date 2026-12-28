@@ -14,6 +14,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { eq } from "drizzle-orm";
+import { venues } from "../../lib/db/schema";
 import { setupTestDatabase, type TestDbInstance } from "../helpers/db";
 import { createAccount } from "../../lib/services/account-service";
 import { createVenue } from "../../lib/services/venue-service";
@@ -91,7 +93,7 @@ describe("Phase 4 — Mini-Task 4.3: Availability & SlotBlock API Routes", () =>
     const end = "2026-12-20T14:00:00.000Z";
 
     const req = new Request(
-      `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=${start}&endTime=${end}`
+      `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=${start}&endTime=${end}`, { headers: makeHeaders(sessionTokenA) }
     );
     const res = await getAvailabilityRoute(req, {
       params: Promise.resolve({ id: venueId, hallId }),
@@ -131,7 +133,8 @@ describe("Phase 4 — Mini-Task 4.3: Availability & SlotBlock API Routes", () =>
 
     // Check availability for 14:00 to 16:00 -> should now be available: false
     const checkReq = new Request(
-      `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=2026-12-20T14:00:00.000Z&endTime=2026-12-20T16:00:00.000Z`
+      `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=2026-12-20T14:00:00.000Z&endTime=2026-12-20T16:00:00.000Z`,
+      { headers: makeHeaders(sessionTokenA) }
     );
     const checkRes = await getAvailabilityRoute(checkReq, {
       params: Promise.resolve({ id: venueId, hallId }),
@@ -141,6 +144,37 @@ describe("Phase 4 — Mini-Task 4.3: Availability & SlotBlock API Routes", () =>
     const checkBody = await checkRes.json();
     expect(checkBody.available).toBe(false);
     expect(checkBody.conflict.reason).toBe("Off-platform wedding reception");
+
+    // Anonymous visitors cannot see a draft venue's schedule at all.
+    await testDb.db.update(venues).set({ listingStatus: "draft" }).where(eq(venues.id, venueId));
+    const anonDraftRes = await getAvailabilityRoute(
+      new Request(
+        `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=2026-12-20T14:00:00.000Z&endTime=2026-12-20T16:00:00.000Z`
+      ),
+      { params: Promise.resolve({ id: venueId, hallId }) }
+    );
+    expect(anonDraftRes.status).toBe(404);
+
+    // Once published, anonymous visitors see busy/free but not the private block details.
+    await testDb.db.update(venues).set({ listingStatus: "published" }).where(eq(venues.id, venueId));
+    const anonRes = await getAvailabilityRoute(
+      new Request(
+        `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=2026-12-20T14:00:00.000Z&endTime=2026-12-20T16:00:00.000Z`
+      ),
+      { params: Promise.resolve({ id: venueId, hallId }) }
+    );
+    expect(anonRes.status).toBe(200);
+    const anonBody = await anonRes.json();
+    expect(anonBody.available).toBe(false);
+    expect(anonBody.conflict.reason).toBeUndefined();
+    expect(anonBody.conflict.claimId).toBeUndefined();
+
+    const anonDayRes = await getAvailabilityRoute(
+      new Request(`http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?date=2026-12-20`),
+      { params: Promise.resolve({ id: venueId, hallId }) }
+    );
+    const anonDay = await anonDayRes.json();
+    expect(anonDay.timeline.slots.some((s: { reason?: string }) => s.reason)).toBe(false);
   });
 
   it("proves POST blocks rejects overlapping slot with 409 Conflict", async () => {
@@ -222,7 +256,7 @@ describe("Phase 4 — Mini-Task 4.3: Availability & SlotBlock API Routes", () =>
     // Verify availability restored
     const checkRes = await getAvailabilityRoute(
       new Request(
-        `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=${start}&endTime=${end}`
+        `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?startTime=${start}&endTime=${end}`, { headers: makeHeaders(sessionTokenA) }
       ),
       { params: Promise.resolve({ id: venueId, hallId }) }
     );
@@ -232,7 +266,7 @@ describe("Phase 4 — Mini-Task 4.3: Availability & SlotBlock API Routes", () =>
 
   it("proves GET availability with date returns hourly timeline breakdown", async () => {
     const req = new Request(
-      `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?date=2026-12-20`
+      `http://localhost:3000/api/venues/${venueId}/halls/${hallId}/availability?date=2026-12-20`, { headers: makeHeaders(sessionTokenA) }
     );
     const res = await getAvailabilityRoute(req, {
       params: Promise.resolve({ id: venueId, hallId }),

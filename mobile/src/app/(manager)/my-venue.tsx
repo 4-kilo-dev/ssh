@@ -1,8 +1,9 @@
+import { Questions } from "@/features/Questions";
 import { useState } from "react";
 import { KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { venueApi } from "@/api/endpoints";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { creditApi, venueApi } from "@/api/endpoints";
 import { useMyVenue, usePullRefresh, useVenue } from "@/api/queries";
 import { SETTING_ICON } from "@/features/hallSetting";
 import { VenueForm } from "@/features/VenueForm";
@@ -10,7 +11,7 @@ import { useT } from "@/i18n";
 import { colors, radius, space } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
-import { Card, IconButton, Section, TabHeader, layout } from "@/ui/Layout";
+import { Notice, Card, IconButton, Section, TabHeader, layout } from "@/ui/Layout";
 import { RemoteImage } from "@/ui/Remote";
 import { EmptyState, ErrorView, LoadingView, useErrorMessage } from "@/ui/States";
 import { Text } from "@/ui/Text";
@@ -25,6 +26,11 @@ export default function MyVenue() {
   const venueQ = useMyVenue();
   const venue = venueQ.data ?? null;
   const detailQ = useVenue(venue?.id);
+  const creditQ = useQuery({
+    queryKey: ["credit-wallet", "venue", venue?.id],
+    queryFn: () => creditApi.wallet("venue", venue!.id),
+    enabled: Boolean(venue?.id),
+  });
   const [createError, setCreateError] = useState<string | null>(null);
   const { refreshing, onRefresh } = usePullRefresh(async () => {
     await Promise.all([venueQ.refetch(), detailQ.refetch()]);
@@ -95,16 +101,54 @@ export default function MyVenue() {
       {header}
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />
+        }
       >
-        <Button title="Venue business, packages and team" variant="secondary" onPress={() => router.push("/venue-business")} />
+        {venueQ.canManage ? (
+          <Button
+            title="Billing and credits"
+            onPress={() =>
+              router.push({
+                pathname: "/partner-finance",
+                params: { partnerType: "venue", partnerId: venue.id },
+              })
+            }
+          />
+        ) : null}
+        <Button
+          title="Venue business, packages and team"
+          variant="secondary"
+          onPress={() => router.push("/venue-business")}
+        />
         <Card style={styles.venueCard}>
           <RemoteImage uri={venueCover(venue)} style={styles.image} />
           <View style={styles.venueBody}>
             <Text variant="heading">{venue.name}</Text>
+            {venueQ.canManage ? <Questions key={venue.id} kind="venue" id={venue.id} manage /> : null}
             <Text variant="caption">
               {venue.area} · {venue.type}
             </Text>
+            {creditQ.data?.wallet ? (
+              <Notice
+                tone={
+                  creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0
+                    ? "info"
+                    : "warning"
+                }
+              >
+                Commission Credits: ETB {creditQ.data.wallet.balanceEtb.toLocaleString()} (
+                {creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0
+                  ? "Listed"
+                  : "Unlisted · Top up in Billing"}
+                )
+              </Notice>
+            ) : null}
+            {creditQ.data?.subscriptionLocked ? (
+              <Notice tone="danger">
+                Annual subscription due — renew in Billing to unlock tools &amp; listing.
+              </Notice>
+            ) : null}
             <View style={styles.buttons}>
               <Button
                 title={t("editVenue")}
@@ -153,7 +197,9 @@ export default function MyVenue() {
               <Card
                 key={h.id}
                 style={styles.hallRow}
-                onPress={() => router.push({ pathname: "/hall-edit", params: { venueId: venue.id, hallId: h.id } })}
+                onPress={() =>
+                  router.push({ pathname: "/hall-edit", params: { venueId: venue.id, hallId: h.id } })
+                }
                 accessibilityLabel={`${t("editHall")}: ${h.name}`}
               >
                 <Icon name={SETTING_ICON[h.setting]} size={22} color={colors.teal} />

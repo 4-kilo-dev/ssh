@@ -1,3 +1,4 @@
+import { Photos } from "@/features/Photos";
 import { useState } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -31,12 +32,17 @@ export default function VenueEdit() {
   });
 
   if (venueQ.isPending) return <LoadingView />;
-  if (venueQ.isError || !venueQ.data) return <ErrorView error={venueQ.error} onRetry={() => venueQ.refetch()} />;
+  if (venueQ.isError || !venueQ.data)
+    return <ErrorView error={venueQ.error} onRetry={() => venueQ.refetch()} />;
 
   return (
     <KeyboardAvoidingView behavior="padding" style={layout.screen}>
       <SheetHeader title={t("editVenue")} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Photos
+          path={"/api/venues/" + encodeURIComponent(venueId) + "/photos"}
+          urls={venueQ.data.venue.photos ?? []}
+        />
         <VenueForm
           initial={venueQ.data.venue}
           submitLabel={t("save")}

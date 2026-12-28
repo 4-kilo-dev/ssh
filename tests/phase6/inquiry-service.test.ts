@@ -20,6 +20,8 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
+import { randomUUID } from "node:crypto";
+import { inquiryHref, parseInquiryThreadId, venueInquiryThreadId } from "../../lib/inquiry-links";
 import { setupTestDatabase } from "../helpers/db";
 import { createAccount } from "../../lib/services/account-service";
 import { createVenue } from "../../lib/services/venue-service";
@@ -123,6 +125,29 @@ describe("Phase 6 — Mini-Task 6.1: Venue Inquiry Conversation Service Layer", 
     expect(messages).toHaveLength(1);
     expect(messages[0].senderId).toBe(customerAId);
     expect(messages[0].content).toContain("planning a wedding for 300 guests");
+  });
+
+  it("keeps one thread when a booking request is retried and reopened from history", async () => {
+    const submissionId = randomUUID();
+    const input = {
+      submissionId,
+      venueId: venueAId,
+      customerId: customerAId,
+      subject: "Booking request — boardroom",
+      initialMessage: "Booking request for 20 guests",
+      eventDate: "2030-06-15",
+      guestCount: 20,
+    };
+    const [first, retry] = await Promise.all([createConversation(input), createConversation(input)]);
+    expect(retry.id).toBe(first.id);
+    const history = await listConversationsForAccount(customerAId, venueAId);
+    expect(history).toHaveLength(1);
+    const historyHref = inquiryHref(venueInquiryThreadId(history[0].id));
+    expect(historyHref).toBe(`/my-inquiries/venue-${first.id}`);
+    const { id } = parseInquiryThreadId(venueInquiryThreadId(first.id));
+    const messages = await getConversationMessages({ conversationId: id, callerId: customerAId });
+    expect(messages).toHaveLength(1);
+    expect(messages[0].content).toBe(input.initialMessage);
   });
 
   it("proves manager and customer can converse, with messages ordered chronologically and correctly attributed", async () => {
@@ -250,9 +275,7 @@ describe("Phase 6 — Mini-Task 6.1: Venue Inquiry Conversation Service Layer", 
     ).rejects.toThrow(/not authorized|forbidden|permission/i);
   });
 
-  it("proves super admin can inspect conversation metadata, but message contents are excluded (privacy invariant)", async () => {
-    // Requirements from docs/phases.md & assumptions-and-schema.md:
-    // "Super admin sees everything EXCEPT private messages"
+  it("allows ops_admin and super_admin to inspect conversation metadata and message transcripts for moderation", async () => {
     const conv = await createConversation({
       venueId: venueAId,
       customerId: customerAId,
@@ -260,7 +283,7 @@ describe("Phase 6 — Mini-Task 6.1: Venue Inquiry Conversation Service Layer", 
       initialMessage: "Top secret budget numbers: $50,000",
     });
 
-    // 1. Super admin CAN view conversation metadata (audit/support visibility)
+    // 1. Super admin CAN view conversation metadata
     const meta = await getConversationById({
       conversationId: conv.id,
       callerId: adminId,
@@ -270,13 +293,13 @@ describe("Phase 6 — Mini-Task 6.1: Venue Inquiry Conversation Service Layer", 
     expect(meta?.venueId).toBe(venueAId);
     expect(meta?.customerId).toBe(customerAId);
 
-    // 2. Super admin querying message content gets rejected OR content is redacted/empty
-    await expect(
-      getConversationMessages({
-        conversationId: conv.id,
-        callerId: adminId,
-      })
-    ).rejects.toThrow(/private|excluded|forbidden|confidential/i);
+    // 2. Super admin CAN read full messages to audit off-platform contact leakage
+    const messages = await getConversationMessages({
+      conversationId: conv.id,
+      callerId: adminId,
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0].content).toContain("Top secret budget numbers");
   });
 
   it("proves listConversationsForAccount scopes results correctly by role", async () => {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getHallById } from "@/lib/services/hall-service";
 import { checkVenueAccess } from "@/lib/services/venue-staff-service";
@@ -94,17 +95,6 @@ export async function POST(req: Request, { params }: RouteParams) {
 
     return NextResponse.json({ status: "ok", block }, { status: 201 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create slot block";
-    let status = 400;
-    if (message.includes("Unauthorized")) {
-      status = 403;
-    } else if (
-      message.includes("Double-booking") ||
-      message.includes("exclusion") ||
-      message.includes("overlapping")
-    ) {
-      status = 409;
-    }
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(err, "Failed to create slot block");
   }
 }

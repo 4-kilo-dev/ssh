@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
-import { getCheckoutInfoForBooking } from "@/lib/services/settlement-service";
+import { apiErrorResponse } from "@/lib/auth/http-error";
+import {
+  getCheckoutInfoForBooking,
+  getCheckoutInfoForVendorInquiry,
+} from "@/lib/services/settlement-service";
 
 export async function GET(req: NextRequest) {
   const auth = await authenticateSession(req);
@@ -9,20 +13,25 @@ export async function GET(req: NextRequest) {
   }
 
   const bookingId = req.nextUrl.searchParams.get("bookingId");
-  if (!bookingId) {
-    return NextResponse.json({ error: "bookingId query param is required" }, { status: 400 });
+  const vendorInquiryId = req.nextUrl.searchParams.get("vendorInquiryId");
+
+  if (!bookingId && !vendorInquiryId) {
+    return NextResponse.json(
+      { error: "bookingId or vendorInquiryId query param is required" },
+      { status: 400 }
+    );
   }
 
   try {
-    const info = await getCheckoutInfoForBooking(bookingId, auth.account.id);
+    const info = vendorInquiryId
+      ? await getCheckoutInfoForVendorInquiry(
+          vendorInquiryId,
+          auth.account.id,
+          auth.account.role
+        )
+      : await getCheckoutInfoForBooking(bookingId!, auth.account.id);
     return NextResponse.json({ status: "ok", ...info });
   } catch (err: any) {
-    const msg = err.message || "Failed to load checkout info";
-    const status = msg.includes("Forbidden")
-      ? 403
-      : msg.includes("not found")
-      ? 404
-      : 400;
-    return NextResponse.json({ error: msg }, { status });
+    return apiErrorResponse(err, "Failed to load checkout info");
   }
 }

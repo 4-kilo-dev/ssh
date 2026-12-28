@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { getHomeForRole } from "@/components/shell/shell-config";
+import { ThemeToggle } from "@/components/shell/ThemeToggle";
 import type { Account, OpsStaffItem, OverviewData, TabKey } from "./types";
 
 interface AdminFrameProps {
@@ -28,6 +29,7 @@ interface AdminFrameProps {
   isSuperAdmin: boolean;
   activeTab: TabKey;
   switchTab: (tab: TabKey) => void;
+  onPrefetchTab?: (tab: TabKey) => void;
   mobileSidebarOpen: boolean;
   setMobileSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
   overview: OverviewData | null;
@@ -42,6 +44,7 @@ interface AdminFrameProps {
 
 const TAB_TITLES: Record<TabKey, string> = {
   overview: "Dashboard",
+  venues: "Partner & Concierge Venues",
   vendors: "Vendors & Applications",
   settlements: "Settlements, Payouts & Revenue Controls",
   onboard: "Venue & Concierge Onboarding",
@@ -57,6 +60,7 @@ export function AdminFrame({
   isSuperAdmin,
   activeTab,
   switchTab,
+  onPrefetchTab,
   mobileSidebarOpen,
   setMobileSidebarOpen,
   overview,
@@ -68,6 +72,24 @@ export function AdminFrame({
   onClearStatus,
   children,
 }: AdminFrameProps) {
+  const menuTrigger = React.useRef<HTMLButtonElement>(null);
+  const sidebar = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    sidebar.current?.querySelector<HTMLElement>("button, a")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+      if (event.key === "Tab") {
+        const items = Array.from(sidebar.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? []);
+        if (!items.length) return;
+        if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)?.focus(); }
+        else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); (previous || menuTrigger.current)?.focus(); };
+  }, [mobileSidebarOpen, setMobileSidebarOpen]);
   if (!loading && (!account || !isPlatformOps)) {
     return (
       <div style={{ maxWidth: 640, margin: "4rem auto", padding: "0 1.5rem" }}>
@@ -107,28 +129,27 @@ export function AdminFrame({
               marginBottom: "0.75rem",
             }}
           >
-            Access Restricted
+            403 · Access Denied
           </span>
           <h1 style={{ fontSize: "1.5rem", fontWeight: 700, margin: "0.5rem 0" }}>
-            Operations or Super Admin Access Required
+            Access Not Allowed
           </h1>
           <p
             style={{
               color: "var(--muted)",
-              maxWidth: 460,
+              maxWidth: 420,
               margin: "0 auto 1.75rem",
               fontSize: "0.95rem",
               lineHeight: 1.5,
             }}
           >
-            Partner onboarding, concierge setup, and platform controls are restricted to Yabota
-            operations staff and administrators.
+            You are not authorized to access this page.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
             {account ? (
               <>
                 <Link
-                  href={getHomeForRole(account.role) === "/" ? "/venues" : getHomeForRole(account.role)}
+                  href={getHomeForRole(account.role)}
                   className="btn btn-primary"
                   style={{ padding: "0.75rem 1.5rem" }}
                 >
@@ -169,7 +190,8 @@ export function AdminFrame({
 
   return (
     <div className="admin-shell">
-      <aside className={`admin-frame-sidebar ${mobileSidebarOpen ? "is-open" : ""}`}>
+      <aside ref={sidebar} className={`admin-frame-sidebar ${mobileSidebarOpen ? "is-open" : ""}`}>
+        <button type="button" className="admin-mobile-close btn btn-secondary" onClick={() => setMobileSidebarOpen(false)}>Close menu</button>
         <div className="admin-frame-sidebar-header">
           <Link
             href="/admin"
@@ -208,9 +230,28 @@ export function AdminFrame({
           <button
             type="button"
             onClick={() => {
+              switchTab("venues");
+              setMobileSidebarOpen(false);
+            }}
+            onMouseEnter={() => onPrefetchTab?.("venues")}
+            onFocus={() => onPrefetchTab?.("venues")}
+            className={`admin-frame-nav-link ${activeTab === "venues" ? "active" : ""}`}
+          >
+            <Building2 size={16} />
+            <span>Venues</span>
+            {typeof overview?.venuesCount === "number" && (
+              <span className="admin-nav-badge">{overview.venuesCount}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               switchTab("onboard");
               setMobileSidebarOpen(false);
             }}
+            onMouseEnter={() => onPrefetchTab?.("onboard")}
+            onFocus={() => onPrefetchTab?.("onboard")}
             className={`admin-frame-nav-link ${activeTab === "onboard" ? "active" : ""}`}
           >
             <UserPlus size={16} />
@@ -223,6 +264,8 @@ export function AdminFrame({
               switchTab("vendors");
               setMobileSidebarOpen(false);
             }}
+            onMouseEnter={() => onPrefetchTab?.("vendors")}
+            onFocus={() => onPrefetchTab?.("vendors")}
             className={`admin-frame-nav-link ${activeTab === "vendors" ? "active" : ""}`}
           >
             <Sparkles size={16} />
@@ -235,6 +278,8 @@ export function AdminFrame({
               switchTab("settlements");
               setMobileSidebarOpen(false);
             }}
+            onMouseEnter={() => onPrefetchTab?.("settlements")}
+            onFocus={() => onPrefetchTab?.("settlements")}
             className={`admin-frame-nav-link ${activeTab === "settlements" ? "active" : ""}`}
           >
             <Wallet size={16} />
@@ -252,6 +297,8 @@ export function AdminFrame({
                   switchTab("ops");
                   setMobileSidebarOpen(false);
                 }}
+                onMouseEnter={() => onPrefetchTab?.("ops")}
+                onFocus={() => onPrefetchTab?.("ops")}
                 className={`admin-frame-nav-link ${activeTab === "ops" ? "active" : ""}`}
               >
                 <ShieldCheck size={16} />
@@ -267,6 +314,8 @@ export function AdminFrame({
                   switchTab("tickets");
                   setMobileSidebarOpen(false);
                 }}
+                onMouseEnter={() => onPrefetchTab?.("tickets")}
+                onFocus={() => onPrefetchTab?.("tickets")}
                 className={`admin-frame-nav-link ${activeTab === "tickets" ? "active" : ""}`}
               >
                 <Ticket size={16} />
@@ -282,6 +331,8 @@ export function AdminFrame({
                   switchTab("audit");
                   setMobileSidebarOpen(false);
                 }}
+                onMouseEnter={() => onPrefetchTab?.("audit")}
+                onFocus={() => onPrefetchTab?.("audit")}
                 className={`admin-frame-nav-link ${activeTab === "audit" ? "active" : ""}`}
               >
                 <FileText size={16} />
@@ -290,6 +341,35 @@ export function AdminFrame({
               </button>
             </>
           )}
+
+          <div className="admin-sidebar-mobile-shortcuts">
+            <span className="admin-nav-section-title">Workspaces</span>
+            <Link
+              href="/manager/venue"
+              className="admin-frame-nav-link"
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <Building2 size={16} />
+              <span>Venue workspace</span>
+            </Link>
+            <Link
+              href="/vendors"
+              className="admin-frame-nav-link"
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <Sparkles size={16} />
+              <span>Vendors</span>
+            </Link>
+            <Link
+              href="/venues"
+              target="_blank"
+              className="admin-frame-nav-link"
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <ExternalLink size={16} />
+              <span>Public site</span>
+            </Link>
+          </div>
         </nav>
 
         <div className="admin-frame-sidebar-footer">
@@ -327,8 +407,10 @@ export function AdminFrame({
       <header className="admin-frame-topbar">
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <button
+            ref={menuTrigger}
             type="button"
             className="mobile-nav-toggle btn btn-secondary"
+            aria-expanded={mobileSidebarOpen}
             onClick={() => setMobileSidebarOpen((v) => !v)}
             style={{ padding: "5px 8px" }}
             aria-label="Toggle navigation"
@@ -341,6 +423,7 @@ export function AdminFrame({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <ThemeToggle />
           <button
             type="button"
             onClick={onRefreshAll}
@@ -360,7 +443,7 @@ export function AdminFrame({
 
           <Link
             href="/manager/venue"
-            className="btn btn-secondary"
+            className="btn btn-secondary admin-topbar-ext-link"
             style={{
               fontSize: "12px",
               padding: "6px 12px",
@@ -375,7 +458,7 @@ export function AdminFrame({
 
           <Link
             href="/vendors"
-            className="btn btn-secondary"
+            className="btn btn-secondary admin-topbar-ext-link"
             style={{
               fontSize: "12px",
               padding: "6px 12px",
@@ -391,7 +474,7 @@ export function AdminFrame({
           <Link
             href="/venues"
             target="_blank"
-            className="btn btn-secondary"
+            className="btn btn-secondary admin-topbar-ext-link"
             style={{
               fontSize: "12px",
               padding: "6px 12px",

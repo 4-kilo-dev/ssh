@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getDb } from "@/lib/db/client";
 import { venues } from "@/lib/db/schema";
@@ -69,11 +70,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(booking, { status: 201 });
   } catch (err: any) {
-    const msg = err.message || "Failed to create booking";
-    if (msg.includes("conflict") || msg.includes("already booked") || msg.includes("exclusion")) {
-      return NextResponse.json({ error: msg }, { status: 409 });
-    }
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return apiErrorResponse(err, "Failed to create booking");
   }
 }
 

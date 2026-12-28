@@ -12,7 +12,7 @@ import { createTicket } from "@/lib/services/ticket-service";
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req);
-    const rate = checkRateLimit(`contact:${ip}`, 10, 15 * 60_000);
+    const rate = await checkRateLimit(`contact:${ip}`, 10, 15 * 60_000);
     if (!rate.allowed) {
       return NextResponse.json(
         { error: "Too many messages sent. Please wait a few minutes before trying again." },

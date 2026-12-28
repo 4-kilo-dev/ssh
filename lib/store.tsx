@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useCallback, useEffect, useMemo, useState } from "react";
 import { initialMockState, mockAdminStaff, vendorCategories, type AdminStaff, type AdminStaffRole, type Booking, type BookingStatus, type Customer, type FeeStatement, type Inquiry, type InquiryStatus, type Payment, type PaymentStatus, type Venue, type Vendor } from "./mock-data";
+import { extractAmenityTags } from "./venue-filters-v2";
 import type { Locale } from "./i18n";
 
 type DemoRole = "customer" | "vendor" | "admin";
@@ -63,6 +64,10 @@ const legacyStorageKey = "addis-venue-live-v1";
 const localeStorageKey = "addis-gathering-locale";
 
 function mapServerVenue(venue: any): Venue {
+  const rawCapacity = Number(venue.maxCapacity ?? venue.capacity);
+  const rawPrice = Number(venue.minPriceEtb ?? venue.startingPriceEtb ?? venue.price);
+  const capacity = Number.isFinite(rawCapacity) && rawCapacity > 0 ? rawCapacity : 0;
+  const price = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 0;
   const packages = Array.isArray(venue.packages)
     ? venue.packages.map((pkg: any) => ({
         id: pkg.id,
@@ -78,15 +83,46 @@ function mapServerVenue(venue: any): Venue {
       }))
     : [];
 
+  const validSettings = new Set(["indoor", "covered-outdoor", "uncovered-outdoor"]);
+  const settings = Array.isArray(venue.settings)
+    ? venue.settings.filter((s: unknown): s is "indoor" | "covered-outdoor" | "uncovered-outdoor" =>
+        typeof s === "string" && validSettings.has(s)
+      )
+    : [];
+  const primarySetting =
+    typeof venue.setting === "string" && validSettings.has(venue.setting)
+      ? (venue.setting as "indoor" | "covered-outdoor" | "uncovered-outdoor")
+      : settings[0];
+  const amenities = Array.isArray(venue.amenities) ? venue.amenities : [];
+  const amenityTags = extractAmenityTags({
+    amenities,
+    amenityTags: Array.isArray(venue.amenityTags) ? venue.amenityTags : undefined,
+  });
+
+  const validPriceUnits = new Set(["day", "slot", "event", "guest"]);
+  const priceUnit =
+    typeof venue.priceUnit === "string" && validPriceUnits.has(venue.priceUnit)
+      ? (venue.priceUnit as "day" | "slot" | "event" | "guest")
+      : undefined;
   return {
     id: venue.id,
     name: venue.name,
     area: venue.area,
     type: venue.type,
-    capacity: venue.maxCapacity || 0,
-    price: Number(venue.minPriceEtb ?? venue.startingPriceEtb ?? 0),
+    capacity,
+    price,
+    priceUnit,
+    minPerGuestEtb:
+      typeof venue.minPerGuestEtb === "number" && venue.minPerGuestEtb > 0
+        ? venue.minPerGuestEtb
+        : null,
+    minPerGuestMinGuests:
+      typeof venue.minPerGuestMinGuests === "number" && venue.minPerGuestMinGuests > 0
+        ? venue.minPerGuestMinGuests
+        : null,
     description: venue.description || "",
-    amenities: venue.amenities || [],
+    amenities,
+    amenityTags,
     packages,
     depositType: venue.depositType === "fixed" ? "fixed" : "percentage",
     depositValue: typeof venue.depositValue === "number" ? venue.depositValue : 25,
@@ -98,6 +134,14 @@ function mapServerVenue(venue: any): Venue {
     photos: Array.isArray(venue.photos) ? venue.photos : [],
     contact: venue.contactPhone || venue.contactEmail || undefined,
     policies: venue.policies || undefined,
+    setting: primarySetting,
+    settings: settings.length > 0 ? settings : primarySetting ? [primarySetting] : undefined,
+    hallCount: typeof venue.hallCount === "number" ? venue.hallCount : undefined,
+    respondsWithin24h:
+      typeof venue.respondsWithin24h === "boolean" ? venue.respondsWithin24h : undefined,
+    popular: typeof venue.popular === "boolean" ? venue.popular : undefined,
+    recommended: typeof venue.recommended === "boolean" ? venue.recommended : undefined,
+    featured: typeof venue.featured === "boolean" ? venue.featured : undefined,
   };
 }
 
@@ -178,6 +222,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       customers: [
         { id: account.id, name: account.name, phone: account.phone || "" },
       ],
+      catalogReady: true,
       venues: venues.map(mapServerVenue),
       ...(vendors
         ? {

@@ -8,7 +8,8 @@
  * - Public queries for listings and detail.
  */
 
-import { count, desc, eq, and, or, ilike, notExists, sql } from "drizzle-orm";
+import { count, desc, eq, and, or, ilike, lt, notExists, sql } from "drizzle-orm";
+import { validateEtbNonNegativeInt } from "@/lib/validation";
 import { getDb } from "../db/client";
 import {
   venues,
@@ -16,6 +17,7 @@ import {
   accounts,
   venueMembers,
   subscriptions,
+  partnerCreditWallets,
   type Venue,
   type NewVenue,
   type VenueManagementMode,
@@ -27,6 +29,15 @@ import {
 import { getAccountById } from "./account-service";
 import { checkVenueAccess, getVenueForAccount, isPlatformOpsRole } from "./venue-staff-service";
 import { logConciergeActionIfPlatformStaff } from "./audit-service";
+import { publishDataChanged } from "../realtime/notify";
+import { ensurePartnerCreditWallet } from "./credit-service";
+import { hasActiveReceivingAccount } from "./receiving-account-service";
+import { normalizeVenuePhotos, normalizeVenuePhotoUrl } from "../storage/s3";
+import {
+  assertPartnerSubscriptionUnlocked,
+  assertPartnerSubscriptionUnlockedForAccount,
+  ensurePartnerOnboardingSubscription,
+} from "./subscription-guard";
 
 export { getVenueForAccount };
 
@@ -84,6 +95,7 @@ export interface UpdateVenueInput {
   settlementMode?: SettlementMode | null;
   commissionTypeOverride?: CommissionType | null;
   commissionValueOverride?: number | null;
+  minPriceFloorPctOverride?: number | null;
 }
 
 export interface ListVenuesFilters {
@@ -91,13 +103,6 @@ export interface ListVenuesFilters {
   type?: string;
   query?: string;
   includeAllStatuses?: boolean;
-}
-
-function validateEtbNonNegativeInt(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new Error(`${field} must be a non-negative integer (ETB)`);
-  }
-  return value;
 }
 
 /**
@@ -188,10 +193,22 @@ export async function createVenue(input: CreateVenueInput): Promise<Venue> {
       })
       .onConflictDoNothing();
 
+    // Provision starter promotional credit wallet & onboarding grace subscription
+    await ensurePartnerCreditWallet("venue", venue.id, true, tx);
+    await ensurePartnerOnboardingSubscription("venue", venue.id, tx);
+
     return venue;
   });
 
-  return created;
+  publishDataChanged({
+    domains: ["venues", "admin"],
+    venueId: created.id,
+    recipientAccountIds: input.managerId ? [input.managerId] : undefined,
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
+
+  return normalizeVenuePhotos(created);
 }
 
 /**
@@ -200,7 +217,7 @@ export async function createVenue(input: CreateVenueInput): Promise<Venue> {
 export async function getVenueById(id: string): Promise<Venue | null> {
   const db = getDb();
   const [venue] = await db.select().from(venues).where(eq(venues.id, id)).limit(1);
-  return venue ?? null;
+  return venue ? normalizeVenuePhotos(venue) : null;
 }
 
 /**
@@ -209,7 +226,7 @@ export async function getVenueById(id: string): Promise<Venue | null> {
 export async function getVenueByManagerId(managerId: string): Promise<Venue | null> {
   const db = getDb();
   const [venue] = await db.select().from(venues).where(eq(venues.managerId, managerId)).limit(1);
-  return venue ?? null;
+  return venue ? normalizeVenuePhotos(venue) : null;
 }
 
 /**
@@ -230,6 +247,9 @@ export async function updateVenue(
   if (!access.authorized) {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+
+  const callerAcct = await getAccountById(managerId);
+  await assertPartnerSubscriptionUnlocked("venue", venueId, callerAcct?.role);
 
   const updatePayload: Partial<typeof venues.$inferInsert> = {
     updatedAt: new Date(),
@@ -270,7 +290,9 @@ export async function updateVenue(
     updatePayload.amenities = updates.amenities.filter((item): item is string => typeof item === "string");
   }
   if (Array.isArray(updates.photos)) {
-    updatePayload.photos = updates.photos.filter((item): item is string => typeof item === "string");
+    updatePayload.photos = updates.photos
+      .filter((item): item is string => typeof item === "string")
+      .map(normalizeVenuePhotoUrl);
   }
 
   if (updates.managementMode !== undefined || updates.listingStatus !== undefined) {
@@ -297,6 +319,14 @@ export async function updateVenue(
           .where(eq(halls.venueId, venueId));
         if (Number(hallCount) < 1) {
           throw new Error("Add at least one bookable hall before publishing this venue");
+        }
+        if (!isPlatformOpsRole(callerAcct?.role)) {
+          const hasAcct = await hasActiveReceivingAccount("venue", venueId);
+          if (!hasAcct) {
+            throw new Error(
+              "Add at least one active bank or Telebirr receiving account before publishing this venue"
+            );
+          }
         }
       }
       updatePayload.listingStatus = updates.listingStatus;
@@ -333,9 +363,9 @@ export async function updateVenue(
   if (
     updates.settlementMode !== undefined ||
     updates.commissionTypeOverride !== undefined ||
-    updates.commissionValueOverride !== undefined
+    updates.commissionValueOverride !== undefined ||
+    updates.minPriceFloorPctOverride !== undefined
   ) {
-    const callerAcct = await getAccountById(managerId);
     if (!callerAcct || !isPlatformOpsRole(callerAcct.role)) {
       throw new Error(
         "Unauthorized: only Yabota operations or super_admin can change venue settlement mode or commission overrides"
@@ -375,6 +405,21 @@ export async function updateVenue(
             );
     }
 
+    if (updates.minPriceFloorPctOverride !== undefined) {
+      if (updates.minPriceFloorPctOverride === null) {
+        updatePayload.minPriceFloorPctOverride = null;
+      } else {
+        const floor = validateEtbNonNegativeInt(
+          updates.minPriceFloorPctOverride,
+          "minPriceFloorPctOverride"
+        );
+        if (floor < 1 || floor > 100) {
+          throw new Error("minPriceFloorPctOverride must be between 1 and 100");
+        }
+        updatePayload.minPriceFloorPctOverride = floor;
+      }
+    }
+
     const effCommType = updatePayload.commissionTypeOverride ?? venue.commissionTypeOverride;
     const effCommValue = updatePayload.commissionValueOverride ?? venue.commissionValueOverride;
     if (effCommType === "percentage" && typeof effCommValue === "number" && effCommValue > 100) {
@@ -398,7 +443,14 @@ export async function updateVenue(
     metadata: { fields: Object.keys(updates) },
   });
 
-  return updated;
+  publishDataChanged({
+    domains: ["venues", "admin"],
+    venueId,
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
+
+  return normalizeVenuePhotos(updated);
 }
 
 /**
@@ -424,6 +476,13 @@ export async function deleteVenue(venueId: string, managerId: string): Promise<v
 
   const db = getDb();
   await db.delete(venues).where(eq(venues.id, venueId));
+
+  publishDataChanged({
+    domains: ["venues", "bookings", "availability", "admin"],
+    venueId,
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 }
 
 /**
@@ -435,6 +494,7 @@ export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue
   const conditions = [];
 
   if (!filters.includeAllStatuses) {
+    const now = new Date();
     conditions.push(eq(venues.listingStatus, "published"));
     conditions.push(
       notExists(
@@ -445,7 +505,28 @@ export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue
             and(
               eq(subscriptions.partnerType, "venue"),
               eq(subscriptions.partnerId, venues.id),
-              eq(subscriptions.status, "suspended")
+              or(
+                eq(subscriptions.status, "suspended"),
+                eq(subscriptions.status, "past_due"),
+                lt(subscriptions.currentPeriodEnd, now)
+              )
+            )
+          )
+      )
+    );
+    conditions.push(
+      notExists(
+        db
+          .select({ id: partnerCreditWallets.id })
+          .from(partnerCreditWallets)
+          .where(
+            and(
+              eq(partnerCreditWallets.partnerType, "venue"),
+              eq(partnerCreditWallets.partnerId, venues.id),
+              or(
+                eq(partnerCreditWallets.isCreditListed, false),
+                sql`${partnerCreditWallets.balanceEtb} <= 0`
+              )
             )
           )
       )
@@ -482,7 +563,8 @@ export async function listVenues(filters: ListVenuesFilters = {}): Promise<Venue
       desc(venues.createdAt)
     );
 
-  return conditions.length > 0 ? await baseQuery.where(and(...conditions)) : await baseQuery;
+  const rows = conditions.length > 0 ? await baseQuery.where(and(...conditions)) : await baseQuery;
+  return rows.map(normalizeVenuePhotos);
 }
 
 /**
@@ -504,13 +586,17 @@ export async function addVenuePhoto(
   if (!access.authorized && callerRole !== "super_admin") {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venueId, managerId);
 
+  const normalizedPhotoUrl = normalizeVenuePhotoUrl(photoUrl);
   const existingPhotos = Array.isArray(venue.photos) ? venue.photos : [];
-  if (existingPhotos.includes(photoUrl)) {
-    return venue;
+  if (
+    existingPhotos.some((p) => p === normalizedPhotoUrl || normalizeVenuePhotoUrl(p) === normalizedPhotoUrl)
+  ) {
+    return normalizeVenuePhotos(venue);
   }
 
-  const updatedPhotos = [...existingPhotos, photoUrl];
+  const updatedPhotos = [...existingPhotos, normalizedPhotoUrl];
   const db = getDb();
   const [updated] = await db
     .update(venues)
@@ -527,10 +613,16 @@ export async function addVenuePhoto(
     action: "venue.photo_concierge_added",
     targetType: "venue",
     targetId: venueId,
-    metadata: { photoUrl },
+    metadata: { photoUrl: normalizedPhotoUrl },
   });
 
-  return updated;
+  publishDataChanged({
+    domains: ["venues"],
+    venueId,
+    includePublic: true,
+  }).catch(() => {});
+
+  return normalizeVenuePhotos(updated);
 }
 
 /**
@@ -551,9 +643,13 @@ export async function removeVenuePhoto(
   if (!access.authorized && callerRole !== "super_admin") {
     throw new Error("Unauthorized: caller is not the owner of this venue");
   }
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venueId, managerId);
 
+  const normalizedTarget = normalizeVenuePhotoUrl(photoUrl);
   const existingPhotos = Array.isArray(venue.photos) ? venue.photos : [];
-  const updatedPhotos = existingPhotos.filter((p) => p !== photoUrl);
+  const updatedPhotos = existingPhotos.filter(
+    (p) => p !== photoUrl && normalizeVenuePhotoUrl(p) !== normalizedTarget
+  );
 
   const db = getDb();
   const [updated] = await db
@@ -571,9 +667,15 @@ export async function removeVenuePhoto(
     action: "venue.photo_concierge_removed",
     targetType: "venue",
     targetId: venueId,
-    metadata: { photoUrl },
+    metadata: { photoUrl: normalizedTarget },
   });
 
-  return updated;
+  publishDataChanged({
+    domains: ["venues"],
+    venueId,
+    includePublic: true,
+  }).catch(() => {});
+
+  return normalizeVenuePhotos(updated);
 }
 

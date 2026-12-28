@@ -1,0 +1,588 @@
+/* Dark mode uses the shared semantic tokens and keeps the teal accent as the
+   primary action color. This file is last so legacy white surfaces are safely
+   replaced without changing the light theme. */
+:root[data-theme="dark"] body { background: var(--paper); color: var(--ink); }
+:root[data-theme="dark"] .site-header { background: rgba(13, 23, 21, .94); border-bottom-color: var(--line); }
+:root[data-theme="dark"] .site-footer { background: #101d1a; border-top-color: var(--line); }
+:root[data-theme="dark"] .primary-nav a, :root[data-theme="dark"] .footer-links a { color: #c0d0ca; }
+:root[data-theme="dark"] .language-symbol, :root[data-theme="dark"] .icon-link { color: #b8cbc4; }
+:root[data-theme="dark"] .locale-select { color: var(--ink); }
+:root[data-theme="dark"] .header-profile-pill { color: #bdf0e4; background: var(--teal-soft); border-color: var(--line); }
+:root[data-theme="dark"] .header-profile-pill:hover { background: #245148; }
+:root[data-theme="dark"] .header-auth-skeleton { background: #263b35; }
+:root[data-theme="dark"] .field,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] input { color: var(--ink); background: #172923; border-color: #456159; }
+:root[data-theme="dark"] .field::placeholder { color: #8da39b; }
+:root[data-theme="dark"] .btn-secondary { color: var(--ink); background: #192b26; border-color: #49635b; }
+:root[data-theme="dark"] .btn-secondary:hover { background: #244139; }
+:root[data-theme="dark"] .tag { color: #b9d8ce; background: #1d3932; }
+:root[data-theme="dark"] .site-wide-refresh { --site-deep: #d9f3eb; --site-muted: #a5b7b1; --site-line: #2d4740; --site-paper: #0d1715; }
+:root[data-theme="dark"] .site-wide-refresh .card,
+:root[data-theme="dark"] .site-wide-refresh .surface,
+:root[data-theme="dark"] .site-wide-refresh .list-toolbar,
+:root[data-theme="dark"] .site-wide-refresh .field,
+:root[data-theme="dark"] .site-wide-refresh .btn-secondary,
+:root[data-theme="dark"] .site-wide-refresh .venue-discovery-search { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .site-wide-refresh .site-header { background: rgba(13, 23, 21, .94); }
+:root[data-theme="dark"] .site-wide-refresh .tag { color: #b9d8ce; background: #1d3932; }
+:root[data-theme="dark"] .site-wide-refresh .responsive-table th { background: #1d3932; color: #b6cbc3; }
+:root[data-theme="dark"] .site-wide-refresh .responsive-table td { border-color: var(--line); }
+:root[data-theme="dark"] .site-wide-refresh .venue-card,
+:root[data-theme="dark"] .site-wide-refresh .vendor-market-card { background: linear-gradient(145deg, #142d27 0%, #0f241f 100%); border-color: var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.24); }
+:root[data-theme="dark"] .site-wide-refresh .venue-card:hover,
+:root[data-theme="dark"] .site-wide-refresh .vendor-market-card:hover { border-color: transparent; box-shadow: 0 18px 38px rgba(0,0,0,.34); }
+:root[data-theme="dark"] .site-wide-refresh .venue-discovery-search { box-shadow: 0 10px 24px rgba(0,0,0,.22); }
+:root[data-theme="dark"] .detail-hero,
+:root[data-theme="dark"] .venue-image-link { background: #203a34; }
+:root[data-theme="dark"] .map-placeholder { background: repeating-linear-gradient(135deg, #182923 0 15px, #1e332d 15px 30px); color: #b3c8bf; border-color: #49645b; }
+:root[data-theme="dark"] .date-cell.is-partial { background: #4b3819; color: #f2c774; }
+:root[data-theme="dark"] .date-cell.is-held { background: #4a2524; color: #ffaaa2; }
+:root[data-theme="dark"] .date-cell.is-unknown { background: #24332f; color: #9aafa7; }
+:root[data-theme="dark"] .demo-notice,
+:root[data-theme="dark"] .persistent-demo-notice,
+:root[data-theme="dark"] .inline-notice { background: #3b2e19; border-color: #80652f; color: #f5d899; }
+:root[data-theme="dark"] .success-message { background: var(--success-bg); color: #a9e7c2; }
+:root[data-theme="dark"] .error-message { background: var(--danger-bg); color: #ffb6af; }
+:root[data-theme="dark"] .pending-message { background: var(--warning-bg); color: #f6d594; }
+:root[data-theme="dark"] .admin-frame,
+:root[data-theme="dark"] .admin-frame-sidebar,
+:root[data-theme="dark"] .admin-frame-topbar { background: var(--surface); border-color: var(--line); color: var(--ink); }
+:root[data-theme="dark"] .admin-frame-nav-link { color: #bdd0c8; }
+:root[data-theme="dark"] .admin-frame-nav-link:hover { background: #1d3932; color: var(--ink); }
+:root[data-theme="dark"] .admin-frame-nav-link.active { background: #176f63; color: #ffffff; }
+:root[data-theme="dark"] .admin-user-tile { border-color: var(--line); background: #101d1a; }
+:root[data-theme="dark"] .admin-frame-sidebar-footer { background: #101d1a; border-top-color: var(--line); }
+:root[data-theme="dark"] .admin-user-name { color: #e6f0ed; }
+:root[data-theme="dark"] .admin-user-role { color: #a5b7b1; }
+:root[data-theme="dark"] .admin-area,
+:root[data-theme="dark"] .vendor-area { --ops-ink: #e6f0ed; --ops-muted: #a5b7b1; --ops-line: #2d4740; --ops-paper: #0d1715; }
+:root[data-theme="dark"] .admin-area .admin-sidebar,
+:root[data-theme="dark"] .vendor-area .vendor-sidebar { background: linear-gradient(180deg, #172923 0%, #101d1a 100%); border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .admin-dashboard-columns > .card,
+:root[data-theme="dark"] .admin-area .stat-card,
+:root[data-theme="dark"] .vendor-area .stat-card,
+:root[data-theme="dark"] .vendor-area .list-filters { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .admin-sidebar,
+:root[data-theme="dark"] .admin-area .admin-dashboard-columns > .card,
+:root[data-theme="dark"] .admin-area .admin-record-list > .card,
+:root[data-theme="dark"] .admin-area .stacked-list > .card,
+:root[data-theme="dark"] .admin-area .status-count-card,
+:root[data-theme="dark"] .admin-area .field,
+:root[data-theme="dark"] .vendor-area .inquiry-row,
+:root[data-theme="dark"] .vendor-area .fee-row,
+:root[data-theme="dark"] .vendor-area .inquiry-detail-card,
+:root[data-theme="dark"] .vendor-area .fee-detail-card,
+:root[data-theme="dark"] .vendor-area .quick-link { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .admin-nav a,
+:root[data-theme="dark"] .vendor-area .admin-nav a { color: #bdd0c8; }
+:root[data-theme="dark"] .admin-area .admin-nav a:hover,
+:root[data-theme="dark"] .vendor-area .admin-nav a:hover { background: #1d3932; color: var(--ink); }
+:root[data-theme="dark"] .admin-area .responsive-table th { background: #1d3932; color: #b6cbc3; }
+:root[data-theme="dark"] .admin-area .responsive-table td { border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .field { background: #172923; color: var(--ink); }
+:root[data-theme="dark"] .top-notice { background: #1d3932; color: #c0d0ca; }
+:root[data-theme="dark"] .skip-link { background: var(--surface); color: var(--ink); }
+:root[data-theme="dark"] .admin-area .admin-nav a.active,
+:root[data-theme="dark"] .vendor-area .admin-nav a.active { background: #176f63; color: #ffffff; }
+:root[data-theme="dark"] .admin-area .admin-nav a.active svg,
+:root[data-theme="dark"] .vendor-area .admin-nav a.active svg { color: #ffffff; }
+:root[data-theme="dark"] .btn-primary,
+:root[data-theme="dark"] .admin-area .btn-primary { background: #176f63; color: #ffffff; }
+:root[data-theme="dark"] .btn-primary:hover,
+:root[data-theme="dark"] .admin-area .btn-primary:hover { background: #12594f; }
+:root[data-theme="dark"] .date-cell { background: #173c31; border-color: #397a5b; color: #c4f0d4; }
+:root[data-theme="dark"] .date-cell.is-partial { background: #493816; border-color: #8d6d2d; color: #ffe0a0; }
+:root[data-theme="dark"] .date-cell.is-held { background: #482726; border-color: #965250; color: #ffd0cb; }
+:root[data-theme="dark"] .date-cell.is-unknown { background: #24332f; border-color: #42574f; color: #c0d0ca; }
+:root[data-theme="dark"] .date-cell:hover:not(:disabled),
+:root[data-theme="dark"] .date-cell[aria-pressed="true"] { background: #176f63; border-color: #79d6c2; color: #ffffff; }
+
+/* Shared dark surfaces, including legacy inline white dashboard cards. */
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .surface,
+:root[data-theme="dark"] .featured-card,
+:root[data-theme="dark"] .responsive-table,
+:root[data-theme="dark"] .admin-pipeline-card,
+:root[data-theme="dark"] .agenda-item,
+:root[data-theme="dark"] .package-card,
+:root[data-theme="dark"] .availability-panel,
+:root[data-theme="dark"] .filter-panel,
+:root[data-theme="dark"] .list-toolbar,
+:root[data-theme="dark"] .my-event-empty,
+:root[data-theme="dark"] .payment-empty,
+:root[data-theme="dark"] .customer-bookings-filters,
+:root[data-theme="dark"] .booking-row,
+:root[data-theme="dark"] .customer-inquiry-row,
+:root[data-theme="dark"] .saved-item,
+:root[data-theme="dark"] .booking-notes,
+:root[data-theme="dark"] .response-box,
+:root[data-theme="dark"] .vendor-preview-card,
+:root[data-theme="dark"] .vendor-billing-page .fee-row,
+:root[data-theme="dark"] .vendor-settings-page .checkbox-card,
+:root[data-theme="dark"] .manager-hall-card,
+:root[data-theme="dark"] .manager-hall-form,
+:root[data-theme="dark"] .manager-inquiry-search,
+:root[data-theme="dark"] .venue-receiving-section { background: var(--surface) !important; border-color: var(--line) !important; color: var(--ink); }
+:root[data-theme="dark"] .admin-area .admin-sidebar,
+:root[data-theme="dark"] .vendor-area .vendor-sidebar,
+:root[data-theme="dark"] .admin-frame-sidebar { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .admin-area .kpi-metric-card,
+:root[data-theme="dark"] .admin-area .admin-kpi-strip > .card,
+:root[data-theme="dark"] .admin-area .admin-dashboard-columns > .card,
+:root[data-theme="dark"] .admin-area .status-count-card,
+:root[data-theme="dark"] .admin-area .admin-record-list > .card,
+:root[data-theme="dark"] .admin-area .stacked-list > .card { background: var(--surface) !important; border-color: var(--line) !important; color: var(--ink); }
+:root[data-theme="dark"] .admin-area .kpi-metric-card > div[style*="background"],
+:root[data-theme="dark"] .admin-area .kpi-metric-card td,
+:root[data-theme="dark"] .admin-area .kpi-metric-card th { background: #1b302a !important; color: var(--ink) !important; border-color: var(--line) !important; }
+:root[data-theme="dark"] .admin-area .kpi-metric-label,
+:root[data-theme="dark"] .admin-area .kpi-metric-sub,
+:root[data-theme="dark"] .admin-area .kpi-band-title { color: var(--muted); }
+:root[data-theme="dark"] .admin-area .kpi-metric-value,
+:root[data-theme="dark"] .admin-area .kpi-metric-card strong,
+:root[data-theme="dark"] .admin-area .admin-kpi-strip strong { color: var(--ink); }
+:root[data-theme="dark"] .admin-area .responsive-table th { background: #1b3932 !important; color: #c0d0ca !important; }
+:root[data-theme="dark"] .admin-area .responsive-table td,
+:root[data-theme="dark"] .admin-area .admin-activity-list li { border-color: var(--line); }
+:root[data-theme="dark"] .label,
+:root[data-theme="dark"] .manager-halls-panel,
+:root[data-theme="dark"] .manager-hall-card strong,
+:root[data-theme="dark"] .manager-hall-form h4,
+:root[data-theme="dark"] .manager-date-display,
+:root[data-theme="dark"] .manager-availability-month h4,
+:root[data-theme="dark"] .my-event-empty h2,
+:root[data-theme="dark"] .payment-empty h2 { color: var(--ink); }
+:root[data-theme="dark"] .manager-date-display small,
+:root[data-theme="dark"] .manager-availability-legend,
+:root[data-theme="dark"] .manager-month-day span,
+:root[data-theme="dark"] .manager-inquiry-search label > span,
+:root[data-theme="dark"] .my-event-empty p,
+:root[data-theme="dark"] .payment-empty p { color: var(--muted); }
+:root[data-theme="dark"] .manager-month-day { background: var(--surface); border-color: var(--line); color: var(--ink); }
+:root[data-theme="dark"] .manager-month-day.is-available { background: #173c31; border-color: #397a5b; color: #c4f0d4; }
+:root[data-theme="dark"] .manager-month-day.is-available span,
+:root[data-theme="dark"] .manager-month-day.is-available svg { color: #a9e7c2; }
+:root[data-theme="dark"] .manager-month-day.is-partial { background: #493816; border-color: #8d6d2d; color: #ffe0a0; }
+:root[data-theme="dark"] .manager-month-day.is-partial span,
+:root[data-theme="dark"] .manager-month-day.is-partial svg { color: #ffe0a0; }
+:root[data-theme="dark"] .manager-month-day.is-unavailable { background: #482726; border-color: #965250; color: #ffd0cb; }
+:root[data-theme="dark"] .manager-month-day.is-unavailable span,
+:root[data-theme="dark"] .manager-month-day.is-unavailable svg { color: #ffd0cb; }
+:root[data-theme="dark"] .view-toggle,
+:root[data-theme="dark"] .availability-month-step { background: var(--surface); border-color: var(--line); color: var(--ink); }
+:root[data-theme="dark"] .success-hero { background: var(--success-bg); border-color: #315c43; }
+:root[data-theme="dark"] .conflict-alert { background: var(--warning-bg); border-color: #80652f; color: #f5d899; }
+:root[data-theme="dark"] .status-positive { color: #b6edc9; }
+:root[data-theme="dark"] .status-pending { color: #ffe0a0; }
+:root[data-theme="dark"] .status-negative { color: #ffd0cb; }
+:root[data-theme="dark"] .status-info { color: #c8d9ff; }
+:root[data-theme="dark"] .home-lead,
+:root[data-theme="dark"] .home-how p:last-child,
+:root[data-theme="dark"] .home-proof,
+:root[data-theme="dark"] .home-location,
+:root[data-theme="dark"] .detail-facts { color: var(--muted); }
+:root[data-theme="dark"] .month-cell.is-blank { background: #1c2c27; }
+:root[data-theme="dark"] .site-header .primary-nav.is-open { background: var(--surface); }
+:root[data-theme="dark"] .site-header .primary-nav.is-open a { background: #192b26; color: var(--ink); }
+:root[data-theme="dark"] .site-header .primary-nav.is-open a:hover,
+:root[data-theme="dark"] .site-header .primary-nav.is-open a.active { background: #1d3932; color: #d4f3ea; }
+/* Route-wide cleanup for legacy light-only surfaces and muted text. */
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .surface,
+:root[data-theme="dark"] .featured-card,
+:root[data-theme="dark"] .responsive-table,
+:root[data-theme="dark"] .admin-pipeline-card,
+:root[data-theme="dark"] .agenda-item,
+:root[data-theme="dark"] .package-card,
+:root[data-theme="dark"] .availability-panel,
+:root[data-theme="dark"] .filter-panel,
+:root[data-theme="dark"] .list-toolbar,
+:root[data-theme="dark"] .customer-bookings-filters,
+:root[data-theme="dark"] .booking-row,
+:root[data-theme="dark"] .customer-inquiry-row,
+:root[data-theme="dark"] .saved-item,
+:root[data-theme="dark"] .manager-hall-card,
+:root[data-theme="dark"] .manager-hall-form,
+:root[data-theme="dark"] .manager-inquiry-search,
+:root[data-theme="dark"] .venue-receiving-section,
+:root[data-theme="dark"] .response-box { background: var(--surface) !important; border-color: var(--line) !important; color: var(--ink); }
+:root[data-theme="dark"] .admin-sidebar,
+:root[data-theme="dark"] .vendor-sidebar,
+:root[data-theme="dark"] .admin-frame-sidebar { background: var(--surface); border-color: var(--line); }
+:root[data-theme="dark"] .label,
+:root[data-theme="dark"] .manager-halls-panel,
+:root[data-theme="dark"] .manager-hall-card strong,
+:root[data-theme="dark"] .manager-hall-form h4,
+:root[data-theme="dark"] .manager-date-display,
+:root[data-theme="dark"] .manager-availability-month h4 { color: var(--ink); }
+:root[data-theme="dark"] .manager-date-display small,
+:root[data-theme="dark"] .manager-availability-legend,
+:root[data-theme="dark"] .manager-month-day span,
+:root[data-theme="dark"] .manager-inquiry-search label > span { color: var(--muted); }
+:root[data-theme="dark"] .manager-month-day { background: var(--surface); border-color: var(--line); color: var(--ink); }
+:root[data-theme="dark"] .manager-month-day.is-available { background: #173c31; border-color: #397a5b; color: #c4f0d4; }
+:root[data-theme="dark"] .manager-month-day.is-available span,
+:root[data-theme="dark"] .manager-month-day.is-available svg { color: #a9e7c2; }
+:root[data-theme="dark"] .manager-month-day.is-partial { background: #493816; border-color: #8d6d2d; color: #ffe0a0; }
+:root[data-theme="dark"] .manager-month-day.is-partial span,
+:root[data-theme="dark"] .manager-month-day.is-partial svg { color: #ffe0a0; }
+:root[data-theme="dark"] .manager-month-day.is-unavailable { background: #482726; border-color: #965250; color: #ffd0cb; }
+:root[data-theme="dark"] .manager-month-day.is-unavailable span,
+:root[data-theme="dark"] .manager-month-day.is-unavailable svg { color: #ffd0cb; }
+:root[data-theme="dark"] .availability-month-toolbar strong,
+:root[data-theme="dark"] .availability-month-toolbar small,
+:root[data-theme="dark"] .date-weekdays span,
+:root[data-theme="dark"] .venue-facts span:first-child { color: var(--muted); }
+:root[data-theme="dark"] .view-toggle,
+:root[data-theme="dark"] .availability-month-step { background: var(--surface); border-color: var(--line); color: var(--ink); }
+:root[data-theme="dark"] .success-hero { background: var(--success-bg); border-color: #315c43; }
+:root[data-theme="dark"] .conflict-alert { background: var(--warning-bg); border-color: #80652f; color: #f5d899; }
+:root[data-theme="dark"] .status-positive { color: #b6edc9; }
+:root[data-theme="dark"] .status-pending { color: #ffe0a0; }
+:root[data-theme="dark"] .status-negative { color: #ffd0cb; }
+:root[data-theme="dark"] .status-info { color: #c8d9ff; }
+:root[data-theme="dark"] .home-lead,
+:root[data-theme="dark"] .home-how p:last-child,
+:root[data-theme="dark"] .home-proof,
+:root[data-theme="dark"] .home-location,
+:root[data-theme="dark"] .detail-facts { color: var(--muted); }
+:root[data-theme="dark"] .responsive-table th { background: #1d3932; color: #c0d0ca; }
+:root[data-theme="dark"] .responsive-table td,
+:root[data-theme="dark"] .admin-activity-list li { border-color: var(--line); }
+:root[data-theme="dark"] .month-cell.is-blank { background: #1c2c27; }
+:root[data-theme="dark"] .site-header .primary-nav.is-open { background: var(--surface); }
+:root[data-theme="dark"] .site-header .primary-nav.is-open a { background: #192b26; color: var(--ink); }
+:root[data-theme="dark"] .site-header .primary-nav.is-open a:hover,
+:root[data-theme="dark"] .site-header .primary-nav.is-open a.active { background: #1d3932; color: #d4f3ea; }
+.theme-toggle { flex: none; border: 0; background: transparent; cursor: pointer; }
+.theme-toggle:hover { background: var(--teal-soft); }
+
+/* Final contrast pass for operations consoles. A number of older admin cards
+   still carry inline light backgrounds; these shared rules make the dark
+   theme reliable across dashboard, onboarding, tickets, settlements and
+   every nested form without changing light mode. */
+:root[data-theme="dark"] .admin-area,
+:root[data-theme="dark"] .vendor-area,
+:root[data-theme="dark"] .workspace-shell {
+  --ops-ink: #e7f3ef;
+  --ops-muted: #a9beb7;
+  --ops-line: #2f4d45;
+  --ops-paper: #0d1c19;
+}
+:root[data-theme="dark"] .admin-area .card,
+:root[data-theme="dark"] .admin-area .surface,
+:root[data-theme="dark"] .admin-area .stat-card,
+:root[data-theme="dark"] .admin-area .admin-kpi-strip > *,
+:root[data-theme="dark"] .admin-area .admin-dashboard-columns > *,
+:root[data-theme="dark"] .admin-area .admin-pipeline-card,
+:root[data-theme="dark"] .admin-area .status-count-card,
+:root[data-theme="dark"] .admin-area .admin-record-list > *,
+:root[data-theme="dark"] .admin-area .stacked-list > *,
+:root[data-theme="dark"] .vendor-area .card,
+:root[data-theme="dark"] .vendor-area .surface,
+:root[data-theme="dark"] .workspace-shell .card {
+  background: #152923 !important;
+  border-color: #315249 !important;
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .admin-area .card > div[style*="background"],
+:root[data-theme="dark"] .admin-area .card > section[style*="background"],
+:root[data-theme="dark"] .admin-area .card form > div[style*="background"],
+:root[data-theme="dark"] .admin-area .card fieldset[style*="background"] {
+  background: #1a342d !important;
+  border-color: #315249 !important;
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .admin-area h1,
+:root[data-theme="dark"] .admin-area h2,
+:root[data-theme="dark"] .admin-area h3,
+:root[data-theme="dark"] .admin-area h4,
+:root[data-theme="dark"] .admin-area strong,
+:root[data-theme="dark"] .admin-area legend,
+:root[data-theme="dark"] .vendor-area h1,
+:root[data-theme="dark"] .vendor-area h2,
+:root[data-theme="dark"] .vendor-area h3,
+:root[data-theme="dark"] .vendor-area h4,
+:root[data-theme="dark"] .vendor-area strong {
+  color: var(--ink);
+}
+:root[data-theme="dark"] .admin-area p,
+:root[data-theme="dark"] .admin-area li,
+:root[data-theme="dark"] .admin-area td,
+:root[data-theme="dark"] .vendor-area p,
+:root[data-theme="dark"] .vendor-area li,
+:root[data-theme="dark"] .vendor-area td { color: var(--ops-muted); }
+:root[data-theme="dark"] .admin-area .field,
+:root[data-theme="dark"] .admin-area select,
+:root[data-theme="dark"] .admin-area textarea,
+:root[data-theme="dark"] .vendor-area .field,
+:root[data-theme="dark"] .vendor-area select,
+:root[data-theme="dark"] .vendor-area textarea {
+  background: #0f211c !important;
+  border-color: #466b60 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .admin-area .field::placeholder,
+:root[data-theme="dark"] .vendor-area .field::placeholder { color: #91aaa1; }
+:root[data-theme="dark"] .admin-area .responsive-table,
+:root[data-theme="dark"] .vendor-area .responsive-table { background: #152923 !important; border-color: #315249 !important; }
+:root[data-theme="dark"] .admin-area .responsive-table th,
+:root[data-theme="dark"] .vendor-area .responsive-table th { background: #1d4036 !important; color: #d0e4dd !important; }
+:root[data-theme="dark"] .admin-area .responsive-table td,
+:root[data-theme="dark"] .vendor-area .responsive-table td { color: #c1d4cd; border-color: #315249 !important; }
+:root[data-theme="dark"] .admin-area .btn-secondary,
+:root[data-theme="dark"] .vendor-area .btn-secondary { background: #173229 !important; border-color: #52796d !important; color: #e7f3ef !important; }
+:root[data-theme="dark"] .admin-area .btn-secondary:hover,
+:root[data-theme="dark"] .vendor-area .btn-secondary:hover { background: #21483d !important; }
+:root[data-theme="dark"] .admin-area .admin-frame-sidebar,
+:root[data-theme="dark"] .admin-area .admin-sidebar,
+:root[data-theme="dark"] .vendor-area .vendor-sidebar { background: #10231f !important; border-color: #2f4d45 !important; }
+:root[data-theme="dark"] .admin-area .admin-nav a,
+:root[data-theme="dark"] .vendor-area .admin-nav a { color: #b8cec5; }
+:root[data-theme="dark"] .admin-area .admin-nav a.active,
+:root[data-theme="dark"] .vendor-area .admin-nav a.active { background: #187d70 !important; color: #ffffff !important; }
+:root[data-theme="dark"] .admin-area .admin-nav a:hover,
+:root[data-theme="dark"] .vendor-area .admin-nav a:hover { background: #1d4036 !important; color: #e7f3ef; }
+
+/* The super-admin console uses admin-shell rather than admin-area. Keep its
+   executive KPI canvas on the same dark surface as the rest of the console. */
+:root[data-theme="dark"] .admin-shell .kpi-metric-card,
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card,
+:root[data-theme="dark"] .admin-shell .admin-frame-content .card {
+  background: #152923 !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .admin-shell .kpi-metric-label,
+:root[data-theme="dark"] .admin-shell .kpi-metric-sub,
+:root[data-theme="dark"] .admin-shell .kpi-band-title { color: #a9beb7 !important; }
+:root[data-theme="dark"] .admin-shell .kpi-metric-value,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card strong,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card span,
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card h3,
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card span { color: #e7f3ef; }
+:root[data-theme="dark"] .admin-shell .kpi-metric-card > div[style*="background"],
+:root[data-theme="dark"] .admin-shell .admin-pipeline-card > div[style*="background"] {
+  background: #1a342d !important;
+  border-color: #315249 !important;
+  color: #d0e4dd !important;
+}
+:root[data-theme="dark"] .admin-shell .kpi-metric-card table,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card tr,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card td,
+:root[data-theme="dark"] .admin-shell .kpi-metric-card th {
+  background: transparent !important;
+  color: #cfe1da !important;
+  border-color: #315249 !important;
+}
+:root[data-theme="dark"] .admin-shell .kpi-metric-card th { color: #d0e4dd !important; }
+
+/* Shared KPI cards are used by admin, venue manager, and vendor dashboards. */
+:root[data-theme="dark"] .kpi-metric-card,
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .manager-staff-card,
+:root[data-theme="dark"] .manager-hall-card,
+:root[data-theme="dark"] .manager-hall-form,
+:root[data-theme="dark"] .manager-availability-month,
+:root[data-theme="dark"] .manager-dashboard-layout .card,
+:root[data-theme="dark"] .vendor-dashboard-layout .card {
+  background: #152923 !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .kpi-metric-card .kpi-metric-label,
+:root[data-theme="dark"] .kpi-metric-card .kpi-metric-sub,
+:root[data-theme="dark"] .manager-availability-kicker,
+:root[data-theme="dark"] .manager-availability-legend { color: #a9beb7 !important; }
+:root[data-theme="dark"] .kpi-metric-card .kpi-metric-value,
+:root[data-theme="dark"] .kpi-metric-card strong,
+:root[data-theme="dark"] .manager-staff-card strong,
+:root[data-theme="dark"] .manager-hall-card strong { color: #e7f3ef !important; }
+:root[data-theme="dark"] .manager-workspace-shell .manager-workspace-tabs,
+:root[data-theme="dark"] .vendor-workspace-shell .manager-workspace-tabs,
+:root[data-theme="dark"] .manager-workspace-shell .manager-workspace-tab,
+:root[data-theme="dark"] .vendor-workspace-shell .manager-workspace-tab {
+  background: #10231f !important;
+  border-color: #315249 !important;
+  color: #bfd4cc !important;
+}
+:root[data-theme="dark"] .manager-workspace-shell .manager-workspace-tab.active,
+:root[data-theme="dark"] .vendor-workspace-shell .manager-workspace-tab.active { background: #187d70 !important; color: #fff !important; }
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #fff"],
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #ffffff"],
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #fafbf9"],
+:root[data-theme="dark"] .manager-workspace-shell [style*="background: #f8faf9"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #fff"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #ffffff"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #fafbf9"],
+:root[data-theme="dark"] .vendor-workspace-shell [style*="background: #f8faf9"] {
+  background: #1a342d !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] .manager-workspace-shell .field,
+:root[data-theme="dark"] .vendor-workspace-shell .field,
+:root[data-theme="dark"] .manager-workspace-shell select,
+:root[data-theme="dark"] .vendor-workspace-shell select,
+:root[data-theme="dark"] .manager-workspace-shell textarea,
+:root[data-theme="dark"] .vendor-workspace-shell textarea {
+  background: #0f211c !important;
+  border-color: #466b60 !important;
+  color: #e7f3ef !important;
+}
+
+/* Legacy inline light surfaces appear throughout admin, vendor, manager and
+   customer pages. Normalize them globally so dark mode never leaves white
+   cards or low-contrast text behind. */
+:root[data-theme="dark"] [style*="background: #fff"],
+:root[data-theme="dark"] [style*="background: #ffffff"],
+:root[data-theme="dark"] [style*="background: white"],
+:root[data-theme="dark"] [style*="background: #fafbf9"],
+:root[data-theme="dark"] [style*="background: #f8faf9"],
+:root[data-theme="dark"] [style*="background: #fbfcfb"] {
+  background-color: #1a342d !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] [style*="background: #fef2f2"],
+:root[data-theme="dark"] [style*="background: #fff5f5"],
+:root[data-theme="dark"] [style*="background: #fff0ef"],
+:root[data-theme="dark"] [style*="background: #fffafa"] {
+  background: #3b2425 !important;
+  border-color: #754344 !important;
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] [style*="background: #fef2f2"] *,
+:root[data-theme="dark"] [style*="background: #fff5f5"] *,
+:root[data-theme="dark"] [style*="background: #fff0ef"] *,
+:root[data-theme="dark"] [style*="background: #fffafa"] * {
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] [style*="background: #fffbeb"],
+:root[data-theme="dark"] [style*="background: #fef3c7"],
+:root[data-theme="dark"] [style*="background: #fff4dc"],
+:root[data-theme="dark"] [style*="background: #fffaf0"],
+:root[data-theme="dark"] [style*="background: #fff8e8"] {
+  background: #3b301b !important;
+  border-color: #705d32 !important;
+  color: #ffe0a0 !important;
+}
+:root[data-theme="dark"] [style*="background: #fffbeb"] *,
+:root[data-theme="dark"] [style*="background: #fef3c7"] *,
+:root[data-theme="dark"] [style*="background: #fff4dc"] *,
+:root[data-theme="dark"] [style*="background: #fffaf0"] *,
+:root[data-theme="dark"] [style*="background: #fff8e8"] * {
+  color: #ffe0a0 !important;
+}
+:root[data-theme="dark"] [style*="background: #ecfdf5"],
+:root[data-theme="dark"] [style*="background: #e9f5ee"],
+:root[data-theme="dark"] [style*="background: #f0f8f4"],
+:root[data-theme="dark"] [style*="background: #e8f5ee"] {
+  background: #19372b !important;
+  border-color: #37694e !important;
+  color: #b9efca !important;
+}
+:root[data-theme="dark"] [style*="background: #ecfdf5"] *,
+:root[data-theme="dark"] [style*="background: #e9f5ee"] *,
+:root[data-theme="dark"] [style*="background: #f0f8f4"] *,
+:root[data-theme="dark"] [style*="background: #e8f5ee"] * {
+  color: #b9efca !important;
+}
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted {
+  background: #3b2425 !important;
+  border-color: #754344 !important;
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child,
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child strong,
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child span:not(.pill),
+:root[data-theme="dark"] .credit-call-queue-entry.is-delisted > div:first-child div {
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit {
+  background: #3b301b !important;
+  border-color: #705d32 !important;
+  color: #ffe0a0 !important;
+}
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child,
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child strong,
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child span:not(.pill),
+:root[data-theme="dark"] .credit-call-queue-entry.is-low-credit > div:first-child div {
+  color: #ffe0a0 !important;
+}
+
+/* JSX inline colors may serialize as rgb() instead of their authored hex. */
+:root[data-theme="dark"] [style*="background: rgb(255, 255, 255)"],
+:root[data-theme="dark"] [style*="background-color: rgb(255, 255, 255)"],
+:root[data-theme="dark"] [style*="background: rgb(250, 251, 249)"],
+:root[data-theme="dark"] [style*="background: rgb(248, 250, 249)"],
+:root[data-theme="dark"] [style*="background: rgb(251, 252, 251)"] {
+  background: #1a342d !important;
+  border-color: #315249 !important;
+  color: #e7f3ef !important;
+}
+:root[data-theme="dark"] [style*="background: rgb(254, 242, 242)"],
+:root[data-theme="dark"] [style*="background: rgb(255, 245, 245)"],
+:root[data-theme="dark"] [style*="background: rgb(255, 240, 239)"],
+:root[data-theme="dark"] [style*="background: rgb(255, 250, 250)"],
+:root[data-theme="dark"] [style*="background-color: rgb(254, 242, 242)"] {
+  background: #3b2425 !important;
+  border-color: #754344 !important;
+  color: #ffd0cb !important;
+}
+:root[data-theme="dark"] [style*="background: rgb(254, 242, 242)"] *,
+:root[data-theme="dark"] [style*="background: rgb(255, 245, 245)"] *,
+:root[data-theme="dark"] [style*="background: rgb(255, 240, 239)"] *,
+:root[data-theme="dark"] [style*="background: rgb(255, 250, 250)"] *,
+:root[data-theme="dark"] [style*="background-color: rgb(254, 242, 242)"] * { color: #ffd0cb !important; }
+:root[data-theme="dark"] [style*="background: rgb(255, 251, 235)"],
+:root[data-theme="dark"] [style*="background: rgb(254, 243, 199)"],
+:root[data-theme="dark"] [style*="background: rgb(255, 244, 220)"],
+:root[data-theme="dark"] [style*="background: rgb(255, 250, 240)"],
+:root[data-theme="dark"] [style*="background: rgb(255, 248, 232)"],
+:root[data-theme="dark"] [style*="background-color: rgb(255, 251, 235)"] {
+  background: #3b301b !important;
+  border-color: #705d32 !important;
+  color: #ffe0a0 !important;
+}
+:root[data-theme="dark"] [style*="background: rgb(255, 251, 235)"] *,
+:root[data-theme="dark"] [style*="background: rgb(254, 243, 199)"] *,
+:root[data-theme="dark"] [style*="background: rgb(255, 244, 220)"] *,
+:root[data-theme="dark"] [style*="background: rgb(255, 250, 240)"] *,
+:root[data-theme="dark"] [style*="background: rgb(255, 248, 232)"] *,
+:root[data-theme="dark"] [style*="background-color: rgb(255, 251, 235)"] * { color: #ffe0a0 !important; }
+:root[data-theme="dark"] [style*="background: rgb(236, 253, 245)"],
+:root[data-theme="dark"] [style*="background: rgb(233, 245, 238)"],
+:root[data-theme="dark"] [style*="background: rgb(240, 248, 244)"],
+:root[data-theme="dark"] [style*="background: rgb(232, 245, 238)"] {
+  background: #19372b !important;
+  border-color: #37694e !important;
+  color: #b9efca !important;
+}
+:root[data-theme="dark"] [style*="background: rgb(236, 253, 245)"] *,
+:root[data-theme="dark"] [style*="background: rgb(233, 245, 238)"] *,
+:root[data-theme="dark"] [style*="background: rgb(240, 248, 244)"] *,
+:root[data-theme="dark"] [style*="background: rgb(232, 245, 238)"] * { color: #b9efca !important; }
+
+:root[data-theme="dark"] .success-message *,
+:root[data-theme="dark"] .error-message *,
+:root[data-theme="dark"] .pending-message *,
+:root[data-theme="dark"] .demo-notice *,
+:root[data-theme="dark"] .persistent-demo-notice *,
+:root[data-theme="dark"] .inline-notice *,
+:root[data-theme="dark"] .conflict-alert * { color: inherit; }
+
+/* Admin activity uses a bespoke table rather than the shared responsive table. */
+:root[data-theme="dark"] .admin-audit-table thead tr {
+  background: #1d3932 !important;
+  border-bottom-color: #315249 !important;
+  color: #c7d9d2 !important;
+}
+:root[data-theme="dark"] .admin-audit-table th { color: #c7d9d2 !important; }
+:root[data-theme="dark"] .admin-audit-table tbody tr { border-bottom-color: #2d4740 !important; }
+:root[data-theme="dark"] .admin-audit-table td { color: #d0dfd9; }
+:root[data-theme="dark"] .admin-audit-table .admin-audit-timestamp { color: #c0d0ca !important; }
+:root[data-theme="dark"] .admin-audit-table .admin-audit-details { color: #b8cbc4 !important; }
+:root[data-theme="dark"] .admin-audit-table code { color: #b8cbc4 !important; }

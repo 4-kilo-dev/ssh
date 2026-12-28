@@ -8,6 +8,7 @@ import { useSession } from "@/components/SessionProvider";
 import { getHomeForRole } from "@/components/shell/shell-config";
 import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 
 /**
  * Role gates. They read the real session (`/api/auth/me`), the same source the
@@ -16,10 +17,12 @@ import { t } from "@/lib/i18n";
 function RoleGate({
   allow,
   signInMessage,
+  signInLabel = "Sign in",
   children,
 }: {
   allow: (role: string) => boolean;
   signInMessage: string;
+  signInLabel?: string;
   children: React.ReactNode;
 }) {
   const { status, account } = useSession();
@@ -27,11 +30,7 @@ function RoleGate({
   const pathname = usePathname();
 
   if (status === "checking") {
-    return (
-      <section className="card" role="status" aria-live="polite">
-        <h1>Loading…</h1>
-      </section>
-    );
+    return <LoadingSkeleton label="Checking your session…" rows={2} compact />;
   }
 
   if (!account) {
@@ -41,7 +40,7 @@ function RoleGate({
         <h1>Sign in required</h1>
         <p>{signInMessage}</p>
         <Link className="btn btn-primary" href={`/login?redirect=${encodeURIComponent(pathname || "/")}`}>
-          Sign in <ArrowRight size={16} aria-hidden="true" />
+          {signInLabel} <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </section>
     );
@@ -104,7 +103,11 @@ export function ManagerGate({ children }: { children: React.ReactNode }) {
 /** Any signed-in account, regardless of role (profile, settings, notifications). */
 export function SignedInGate({ children }: { children: React.ReactNode }) {
   return (
-    <RoleGate allow={() => true} signInMessage="Sign in to view your account.">
+    <RoleGate
+      allow={() => true}
+      signInMessage="Create an account or sign in to view full listing details and contact information."
+      signInLabel="Sign in or create account"
+    >
       {children}
     </RoleGate>
   );

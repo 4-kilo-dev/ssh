@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Link } from "@/lib/nav";
 import {
   ArrowRight,
@@ -19,8 +20,9 @@ import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { ListState } from "@/components/StatePatterns";
+import { VenueListSkeleton } from "@/components/LoadingSkeleton";
 import { amenityLabel, venueTypeLabel } from "@/lib/venues";
-import { useVenueFiltersV2, type SortKey } from "@/lib/venue-filters-v2";
+import { searchParamsToFilters, useVenueFiltersV2, type SortKey } from "@/lib/venue-filters-v2";
 import { tv2, type V2CopyKey } from "@/lib/venue-filters-v2-copy";
 import { VenueFiltersV2 } from "@/components/venues-v2/VenueFiltersV2";
 import { venueImage } from "@/lib/images";
@@ -61,7 +63,7 @@ export function VenueCard({ venue }: { venue: Venue }) {
           type="button"
           className="card-save-btn"
           aria-pressed={isSaved}
-          aria-label={t(isSaved ? "removeSaved" : "saveVendor", locale)}
+          aria-label={`${isSaved ? "Remove saved venue" : "Save venue"} ${venue.name}`}
           onClick={() => toggleSavedVenue(venue.id)}
         >
           <Heart size={17} fill={isSaved ? "currentColor" : "none"} aria-hidden="true" />
@@ -84,28 +86,33 @@ export function VenueCard({ venue }: { venue: Venue }) {
           </div>
         )}
         <p className="muted line-clamp-3">{venue.description}</p>
-        <div className="venue-facts">
-          <span>
-            <Users size={15} aria-hidden="true" />
-            {formatNumber(venue.capacity, locale)} {t("guests", locale)}
-          </span>
-          <span>
-            {venue.price > 0 ? (
-              <>
-                {t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong>
-              </>
-            ) : (
-              <strong>Price on request</strong>
+        {(Number.isFinite(venue.capacity) && venue.capacity > 0) || (Number.isFinite(venue.price) && venue.price > 0) ? (
+          <div className="venue-facts">
+            {Number.isFinite(venue.capacity) && venue.capacity > 0 && (
+              <span>
+                <Users size={15} aria-hidden="true" />
+                {formatNumber(venue.capacity, locale)} {t("guests", locale)}
+              </span>
             )}
-          </span>
-        </div>
-        <div className="tag-list">
-          {venue.amenities.slice(0, 3).map((amenity) => (
-            <span className="tag" key={amenity}>
-              {amenityLabel(amenity, locale)}
-            </span>
-          ))}
-        </div>
+            {Number.isFinite(venue.price) && venue.price > 0 && (
+              <span>
+                {t("startingAt", locale)} <strong>{formatETB(venue.price, locale)}</strong>
+              </span>
+            )}
+          </div>
+        ) : null}
+        {venue.amenities.filter((amenity) => amenity.trim()).length > 0 && (
+          <div className="tag-list">
+            {venue.amenities
+              .filter((amenity) => amenity.trim())
+              .slice(0, 3)
+              .map((amenity) => (
+                <span className="tag" key={amenity}>
+                  {amenityLabel(amenity, locale)}
+                </span>
+              ))}
+          </div>
+        )}
         <Link className="btn btn-primary full-width venue-card-cta" href={`/venues/${venue.id}`}>
           {t("viewDetails", locale)} <ArrowRight size={15} aria-hidden="true" />
         </Link>
@@ -116,10 +123,22 @@ export function VenueCard({ venue }: { venue: Venue }) {
 
 export function VenueBrowser() {
   const { locale, venues, bookings } = useDemo();
+  const searchParams = useSearchParams();
   const loading = useDemoLoading();
   const [view, setView] = useState<"grid" | "list">("grid");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const controller = useVenueFiltersV2(venues, bookings);
+  const initialFromUrl = useMemo(
+    () => searchParamsToFilters(searchParams),
+    // Initialize from URL query parameters once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const controller = useVenueFiltersV2(
+    venues,
+    bookings,
+    initialFromUrl.filters,
+    initialFromUrl.sort
+  );
   const { results, activeCount, clear, sort, setSort } = controller;
 
   const filterContent = (idPrefix: string, withClear = true) => (
@@ -178,7 +197,7 @@ export function VenueBrowser() {
             {activeCount > 0 ? ` (${formatNumber(activeCount, locale)})` : ""}
           </button>
           <span className="small-note">
-            {formatNumber(results.length, locale)} {t("venues", locale)}
+            {loading ? t("listLoading", locale) : <>{formatNumber(results.length, locale)} {t("venues", locale)}</>}
           </span>
         </div>
         <section className="results-section" aria-labelledby="venue-results-title">
@@ -186,8 +205,7 @@ export function VenueBrowser() {
             <div>
               <p className="eyebrow">{t("results", locale)}</p>
               <h2 id="venue-results-title">
-                {formatNumber(results.length, locale)}{" "}
-                <span className="muted">{t("venues", locale)}</span>
+                {loading ? t("listLoading", locale) : <>{formatNumber(results.length, locale)} <span className="muted">{t("venues", locale)}</span></>}
               </h2>
             </div>
             <div className="v2-toolbar-controls">
@@ -234,6 +252,7 @@ export function VenueBrowser() {
             loading={loading}
             noResults={activeCount > 0}
             emptyKey="emptyVenues"
+            loadingContent={<VenueListSkeleton label={t("listLoading", locale)} />}
           >
             <div className={view === "grid" ? "venue-grid" : "venue-list"}>
               {results.map((venue, index) => (

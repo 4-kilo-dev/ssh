@@ -10,6 +10,7 @@ import { formatNumber } from "@/lib/format";
 import { useVenueFiltersV2, type SortKey } from "@/lib/venue-filters-v2";
 import { tv2, type V2CopyKey } from "@/lib/venue-filters-v2-copy";
 import { ListState } from "@/components/StatePatterns";
+import { VenueListSkeleton } from "@/components/LoadingSkeleton";
 import { VenueCard, useDemoLoading } from "@/components/CoreFlow";
 import { TgSheet } from "@/components/tg/TgSheet";
 import { VenueFiltersV2 } from "@/components/venues-v2/VenueFiltersV2";
@@ -57,10 +58,10 @@ export function TgVenueBrowser() {
         {t("filters", locale)}{activeCount > 0 ? ` (${formatNumber(activeCount, locale)})` : ""}
       </button>
       <div className="v2-sort"><label htmlFor="tg-venue-sort">{tv2("fSort", locale)}</label><select id="tg-venue-sort" className="field" value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>{(["recommended", "priceLow", "priceHigh", "capacityHigh", "capacityLow"] as SortKey[]).map((key) => <option key={key} value={key}>{tv2(`sort.${key}` as V2CopyKey, locale)}</option>)}</select></div>
-      <p className="eyebrow" role="status">{formatNumber(results.length, locale)} {t("venues", locale)}</p>
+      <p className="eyebrow" role="status">{loading ? t("listLoading", locale) : <>{formatNumber(results.length, locale)} {t("venues", locale)}</>}</p>
     </div>
 
-    <ListState locale={locale} items={results.length} loading={loading} noResults={activeCount > 0} emptyKey="emptyVenues">
+    <ListState locale={locale} items={results.length} loading={loading} noResults={activeCount > 0} emptyKey="emptyVenues" loadingContent={<VenueListSkeleton label={t("listLoading", locale)} />}>
       <div className="venue-grid">
         {results.map((venue, index) => <VenueCard key={`${venue.id}-${index}`} venue={venue} />)}
       </div>

@@ -1,72 +1,195 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Coins,
+  Upload,
+  Wallet,
+  XCircle,
+} from "lucide-react";
 import { Link } from "@/lib/nav";
-import { ArrowLeft } from "lucide-react";
+import {
+  PLATFORM_PAYMENT_PROVIDERS,
+  uploadReceiptFile,
+  verifyPaymentTransfer,
+} from "@/lib/client-payments";
+import { useRealtimeSubscription } from "@/lib/realtime/client-bus";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { useDemo } from "@/lib/store";
 import { formatETB } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { StatusBadge } from "@/components/StatusBadge";
-import { Heading } from "./shared";
+import { fetchOwnedVendor, Heading } from "./shared";
+import { VendorReceivingAccountsCard } from "./VendorReceivingAccountsCard";
+import { VendorCreditLedgerCard } from "./VendorCreditLedgerCard";
 
 export function VendorFeeStatements() {
   const { locale } = useDemo();
   const [loading, setLoading] = useState(true);
-  const [serverStatements, setServerStatements] = useState<any[]>([]);
-  const [serverSubscriptions, setServerSubscriptions] = useState<any[]>([]);
-  const [platformSettings, setPlatformSettings] = useState<any>(null);
-  const [myVendors, setMyVendors] = useState<any[]>([]);
+  const [vendorId, setVendorId] = useState<string | null>(null);
+  const [vendorName, setVendorName] = useState<string>("Vendor");
+  const [wallet, setWallet] = useState<any | null>(null);
+  const [ledger, setLedger] = useState<any[]>([]);
+  const [monetizationConfig, setMonetizationConfig] = useState<any | null>(null);
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [subscription, setSubscription] = useState<any | null>(null);
+  const [platformSettings, setPlatformSettings] = useState<any | null>(null);
+
   const [payPurpose, setPayPurpose] = useState<
-    "annual_subscription" | "premium_boost" | "fee_statement"
-  >("annual_subscription");
-  const [targetStatementId, setTargetStatementId] = useState("");
-  const [payProvider, setPayProvider] = useState<"telebirr" | "cbe">("telebirr");
+    "credit_topup" | "annual_subscription" | "premium_boost"
+  >("credit_topup");
+  const [payProvider, setPayProvider] = useState("telebirr");
+  const [payAmountEtb, setPayAmountEtb] = useState("5000");
   const [payRef, setPayRef] = useState("");
-  const [payFeedback, setPayFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+  const [payReceiptUrl, setPayReceiptUrl] = useState<string | null>(null);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(
     null
   );
 
-  const loadVendorBilling = async () => {
-    setLoading(true);
+  const loadBilling = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const [stRes, subRes, setRes, venRes] = await Promise.all([
-        fetch("/api/fee-statements"),
+      const [owned, creditRes, acctRes, payRes, subRes, setRes] = await Promise.all([
+        fetchOwnedVendor(),
+        fetch("/api/credits"),
+        fetch("/api/receiving-accounts"),
+        fetch("/api/payments"),
         fetch("/api/subscriptions"),
         fetch("/api/admin/settlement-settings"),
-        fetch("/api/vendors?mine=true"),
       ]);
-      if (stRes.ok) {
-        const stData = await stRes.json();
-        setServerStatements(Array.isArray(stData.statements) ? stData.statements : []);
+
+      const activeVendorId = owned?.id ?? null;
+      if (owned) {
+        setVendorId(owned.id);
+        setVendorName(owned.name);
       }
+
+      if (creditRes.ok) {
+        const cData = await creditRes.json();
+        const wallets = Array.isArray(cData.wallets) ? cData.wallets : [];
+        const matched =
+          wallets.find(
+            (w: any) =>
+              w.partnerType === "vendor" && (!activeVendorId || w.partnerId === activeVendorId)
+          ) ??
+          wallets[0] ??
+          null;
+        setWallet(matched);
+        if (matched) {
+          const detailRes = await fetch(
+            `/api/credits?partnerType=${matched.partnerType}&partnerId=${encodeURIComponent(
+              matched.partnerId
+            )}`
+          );
+          if (detailRes.ok) {
+            const det = await detailRes.json();
+            setWallet(det.wallet || matched);
+            setLedger(Array.isArray(det.ledger) ? det.ledger : []);
+            setMonetizationConfig(det.config || null);
+          }
+        }
+      }
+
+      if (acctRes.ok) {
+        const a = await acctRes.json();
+        setAccounts(Array.isArray(a.accounts) ? a.accounts : []);
+      }
+
+      if (payRes.ok) {
+        const p = await payRes.json();
+        setPayments(Array.isArray(p.payments) ? p.payments : []);
+      }
+
       if (subRes.ok) {
-        const subData = await subRes.json();
-        setServerSubscriptions(Array.isArray(subData.subscriptions) ? subData.subscriptions : []);
+        const s = await subRes.json();
+        const subs = Array.isArray(s.subscriptions) ? s.subscriptions : [];
+        setSubscription(subs.find((x: any) => x.partnerType === "vendor") ?? subs[0] ?? null);
       }
-      if (setRes.ok) setPlatformSettings((await setRes.json()).settings || null);
-      if (venRes.ok) {
-        const venData = await venRes.json();
-        setMyVendors(Array.isArray(venData.vendors) ? venData.vendors : []);
+
+      if (setRes.ok) {
+        const st = await setRes.json();
+        setPlatformSettings(st.settings || null);
       }
     } catch {
-      setPayFeedback({ type: "error", text: "Unable to load billing information right now." });
+      // ignore transient
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBilling(false);
+  }, [loadBilling]);
+
+  useRealtimeSubscription(["payments", "credits", "vendors"], () => {
+    void loadBilling(true);
+  });
+
+  const handleVerifyCustomerPayment = async (paymentId: string, action: "approve" | "reject") => {
+    setBusyPaymentId(paymentId);
+    setFeedback(null);
+    try {
+      await verifyPaymentTransfer({
+        paymentId,
+        action,
+        rejectionReason: action === "reject" ? "Transfer not received" : undefined,
+      });
+      setFeedback({
+        type: "success",
+        text:
+          action === "approve"
+            ? "Confirmed Paid! Booking is held and commission cut deducted from your wallet."
+            : "Customer payment reference rejected.",
+      });
+      await loadBilling();
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setBusyPaymentId(null);
     }
   };
 
-  useEffect(() => {
-    loadVendorBilling();
-  }, []);
+  const handleReceiptUpload = async (file: File) => {
+    setUploadingReceipt(true);
+    try {
+      const url = await uploadReceiptFile(file);
+      setPayReceiptUrl(url);
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setUploadingReceipt(false);
+    }
+  };
 
-  async function submitVendorPayment(e: React.FormEvent) {
+  const submitVendorPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    const vendorId = myVendors[0]?.id;
-    if (!vendorId) {
-      setPayFeedback({ type: "error", text: "Create a vendor profile before submitting billing payments." });
+    if (!payReceiptUrl) {
+      setFeedback({
+        type: "error",
+        text: "Upload a receipt screenshot before submitting your transfer.",
+      });
       return;
     }
-    setPayFeedback(null);
+    setFeedback(null);
+    const partnerId = vendorId || subscription?.partnerId;
+    if (!partnerId) {
+      setFeedback({ type: "error", text: "Create your vendor profile first." });
+      return;
+    }
+
+    const amountEtb =
+      payPurpose === "credit_topup"
+        ? Math.max(1, Math.round(Number(payAmountEtb || 0)))
+        : payPurpose === "annual_subscription"
+          ? Number(platformSettings?.annualVendorSubscriptionEtb ?? 6000)
+          : Number(platformSettings?.premiumBoostPriceEtb ?? 2500);
+
     try {
       const res = await fetch("/api/payments", {
         method: "POST",
@@ -75,89 +198,251 @@ export function VendorFeeStatements() {
           purpose: payPurpose,
           provider: payProvider,
           partnerType: "vendor",
-          partnerId: vendorId,
-          targetReferenceId: payPurpose === "fee_statement" ? targetStatementId : undefined,
-          referenceCode: payRef.trim(),
+          partnerId,
+          amountEtb,
+          referenceCode: payRef.trim() || undefined,
+          receiptImageUrl: payReceiptUrl,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Payment submission failed");
+      if (!res.ok) throw new Error(data.error || "Failed to submit payment");
       setPayRef("");
-      setPayFeedback({
+      setPayReceiptUrl(null);
+      setFeedback({
         type: "success",
-        text: `Transfer reference '${data.payment.referenceCode}' submitted for verification.`,
+        text: `Payment reference '${data.payment.referenceCode}' submitted for Addis Gathering Ops verification.`,
       });
-      loadVendorBilling();
-    } catch (err: unknown) {
-      setPayFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Payment submission failed",
-      });
+      await loadBilling();
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
     }
-  }
+  };
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading billing and fee statements...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading credits wallet & billing…" rows={5} compact />;
   }
 
-  if (myVendors.length === 0) {
-    return (
-      <div className="page-stack">
-        <Heading title={t("feeStatements", locale)} description="Subscriptions, fee statements, and boost billing." />
-        <section className="card">
-          <h2>No vendor profile yet</h2>
-          <p className="muted">Submit your vendor application before viewing statements or subscription details.</p>
-          <Link className="btn btn-primary" href="/vendor/apply">
-            {t("vendorApplyTitle", locale)}
-          </Link>
-        </section>
-      </div>
-    );
-  }
+  const relistingFloorEtb = platformSettings?.relistingFloorEtb ?? 3000;
+  const minTopupEtb = platformSettings?.minCreditTopupEtb ?? 1000;
+  const balanceEtb = wallet?.balanceEtb ?? 0;
+  const isListed = Boolean(wallet ? wallet.isCreditListed && balanceEtb > 0 : true);
+  const topupNeeded = Math.max(minTopupEtb, relistingFloorEtb - balanceEtb);
+  const pendingCustomerTransfers = payments.filter(
+    (p) =>
+      p.status === "pending_verification" &&
+      (p.purpose === "booking_deposit" ||
+        p.purpose === "booking_balance" ||
+        p.purpose === "booking_full" ||
+        p.purpose === "vendor_deal_payment")
+  );
+  const subStatusRaw = subscription
+    ? String(subscription.effectiveStatus || subscription.status)
+    : "onboarding_grace";
+  const subIsHealthy = subStatusRaw === "active" || subStatusRaw === "onboarding_grace";
 
-  const sub = serverSubscriptions[0] || null;
   return (
-    <div className="page-stack">
+    <div className="adm-bento vnd-stack vendor-content-page vendor-billing-page">
       <Heading
-        title={t("feeStatements", locale)}
-        description="Subscriptions, fee statements, and boost billing."
+        title="Payments & Wallet"
+        description={`${vendorName} · Direct customer transfers, prepaid commission credits, and annual subscription.`}
       />
 
-      <div className="kpi-grid-2">
-        <section className="card" style={{ display: "grid", gap: "8px" }}>
-          <h2>Annual Subscription &amp; Receiving Details</h2>
-          <p>
-            Status: <strong>{sub ? sub.status.replace(/_/g, " ") : "onboarding grace"}</strong> · Annual
-            Fee:{" "}
-            <strong>
-              {formatETB(sub?.annualFeeEtb ?? platformSettings?.annualVendorSubscriptionEtb ?? 6000, locale)}
-            </strong>
-            {sub?.currentPeriodEnd
-              ? ` · Period Ends: ${new Date(sub.currentPeriodEnd).toLocaleDateString()}`
-              : ""}
-          </p>
-          {platformSettings && (
-            <p className="small-note">
-              Pay Yabota via Telebirr Merchant <code>{platformSettings.platformTelebirrMerchantCode}</code> (
-              {platformSettings.platformTelebirrPhone}) or CBE{" "}
-              <code>{platformSettings.platformCbeAccountNumber}</code> ({platformSettings.platformCbeAccountHolder}
-              ).
+      {feedback && (
+        <div
+          className={`vnd-banner ${feedback.type === "error" ? "is-error" : "is-success"}`}
+          role="status"
+        >
+          <span>{feedback.text}</span>
+        </div>
+      )}
+
+      <div className="adm-bento-12">
+        <section className="adm-col-6 adm-panel vnd-stack">
+          <div className="adm-panel-head">
+            <div>
+              <h2 className="adm-panel-title">
+                <Wallet size={16} style={{ color: "var(--adm-accent)" }} aria-hidden="true" />
+                Commission Credit Wallet
+              </h2>
+              <p className="adm-panel-sub">Prepaid balance deducted when deals confirm</p>
+            </div>
+            <span className={`adm-pill ${isListed ? "adm-pill-success" : "adm-pill-danger"}`}>
+              {isListed ? "Listed" : "Paused"}
+            </span>
+          </div>
+
+          <div className={`adm-mono vnd-wallet-balance ${!isListed ? "is-danger" : ""}`}>
+            {formatETB(balanceEtb, locale)}
+          </div>
+
+          <div className="mgr-stat-trio">
+            <div className="mgr-stat-cell">
+              <span className="mgr-stat-label">Starter Grant</span>
+              <strong className="adm-mono mgr-stat-value">
+                {formatETB(wallet?.promoGrantedEtb ?? 0, locale)}
+              </strong>
+            </div>
+            <div className="mgr-stat-cell">
+              <span className="mgr-stat-label">Top-Ups</span>
+              <strong className="adm-mono mgr-stat-value">
+                {formatETB(wallet?.totalTopupEtb ?? 0, locale)}
+              </strong>
+            </div>
+            <div className="mgr-stat-cell">
+              <span className="mgr-stat-label">Deducted</span>
+              <strong className="adm-mono mgr-stat-value">
+                {formatETB(wallet?.totalCommissionDeductedEtb ?? 0, locale)}
+              </strong>
+            </div>
+          </div>
+
+          {monetizationConfig && (
+            <p className="vnd-muted" style={{ margin: 0 }}>
+              Active cut:{" "}
+              <strong className="vnd-tabular">
+                {monetizationConfig.commissionValue}
+                {monetizationConfig.commissionType === "percentage" ? "%" : " ETB"}
+              </strong>{" "}
+              · Minimum agreed floor:{" "}
+              <strong className="vnd-tabular">{monetizationConfig.minPriceFloorPct}%</strong>
             </p>
+          )}
+
+          {!isListed && (
+            <div className="vnd-banner is-error">
+              <div className="vnd-banner-main">
+                <AlertTriangle size={15} className="vnd-banner-icon" aria-hidden="true" />
+                <span>
+                  Top up at least {formatETB(topupNeeded, locale)} to reach the{" "}
+                  <span className="vnd-tabular">ETB {relistingFloorEtb.toLocaleString()}</span>{" "}
+                  relisting floor.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setPayPurpose("credit_topup");
+                  setPayAmountEtb(String(topupNeeded));
+                }}
+              >
+                Pre-fill ETB {topupNeeded.toLocaleString()}
+              </button>
+            </div>
           )}
         </section>
 
-        <form className="card form-card" onSubmit={submitVendorPayment}>
-          <h2>Submit Subscription, Statement or Boost Payment</h2>
-          {payFeedback && (
-            <div className={payFeedback.type === "error" ? "error-message" : "success-message"}>
-              {payFeedback.text}
+        <section className="adm-col-6 adm-panel vnd-stack">
+          <div className="adm-panel-head">
+            <div>
+              <h2 className="adm-panel-title">Subscription &amp; Platform Accounts</h2>
+              <p className="adm-panel-sub">Annual fee and Addis Gathering transfer details</p>
+            </div>
+            <span className={`adm-pill ${subIsHealthy ? "adm-pill-accent" : "adm-pill-warning"}`}>
+              {subStatusRaw.replace(/_/g, " ")}
+            </span>
+          </div>
+
+          <div className="vnd-kv-list">
+            <div className="vnd-kv-row">
+              <span className="vnd-kv-label">Annual fee</span>
+              <span className="vnd-kv-value vnd-tabular">
+                {formatETB(
+                  subscription?.annualFeeEtb ??
+                    platformSettings?.annualVendorSubscriptionEtb ??
+                    6000,
+                  locale
+                )}
+              </span>
+            </div>
+            <div className="vnd-kv-row">
+              <span className="vnd-kv-label">Current period ends</span>
+              <span className="vnd-kv-value vnd-tabular">
+                {subscription?.currentPeriodEnd
+                  ? new Date(subscription.currentPeriodEnd).toLocaleDateString()
+                  : "Onboarding grace"}
+              </span>
+            </div>
+          </div>
+
+          {platformSettings && (
+            <div className="vnd-platform-box">
+              <strong>Pay Addis Gathering via:</strong>
+              <span>
+                Telebirr Merchant <code>{platformSettings.platformTelebirrMerchantCode}</code> (
+                {platformSettings.platformTelebirrPhone})
+              </span>
+              <span>
+                CBE <code>{platformSettings.platformCbeAccountNumber}</code> (
+                {platformSettings.platformCbeAccountHolder})
+              </span>
             </div>
           )}
-          <div className="form-grid-2col">
+        </section>
+      </div>
+
+      {pendingCustomerTransfers.length > 0 && (
+        <section className="vnd-pending-box" aria-label="Pending customer transfers">
+          <h2 className="vnd-pending-head">
+            <Coins size={17} aria-hidden="true" />
+            Pending Customer Transfers ({pendingCustomerTransfers.length})
+          </h2>
+          {pendingCustomerTransfers.map((p) => (
+            <div key={p.id} className="vnd-pending-row">
+              <div>
+                <strong className="vnd-tabular">{formatETB(p.amountEtb, locale)}</strong> (
+                {String(p.provider).toUpperCase()}) · Ref: <code>{p.referenceCode}</code> · Agreed
+                Total:{" "}
+                <span className="vnd-tabular">
+                  {formatETB(p.agreedTotalEtb ?? p.amountEtb, locale)}
+                </span>
+                {p.receiptImageUrl && (
+                  <>
+                    {" · "}
+                    <ReceiptPreviewLink url={p.receiptImageUrl} label="Receipt" />
+                  </>
+                )}
+              </div>
+              <div className="vnd-pending-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busyPaymentId === p.id}
+                  onClick={() => handleVerifyCustomerPayment(p.id, "approve")}
+                >
+                  <CheckCircle2 size={14} aria-hidden="true" /> Confirm Paid
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busyPaymentId === p.id}
+                  onClick={() => handleVerifyCustomerPayment(p.id, "reject")}
+                >
+                  <XCircle size={14} aria-hidden="true" /> Reject
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <div className="adm-bento-12">
+        <VendorReceivingAccountsCard
+          vendorId={vendorId}
+          accounts={accounts}
+          onSaved={() => loadBilling()}
+          onFeedback={setFeedback}
+        />
+
+        <form className="adm-col-6 adm-panel vnd-stack" onSubmit={submitVendorPayment}>
+          <div className="adm-panel-head">
+            <div>
+              <h2 className="adm-panel-title">Submit Transfer to Addis Gathering</h2>
+              <p className="adm-panel-sub">Top up credits, renew subscription, or feature listing</p>
+            </div>
+          </div>
+
+          <div className="vnd-form-grid">
             <div>
               <label className="label" htmlFor="vendor-pay-purpose">
                 Payment For
@@ -166,21 +451,19 @@ export function VendorFeeStatements() {
                 id="vendor-pay-purpose"
                 className="field"
                 value={payPurpose}
-                onChange={(e) =>
-                  setPayPurpose(e.target.value as "annual_subscription" | "premium_boost" | "fee_statement")
-                }
+                onChange={(e) => setPayPurpose(e.target.value as any)}
               >
+                <option value="credit_topup">
+                  Credit Wallet Top-Up (Min {formatETB(minTopupEtb, locale)})
+                </option>
                 <option value="annual_subscription">
                   Annual Subscription (
                   {formatETB(platformSettings?.annualVendorSubscriptionEtb ?? 6000, locale)})
                 </option>
                 <option value="premium_boost">
-                  Premium Boost ({formatETB(platformSettings?.premiumBoostPriceEtb ?? 2500, locale)} /{" "}
-                  {platformSettings?.premiumBoostDurationDays ?? 30}d)
+                  Featured Boost (
+                  {formatETB(platformSettings?.premiumBoostPriceEtb ?? 2500, locale)})
                 </option>
-                {serverStatements.some((s) => s.status === "open" || s.status === "overdue") && (
-                  <option value="fee_statement">Pay Open Fee Statement</option>
-                )}
               </select>
             </div>
             <div>
@@ -191,38 +474,34 @@ export function VendorFeeStatements() {
                 id="vendor-pay-provider"
                 className="field"
                 value={payProvider}
-                onChange={(e) => setPayProvider(e.target.value as "telebirr" | "cbe")}
+                onChange={(e) => setPayProvider(e.target.value)}
               >
-                <option value="telebirr">Telebirr</option>
-                <option value="cbe">CBE Bank Transfer</option>
+                {PLATFORM_PAYMENT_PROVIDERS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
             </div>
-            {payPurpose === "fee_statement" && (
-              <div className="form-grid-full">
-                <label className="label" htmlFor="vendor-stmt-select">
-                  Fee Statement
+            {payPurpose === "credit_topup" && (
+              <div>
+                <label className="label" htmlFor="vendor-pay-amount">
+                  Amount (ETB)
                 </label>
-                <select
-                  id="vendor-stmt-select"
+                <input
+                  id="vendor-pay-amount"
+                  type="number"
+                  min={minTopupEtb}
                   className="field"
-                  value={targetStatementId}
-                  onChange={(e) => setTargetStatementId(e.target.value)}
+                  value={payAmountEtb}
+                  onChange={(e) => setPayAmountEtb(e.target.value)}
                   required
-                >
-                  <option value="">Select statement...</option>
-                  {serverStatements
-                    .filter((s) => s.status === "open" || s.status === "overdue")
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.id.slice(0, 8)} · {formatETB(s.totalAmountEtb - s.paidAmountEtb, locale)}
-                      </option>
-                    ))}
-                </select>
+                />
               </div>
             )}
-            <div className="form-grid-full">
+            <div className={payPurpose === "credit_topup" ? "" : "vnd-form-full"}>
               <label className="label" htmlFor="vendor-pay-ref">
-                Transfer Reference / FT Code
+                Transfer Reference / FT Code (optional)
               </label>
               <input
                 id="vendor-pay-ref"
@@ -230,11 +509,37 @@ export function VendorFeeStatements() {
                 value={payRef}
                 onChange={(e) => setPayRef(e.target.value)}
                 placeholder="e.g. FT26330..."
-                required
               />
             </div>
-            <div className="form-grid-full">
-              <button className="btn btn-primary" type="submit">
+            <div
+              className="vnd-form-full"
+              style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}
+            >
+              <label className="btn btn-secondary vnd-upload-label">
+                <Upload size={14} aria-hidden="true" />
+                {uploadingReceipt
+                  ? "Uploading..."
+                  : payReceiptUrl
+                    ? "Receipt Uploaded"
+                    : "Upload Receipt *"}
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleReceiptUpload(f);
+                  }}
+                />
+              </label>
+              {payReceiptUrl && <ReceiptPreviewLink url={payReceiptUrl} label="Preview receipt" />}
+            </div>
+            <div className="vnd-form-full">
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={uploadingReceipt || !payReceiptUrl}
+              >
                 Submit Transfer Reference
               </button>
             </div>
@@ -242,49 +547,7 @@ export function VendorFeeStatements() {
         </form>
       </div>
 
-      <section className="card">
-        <h2>Fee Statements ({serverStatements.length})</h2>
-        {serverStatements.length === 0 ? (
-          <p className="muted">No fee statements issued yet.</p>
-        ) : (
-          <div className="stacked-list">
-            {serverStatements.map((s) => (
-              <article className="card fee-row" key={s.id}>
-                <div>
-                  <p className="eyebrow">
-                    {new Date(s.periodStart).toLocaleDateString()} –{" "}
-                    {new Date(s.periodEnd).toLocaleDateString()}
-                  </p>
-                  <h3>{s.partnerName || "Fee Statement"}</h3>
-                  {s.notes && <p className="muted">{s.notes}</p>}
-                </div>
-                <div className="fee-row-side">
-                  <StatusBadge
-                    status={s.status === "paid" ? "Paid" : s.status === "waived" ? "Waived" : "Outstanding"}
-                    locale={locale}
-                  />
-                  <strong>{formatETB(s.totalAmountEtb, locale)}</strong>
-                  <Link className="btn btn-secondary" href={`/vendor/fee-statements/${s.id}`}>
-                    {t("viewDetails", locale)}
-                  </Link>
-                  {(s.status === "open" || s.status === "overdue") && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => {
-                        setPayPurpose("fee_statement");
-                        setTargetStatementId(s.id);
-                      }}
-                    >
-                      Select to Pay
-                    </button>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+      <VendorCreditLedgerCard ledger={ledger} locale={locale} />
     </div>
   );
 }
@@ -292,16 +555,16 @@ export function VendorFeeStatements() {
 export function VendorFeeStatementDetail({ statementId }: { statementId: string }) {
   const { locale } = useDemo();
   const [loading, setLoading] = useState(true);
-  const [statement, setStatement] = useState<any | null>(null);
+  const [entry, setEntry] = useState<any | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/fee-statements")
-      .then((res) => (res.ok ? res.json() : { statements: [] }))
+    fetch("/api/payments")
+      .then((res) => (res.ok ? res.json() : { payments: [] }))
       .then((data) => {
         if (!cancelled) {
-          const list = Array.isArray(data.statements) ? data.statements : [];
-          setStatement(list.find((s: any) => s.id === statementId) ?? null);
+          const list = Array.isArray(data.payments) ? data.payments : [];
+          setEntry(list.find((p: any) => p.id === statementId) ?? null);
         }
       })
       .catch(() => {})
@@ -314,69 +577,55 @@ export function VendorFeeStatementDetail({ statementId }: { statementId: string 
   }, [statementId]);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading fee statement...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading billing record…" rows={4} compact />;
   }
-
-  if (!statement) {
-    return (
-      <section className="card">
-        <h1>{t("feeNotFound", locale)}</h1>
-        <Link className="btn btn-secondary" href="/vendor/fee-statements">
-          {t("feeStatements", locale)}
-        </Link>
-      </section>
-    );
-  }
-
-  const badgeStatus =
-    statement.status === "paid" ? "Paid" : statement.status === "waived" ? "Waived" : "Outstanding";
 
   return (
-    <div className="page-stack">
+    <div className="adm-bento vnd-stack vendor-content-page vendor-billing-detail-page">
       <div className="breadcrumbs">
-        <Link href="/vendor/fee-statements">{t("feeStatements", locale)}</Link>
+        <Link href="/vendor/fee-statements">Payments &amp; Wallet</Link>
         <span aria-hidden="true">/</span>
-        <span>{statement.id.slice(0, 8)}</span>
+        <span>{statementId.slice(0, 8)}</span>
       </div>
-      <section className="card fee-detail-card">
-        <div className="card-title-row">
-          <div>
-            <p className="eyebrow">{t("feeStatement", locale)}</p>
-            <h1>{statement.partnerName || statement.id.slice(0, 8)}</h1>
-          </div>
-          <StatusBadge status={badgeStatus} locale={locale} />
-        </div>
-        <dl className="detail-list">
-          <div>
-            <dt>Period</dt>
-            <dd>
-              {new Date(statement.periodStart).toLocaleDateString()} –{" "}
-              {new Date(statement.periodEnd).toLocaleDateString()}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("feeAmount", locale)}</dt>
-            <dd>{formatETB(statement.totalAmountEtb, locale)}</dd>
-          </div>
-          <div>
-            <dt>Paid</dt>
-            <dd>{formatETB(statement.paidAmountEtb ?? 0, locale)}</dd>
-          </div>
-          {statement.notes && (
-            <div>
-              <dt>{t("notes", locale)}</dt>
-              <dd>{statement.notes}</dd>
+
+      <section className="adm-panel vnd-stack">
+        {entry ? (
+          <>
+            <h1 style={{ margin: 0, fontSize: "20px" }}>Payment {entry.referenceCode}</h1>
+            <div className="vnd-kv-list">
+              <div className="vnd-kv-row">
+                <span className="vnd-kv-label">Purpose</span>
+                <span className="vnd-kv-value">{String(entry.purpose).replace(/_/g, " ")}</span>
+              </div>
+              <div className="vnd-kv-row">
+                <span className="vnd-kv-label">Amount</span>
+                <span className="vnd-kv-value vnd-tabular">
+                  {formatETB(entry.amountEtb, locale)}
+                </span>
+              </div>
+              <div className="vnd-kv-row">
+                <span className="vnd-kv-label">Status</span>
+                <span className="adm-pill adm-pill-neutral">{entry.status}</span>
+              </div>
             </div>
-          )}
-        </dl>
-        <Link className="btn btn-secondary" href="/vendor/fee-statements">
-          <ArrowLeft size={15} aria-hidden="true" />
-          {t("back", locale)}
-        </Link>
+          </>
+        ) : (
+          <>
+            <h1 style={{ margin: 0, fontSize: "20px" }}>
+              Fee statements were upgraded to Prepaid Credit Wallets
+            </h1>
+            <p className="vnd-muted" style={{ margin: 0 }}>
+              Manage your prepaid commission credits, receiving accounts, and annual subscription
+              directly from the wallet dashboard.
+            </p>
+          </>
+        )}
+        <div>
+          <Link className="btn btn-secondary" href="/vendor/fee-statements">
+            <ArrowLeft size={15} aria-hidden="true" />
+            {t("back", locale)}
+          </Link>
+        </div>
       </section>
     </div>
   );

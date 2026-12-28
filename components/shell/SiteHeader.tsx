@@ -8,7 +8,7 @@ import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { HeaderAccountActions } from "./HeaderAccountActions";
 import { useSession } from "@/components/SessionProvider";
-import { getNavForRole, isNavActive } from "./shell-config";
+import { getNavForRole, getRoleConfig, isNavActive } from "./shell-config";
 
 const subtitleKey = "tagline";
 
@@ -82,14 +82,43 @@ export function SiteHeader() {
           </div>
 
           {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={isNavActive(pathname, item) ? "active" : undefined}
-            >
-              {t(item.labelKey, locale)}
-            </Link>
+            <React.Fragment key={item.href}>
+              <Link
+                href={item.href}
+                className={isNavActive(pathname, item) ? "active" : undefined}
+              >
+                {t(item.labelKey, locale)}
+              </Link>
+              {account && item.href === "/my-bookings" && (
+                <Link
+                  href={getRoleConfig(account.role).profileHref}
+                  className="mobile-profile-link"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <span>{t("profileSettingsTitle", locale)}</span>
+                </Link>
+              )}
+            </React.Fragment>
           ))}
+
+          {(!account || account.role === "user") && (
+            <>
+              <Link
+                href="/venues/apply"
+                className="mobile-profile-link"
+                onClick={() => setMobileOpen(false)}
+              >
+                <span>Apply as a Venue Manager</span>
+              </Link>
+              <Link
+                href="/vendor/apply"
+                className="mobile-profile-link"
+                onClick={() => setMobileOpen(false)}
+              >
+                <span>Apply as a Vendor</span>
+              </Link>
+            </>
+          )}
         </nav>
 
         <HeaderAccountActions />

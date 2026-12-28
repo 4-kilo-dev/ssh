@@ -1,0 +1,18 @@
+services:
+  ws-relay:
+    build: .
+    container_name: yabota-ws-relay
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      HOST: "127.0.0.1"
+      PORT: "4001"
+      DATABASE_URL: ${DATABASE_URL}
+      WS_SECRET: ${WS_SECRET:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4001/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

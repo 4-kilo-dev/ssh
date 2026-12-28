@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateSession } from "@/lib/auth/require-auth";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import {
   listPaymentsForCaller,
   submitPaymentTransaction,
@@ -15,20 +16,19 @@ export async function GET(req: NextRequest) {
     const status = req.nextUrl.searchParams.get("status") ?? undefined;
     const purpose = req.nextUrl.searchParams.get("purpose") ?? undefined;
     const venueId = req.nextUrl.searchParams.get("venueId") ?? undefined;
+    const escalatedOnly = req.nextUrl.searchParams.get("escalatedOnly") === "true";
 
     const payments = await listPaymentsForCaller(auth.account.id, {
       status,
       purpose,
       venueId,
+      escalatedOnly,
     });
 
     return NextResponse.json({ status: "ok", payments });
   } catch (err: any) {
     console.error("[/api/payments]", err);
-    return NextResponse.json(
-      { error: "Failed to load payments" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to load payments" }, { status: 500 });
   }
 }
 
@@ -45,26 +45,28 @@ export async function POST(req: NextRequest) {
       purpose: body.purpose,
       provider: body.provider,
       bookingId: body.bookingId ?? null,
+      vendorInquiryId: body.vendorInquiryId ?? null,
+      receivingAccountId: body.receivingAccountId ?? null,
       partnerType: body.partnerType ?? null,
       partnerId: body.partnerId ?? null,
       targetReferenceId: body.targetReferenceId ?? null,
+      agreedTotalEtb:
+        body.agreedTotalEtb !== undefined &&
+        body.agreedTotalEtb !== "" &&
+        body.agreedTotalEtb !== null
+          ? Number(body.agreedTotalEtb)
+          : undefined,
       amountEtb:
         body.amountEtb !== undefined && body.amountEtb !== "" && body.amountEtb !== null
           ? Number(body.amountEtb)
           : undefined,
       referenceCode: body.referenceCode,
+      receiptImageUrl: body.receiptImageUrl ?? null,
       receiptNote: body.receiptNote,
     });
 
     return NextResponse.json({ status: "ok", ...result }, { status: 201 });
   } catch (err: any) {
-    const msg = err.message || "Failed to submit payment";
-    const status =
-      msg.includes("Forbidden") || msg.includes("Unauthorized")
-        ? 403
-        : msg.includes("not found")
-        ? 404
-        : 400;
-    return NextResponse.json({ error: msg }, { status });
+    return apiErrorResponse(err, "Failed to submit payment");
   }
 }

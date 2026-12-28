@@ -1,13 +1,50 @@
-export type ManagerTabKey =
+import type { BookingTrendData } from "@/components/admin/types";
+
+export type ManagerSectionKey =
   | "overview"
+  | "calendar"
+  | "inquiries"
+  | "spaces"
+  | "settlements"
+  | "staff";
+
+export type ManagerSpacesSubTab = "halls" | "packages" | "photos" | "profile";
+
+// Keeps compatibility with callers passing legacy tab keys
+export type ManagerTabKey =
+  | ManagerSectionKey
   | "halls"
   | "packages"
   | "photos"
-  | "calendar"
-  | "inquiries"
-  | "settlements"
-  | "staff"
   | "all";
+
+export function resolveManagerTab(rawTab: string | null): {
+  section: ManagerSectionKey;
+  spacesSubTab?: ManagerSpacesSubTab;
+} {
+  switch (rawTab) {
+    case "calendar":
+      return { section: "calendar" };
+    case "inquiries":
+      return { section: "inquiries" };
+    case "spaces":
+      return { section: "spaces" };
+    case "halls":
+      return { section: "spaces", spacesSubTab: "halls" };
+    case "packages":
+      return { section: "spaces", spacesSubTab: "packages" };
+    case "photos":
+      return { section: "spaces", spacesSubTab: "photos" };
+    case "profile":
+      return { section: "spaces", spacesSubTab: "profile" };
+    case "settlements":
+      return { section: "settlements" };
+    case "staff":
+      return { section: "staff" };
+    default:
+      return { section: "overview" };
+  }
+}
 
 export interface Account {
   id: string;
@@ -58,6 +95,26 @@ export interface Hall {
   pricePerDayEtb?: number;
   morningPriceEtb?: number | null;
   eveningPriceEtb?: number | null;
+  photos?: string[] | null;
+}
+
+export interface CalendarClaimItem {
+  id: string;
+  hallId: string;
+  type: "block" | "booking";
+  startTime: string;
+  endTime: string;
+  reason: string | null;
+  bookingId: string | null;
+}
+
+export interface MonthAvailabilityDay {
+  date: string;
+  halls: Array<{
+    hallId: string;
+    free: { morning: boolean; evening: boolean; fullDay: boolean };
+  }>;
+  claims?: CalendarClaimItem[];
 }
 
 export interface PackageItem {
@@ -86,6 +143,7 @@ export interface BookingItem {
   startTime: string;
   endTime: string;
   guestCount: number;
+  customer?: { id: string; name: string; phone?: string } | null;
   notes: string | null;
   cancellationReason: string | null;
   createdAt: string;
@@ -98,6 +156,14 @@ export interface InquiryItem {
   customerId: string;
   managerId: string;
   subject: string | null;
+  eventDate?: string | null;
+  eventStartTime?: string | null;
+  eventEndTime?: string | null;
+  guestCount?: number;
+  bookingDecision?: "pending" | "accepted" | "declined" | string;
+  hasQuote?: boolean;
+  declineReason?: string | null;
+  customer?: { id: string; name: string; phone?: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -107,7 +173,25 @@ export interface InquiryMessageItem {
   conversationId: string;
   senderId: string;
   content: string;
+  attachmentUrl?: string | null;
+  quotedTotalEtb?: number | null;
+  quotedDepositEtb?: number | null;
+  moderationFlagged?: boolean;
+  moderationWarningCode?: string | null;
+  isAutoReply?: boolean;
   createdAt: string;
+}
+
+export interface PartnerFaqItem {
+  id: string;
+  partnerType: "venue" | "vendor";
+  partnerId: string;
+  question: string;
+  answer: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface TimelineSlot {
@@ -154,6 +238,8 @@ export interface VenueKpisData {
     upcomingEvents7dCount: number;
     upcomingEvents30dCount: number;
     pendingRequestsCount: number;
+    pendingInquiryIds?: string[];
+    pendingInquiryBookings?: Record<string, { status: string; holdStage?: string | null }>;
     expiringHoldsCount: number;
   };
   funnel: {
@@ -165,8 +251,14 @@ export interface VenueKpisData {
   readiness: {
     completenessPct: number;
     missingItems: string[];
+    hallsMissingPhotos?: string[];
+    listingStatus?: string;
     verified: boolean;
     boostStatus: string;
     subscriptionStatus: string;
+    subscriptionLocked?: boolean;
+    creditBalanceEtb?: number;
+    isCreditListed?: boolean;
   };
+  bookingTrend?: BookingTrendData;
 }

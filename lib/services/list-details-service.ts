@@ -12,21 +12,26 @@
  * conversations the viewer participates in (super_admin sees metadata only).
  */
 
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
+import { computeVenuePriceBasis } from "../venue-price-basis";
 import {
   accounts,
+  bookings,
   halls,
   inquiryConversations,
   inquiryMessages,
   venues,
   venuePackages,
+  type Account,
+  type HallSetting,
   type InquiryConversation,
   type Venue,
   type VenuePackage,
 } from "../db/schema";
 import type { BookingWithHalls } from "./booking-service";
 import { listVenuesForAccount } from "./venue-staff-service";
+import { normalizeVenuePhotoUrl } from "../storage/s3";
 
 export interface VenueSummary {
   id: string;
@@ -43,12 +48,13 @@ export interface PersonSummary {
 }
 
 function toVenueSummary(v: Venue): VenueSummary {
+  const firstPhoto = v.photos && v.photos.length > 0 ? v.photos[0] : null;
   return {
     id: v.id,
     name: v.name,
     area: v.area,
     type: v.type,
-    photo: v.photos && v.photos.length > 0 ? v.photos[0] : null,
+    photo: typeof firstPhoto === "string" ? normalizeVenuePhotoUrl(firstPhoto) : null,
   };
 }
 
@@ -94,6 +100,7 @@ export async function attachVenueStats(list: Venue[]) {
       .select({
         venueId: halls.venueId,
         capacity: halls.capacity,
+        setting: halls.setting,
         pricePerDayEtb: halls.pricePerDayEtb,
         morningPriceEtb: halls.morningPriceEtb,
         eveningPriceEtb: halls.eveningPriceEtb,
@@ -107,15 +114,36 @@ export async function attachVenueStats(list: Venue[]) {
       .orderBy(asc(venuePackages.sortOrder), asc(venuePackages.createdAt)),
   ]);
 
-  const stats = new Map<string, { hallCount: number; maxCapacity: number; prices: number[] }>();
+  const hallsByVenue = new Map<
+    string,
+    Array<{
+      pricePerDayEtb: number;
+      morningPriceEtb: number | null;
+      eveningPriceEtb: number | null;
+    }>
+  >();
+  const stats = new Map<
+    string,
+    { hallCount: number; maxCapacity: number; settings: Set<HallSetting> }
+  >();
   for (const r of hallRows) {
-    const s = stats.get(r.venueId) ?? { hallCount: 0, maxCapacity: 0, prices: [] };
+    const s = stats.get(r.venueId) ?? {
+      hallCount: 0,
+      maxCapacity: 0,
+      settings: new Set<HallSetting>(),
+    };
     s.hallCount += 1;
     s.maxCapacity = Math.max(s.maxCapacity, r.capacity);
-    if (r.pricePerDayEtb > 0) s.prices.push(r.pricePerDayEtb);
-    if (r.morningPriceEtb && r.morningPriceEtb > 0) s.prices.push(r.morningPriceEtb);
-    if (r.eveningPriceEtb && r.eveningPriceEtb > 0) s.prices.push(r.eveningPriceEtb);
+    if (r.setting) s.settings.add(r.setting);
     stats.set(r.venueId, s);
+
+    const hArr = hallsByVenue.get(r.venueId) ?? [];
+    hArr.push({
+      pricePerDayEtb: r.pricePerDayEtb,
+      morningPriceEtb: r.morningPriceEtb,
+      eveningPriceEtb: r.eveningPriceEtb,
+    });
+    hallsByVenue.set(r.venueId, hArr);
   }
 
   const packagesByVenue = new Map<string, VenuePackage[]>();
@@ -123,22 +151,28 @@ export async function attachVenueStats(list: Venue[]) {
     const arr = packagesByVenue.get(pkg.venueId) ?? [];
     arr.push(pkg);
     packagesByVenue.set(pkg.venueId, arr);
-    const s = stats.get(pkg.venueId) ?? { hallCount: 0, maxCapacity: 0, prices: [] };
-    if (pkg.priceEtb > 0) s.prices.push(pkg.priceEtb);
-    stats.set(pkg.venueId, s);
   }
 
   return list.map((v) => {
     const s = stats.get(v.id);
     const packages = packagesByVenue.get(v.id) ?? [];
-    const prices = s?.prices ?? [];
-    const minPriceEtb = prices.length > 0 ? Math.min(...prices) : (v.startingPriceEtb ?? 0);
+    const priceBasis = computeVenuePriceBasis({
+      startingPriceEtb: v.startingPriceEtb,
+      halls: hallsByVenue.get(v.id) ?? [],
+      packages,
+    });
+    const settings = Array.from(s?.settings ?? []);
     return {
       ...v,
       hallCount: s?.hallCount ?? 0,
       maxCapacity: s?.maxCapacity ?? 0,
-      minPriceEtb,
+      minPriceEtb: priceBasis.minPriceEtb,
+      priceUnit: priceBasis.priceUnit,
+      minPerGuestEtb: priceBasis.minPerGuestEtb,
+      minPerGuestMinGuests: priceBasis.minPerGuestMinGuests,
       packages,
+      settings,
+      setting: settings[0] ?? undefined,
     };
   });
 }
@@ -155,21 +189,23 @@ export async function attachBookingDetails(
   if (list.length === 0) return [];
 
   const db = getDb();
-  const venueMap = await loadVenueSummaries(unique(list.map((b) => b.venueId)));
-
   const hallIds = unique(list.flatMap((b) => b.halls.map((h) => h.hallId)));
-  const hallMap = new Map<string, string>();
-  if (hallIds.length > 0) {
-    const hallRows = await db
-      .select({ id: halls.id, name: halls.name })
-      .from(halls)
-      .where(inArray(halls.id, hallIds));
-    for (const h of hallRows) hallMap.set(h.id, h.name);
-  }
 
-  const customerMap = options.includeCustomer
-    ? await loadPeople(unique(list.map((b) => b.customerId)), true)
-    : new Map<string, PersonSummary>();
+  const [venueMap, hallRows, customerMap] = await Promise.all([
+    loadVenueSummaries(unique(list.map((b) => b.venueId))),
+    hallIds.length > 0
+      ? db
+          .select({ id: halls.id, name: halls.name })
+          .from(halls)
+          .where(inArray(halls.id, hallIds))
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
+    options.includeCustomer
+      ? loadPeople(unique(list.map((b) => b.customerId)), true)
+      : Promise.resolve(new Map<string, PersonSummary>()),
+  ]);
+
+  const hallMap = new Map<string, string>();
+  for (const h of hallRows) hallMap.set(h.id, h.name);
 
   return list.map((b) => ({
     ...b,
@@ -186,36 +222,58 @@ export async function attachBookingDetails(
  * For conversations the viewer takes part in, also adds `lastMessage` and
  * `unreadCount` (messages from the other side that the viewer has not opened).
  */
-export async function attachConversationDetails(list: InquiryConversation[], viewerId: string) {
+export async function attachConversationDetails(
+  list: InquiryConversation[],
+  viewerId: string,
+  options?: { viewerRole?: Account["role"]; managedVenueIds?: string[] }
+) {
   if (list.length === 0) return [];
 
   const db = getDb();
-  const venueMap = await loadVenueSummaries(unique(list.map((c) => c.venueId)));
-  const customerMap = await loadPeople(unique(list.map((c) => c.customerId)), false);
 
-  const [viewer] = await db
-    .select({ id: accounts.id, role: accounts.role })
-    .from(accounts)
-    .where(eq(accounts.id, viewerId))
-    .limit(1);
+  const convVenueIds = unique(list.map((c) => c.venueId));
+  const convCustomerIds = unique(list.map((c) => c.customerId));
 
-  const managedVenueIds = new Set((await listVenuesForAccount(viewerId)).map((v) => v.id));
+  const [venueMap, customerMap, viewer, rawManagedVenueIds, relatedBookingRows] = await Promise.all([
+    loadVenueSummaries(convVenueIds),
+    loadPeople(convCustomerIds, false),
+    options?.viewerRole
+      ? Promise.resolve({ id: viewerId, role: options.viewerRole })
+      : db
+          .select({ id: accounts.id, role: accounts.role })
+          .from(accounts)
+          .where(eq(accounts.id, viewerId))
+          .limit(1)
+          .then((r) => r[0]),
+    options?.managedVenueIds
+      ? Promise.resolve(options.managedVenueIds)
+      : options?.viewerRole === "user"
+      ? Promise.resolve([] as string[])
+      : listVenuesForAccount(viewerId).then((vs) => vs.map((v) => v.id)),
+    convVenueIds.length > 0 && convCustomerIds.length > 0
+      ? db
+          .select({
+            venueId: bookings.venueId,
+            customerId: bookings.customerId,
+            status: bookings.status,
+            endTime: bookings.endTime,
+            inquiryConversationId: bookings.inquiryConversationId,
+          })
+          .from(bookings)
+          .where(
+            and(
+              inArray(bookings.venueId, convVenueIds),
+              inArray(bookings.customerId, convCustomerIds)
+            )
+          )
+      : Promise.resolve([]),
+  ]);
+
+  const managedVenueIds = new Set(rawManagedVenueIds);
 
   if (viewer && (viewer.role === "ops_admin" || viewer.role === "super_admin")) {
-    const convVenueIds = unique(list.map((c) => c.venueId));
-    if (convVenueIds.length > 0) {
-      const conciergeVenues = await db
-        .select({ id: venues.id })
-        .from(venues)
-        .where(
-          and(
-            inArray(venues.id, convVenueIds),
-            eq(venues.managementMode, "concierge_managed")
-          )
-        );
-      for (const v of conciergeVenues) {
-        managedVenueIds.add(v.id);
-      }
+    for (const c of list) {
+      managedVenueIds.add(c.venueId);
     }
   }
 
@@ -228,16 +286,61 @@ export async function attachConversationDetails(list: InquiryConversation[], vie
   const unreadMap = new Map<string, number>();
 
   if (participantIds.length > 0) {
-    const lastRows = await db
-      .selectDistinctOn([inquiryMessages.conversationId], {
-        conversationId: inquiryMessages.conversationId,
-        content: inquiryMessages.content,
-        senderId: inquiryMessages.senderId,
-        createdAt: inquiryMessages.createdAt,
-      })
-      .from(inquiryMessages)
-      .where(inArray(inquiryMessages.conversationId, participantIds))
-      .orderBy(inquiryMessages.conversationId, desc(inquiryMessages.createdAt));
+    const customerConvIds = participantConvs
+      .filter((c) => c.customerId === viewerId)
+      .map((c) => c.id);
+    const staffConvIds = participantConvs
+      .filter((c) => c.customerId !== viewerId && managedVenueIds.has(c.venueId))
+      .map((c) => c.id);
+
+    const [lastRows, unreadCustomerRows, unreadStaffRows] = await Promise.all([
+      db
+        .selectDistinctOn([inquiryMessages.conversationId], {
+          conversationId: inquiryMessages.conversationId,
+          content: inquiryMessages.content,
+          senderId: inquiryMessages.senderId,
+          createdAt: inquiryMessages.createdAt,
+        })
+        .from(inquiryMessages)
+        .where(inArray(inquiryMessages.conversationId, participantIds))
+        .orderBy(inquiryMessages.conversationId, desc(inquiryMessages.createdAt)),
+      customerConvIds.length > 0
+        ? db
+            .select({
+              conversationId: inquiryMessages.conversationId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(inquiryMessages)
+            .where(
+              and(
+                inArray(inquiryMessages.conversationId, customerConvIds),
+                ne(inquiryMessages.senderId, viewerId),
+                isNull(inquiryMessages.readAt)
+              )
+            )
+            .groupBy(inquiryMessages.conversationId)
+        : Promise.resolve([] as Array<{ conversationId: string; count: number }>),
+      staffConvIds.length > 0
+        ? db
+            .select({
+              conversationId: inquiryMessages.conversationId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(inquiryMessages)
+            .innerJoin(
+              inquiryConversations,
+              eq(inquiryMessages.conversationId, inquiryConversations.id)
+            )
+            .where(
+              and(
+                inArray(inquiryMessages.conversationId, staffConvIds),
+                eq(inquiryMessages.senderId, inquiryConversations.customerId),
+                isNull(inquiryMessages.readAt)
+              )
+            )
+            .groupBy(inquiryMessages.conversationId)
+        : Promise.resolve([] as Array<{ conversationId: string; count: number }>),
+    ]);
 
     for (const r of lastRows) {
       lastMessageMap.set(r.conversationId, {
@@ -246,63 +349,37 @@ export async function attachConversationDetails(list: InquiryConversation[], vie
         createdAt: r.createdAt,
       });
     }
-
-    const customerConvIds = participantConvs
-      .filter((c) => c.customerId === viewerId)
-      .map((c) => c.id);
-    const staffConvIds = participantConvs
-      .filter((c) => c.customerId !== viewerId && managedVenueIds.has(c.venueId))
-      .map((c) => c.id);
-
-    if (customerConvIds.length > 0) {
-      const unreadCustomerRows = await db
-        .select({
-          conversationId: inquiryMessages.conversationId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(inquiryMessages)
-        .where(
-          and(
-            inArray(inquiryMessages.conversationId, customerConvIds),
-            ne(inquiryMessages.senderId, viewerId),
-            isNull(inquiryMessages.readAt)
-          )
-        )
-        .groupBy(inquiryMessages.conversationId);
-
-      for (const r of unreadCustomerRows) unreadMap.set(r.conversationId, Number(r.count));
-    }
-
-    if (staffConvIds.length > 0) {
-      const unreadStaffRows = await db
-        .select({
-          conversationId: inquiryMessages.conversationId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(inquiryMessages)
-        .innerJoin(
-          inquiryConversations,
-          eq(inquiryMessages.conversationId, inquiryConversations.id)
-        )
-        .where(
-          and(
-            inArray(inquiryMessages.conversationId, staffConvIds),
-            eq(inquiryMessages.senderId, inquiryConversations.customerId),
-            isNull(inquiryMessages.readAt)
-          )
-        )
-        .groupBy(inquiryMessages.conversationId);
-
-      for (const r of unreadStaffRows) unreadMap.set(r.conversationId, Number(r.count));
-    }
+    for (const r of unreadCustomerRows) unreadMap.set(r.conversationId, Number(r.count));
+    for (const r of unreadStaffRows) unreadMap.set(r.conversationId, Number(r.count));
   }
 
+  const nowMs = Date.now();
+  const quotedRows = participantIds.length ? await db.selectDistinct({ conversationId: inquiryMessages.conversationId })
+    .from(inquiryMessages)
+    .where(and(inArray(inquiryMessages.conversationId, participantIds), gt(inquiryMessages.quotedTotalEtb, 0))) : [];
+  const quotedIds = new Set(quotedRows.map((row) => row.conversationId));
   return list.map((c) => {
     const isParticipant = c.customerId === viewerId || managedVenueIds.has(c.venueId);
+    const pairBookings = relatedBookingRows.filter(
+      (b) => b.venueId === c.venueId && b.customerId === c.customerId
+    );
+    const linked = pairBookings.filter((b) => b.inquiryConversationId === c.id);
+    const scoped = c.bookingDecision === "declined" ? [] : linked;
+    const hasActiveConfirmed = scoped.some(
+      (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= nowMs
+    );
+    const eventCompleted =
+      !hasActiveConfirmed &&
+      scoped.some(
+        (b) => b.status === "confirmed" && new Date(b.endTime).getTime() < nowMs
+      );
+
     return {
       ...c,
       venue: venueMap.get(c.venueId) ?? null,
       customer: customerMap.get(c.customerId) ?? null,
+      eventCompleted,
+      ...(isParticipant ? { hasQuote: quotedIds.has(c.id) } : {}),
       ...(isParticipant
         ? {
             lastMessage: lastMessageMap.get(c.id) ?? null,

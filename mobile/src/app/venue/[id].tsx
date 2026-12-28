@@ -1,3 +1,4 @@
+import { Questions } from "@/features/Questions";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -5,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { keys, useChats, useVenueCalendar } from "@/api/queries";
 import { customerApi, etb } from "@/api/customer";
 import { SaveButton } from "@/features/SaveButton";
+import { absoluteUrl } from "@/config";
 import { firstFreeDate, stripDays } from "@/features/availability";
 import { SETTING_ICON } from "@/features/hallSetting";
 import { useLocale } from "@/i18n";
@@ -29,13 +31,18 @@ export default function VenueScreen() {
   const { t } = useLocale();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const venueQ = useQuery({ queryKey: keys.venue(id), queryFn: () => customerApi.venue(id), enabled: Boolean(id) });
+  const venueQ = useQuery({
+    queryKey: keys.venue(id),
+    queryFn: () => customerApi.venue(id),
+    enabled: Boolean(id),
+  });
   const calendarQ = useVenueCalendar(id);
   const chats = useChats();
   const [photoIndex, setPhotoIndex] = useState(0);
 
   if (venueQ.isPending) return <LoadingView />;
-  if (venueQ.isError || !venueQ.data) return <ErrorView error={venueQ.error} onRetry={() => venueQ.refetch()} />;
+  if (venueQ.isError || !venueQ.data)
+    return <ErrorView error={venueQ.error} onRetry={() => venueQ.refetch()} />;
 
   const { venue, halls } = venueQ.data;
   const images = venueImages(venue);
@@ -84,7 +91,16 @@ export default function VenueScreen() {
         {/* Title */}
         <View style={styles.titleBlock}>
           <Text variant="title">{venue.name}</Text>
-          <View style={layout.row}><SaveButton type="venue" id={id} />{venue.startingPriceEtb ? <Text variant="label">From {etb(venue.startingPriceEtb)}</Text> : null}</View>
+          <Button
+            title="Start a new inquiry"
+            variant="secondary"
+            onPress={() => router.push({ pathname: "/chat/new", params: { venueId: id } })}
+          />
+          <Questions key={id} kind="venue" id={id} />
+          <View style={layout.row}>
+            <SaveButton type="venue" id={id} />
+            {venue.startingPriceEtb ? <Text variant="label">From {etb(venue.startingPriceEtb)}</Text> : null}
+          </View>
           <View style={layout.row}>
             <Icon name="location-outline" size={16} color={colors.muted} />
             <Text color={colors.muted}>
@@ -95,7 +111,8 @@ export default function VenueScreen() {
             <View style={layout.row}>
               <Icon name="people-outline" size={16} color={colors.teal} />
               <Text variant="label">
-                {t("upTo", { n: maxCapacity })} · {halls.length === 1 ? t("hallOne") : t("hallsCount", { n: halls.length })}
+                {t("upTo", { n: maxCapacity })} ·{" "}
+                {halls.length === 1 ? t("hallOne") : t("hallsCount", { n: halls.length })}
               </Text>
             </View>
           ) : null}
@@ -127,26 +144,70 @@ export default function VenueScreen() {
         {/* Halls */}
         {halls.length > 0 ? (
           <Section title={t("halls")}>
-            {halls.map((h) => (
-              <Card key={h.id} style={styles.hallRow}>
-                <Icon name={SETTING_ICON[h.setting]} size={22} color={colors.teal} />
-                <View style={layout.flex}>
-                  <Text variant="label">{h.name}</Text>
-                  <Text variant="caption">
-                    {t(`setting_${h.setting}`)}
-                    {h.notes ? ` · ${h.notes}` : ""}
-                  </Text>
-                  {h.pricePerDayEtb ? <Text variant="caption">Full day: {etb(h.pricePerDayEtb)}</Text> : null}
-                  {h.morningPriceEtb != null ? <Text variant="caption">Morning: {etb(h.morningPriceEtb)}</Text> : null}
-                  {h.eveningPriceEtb != null ? <Text variant="caption">Evening: {etb(h.eveningPriceEtb)}</Text> : null}
-                </View>
-                <Text variant="label">{t("guestsCount", { n: h.capacity })}</Text>
-              </Card>
-            ))}
+            {halls.map((h) => {
+              const hallCover = Array.isArray(h.photos) && h.photos[0] ? absoluteUrl(h.photos[0]) : null;
+              const hallDays = (calendarQ.data?.days ?? []).flatMap((d) => {
+                const entry = d.halls.find((item) => item.hallId === h.id);
+                return entry ? [{ date: d.date, entry }] : [];
+              });
+              const hallOpenDays = hallDays.filter(
+                ({ entry }) => entry.free.morning || entry.free.evening || entry.free.fullDay,
+              );
+              const nextOpen = hallOpenDays[0]?.date ?? null;
+
+              return (
+                <Card
+                  key={h.id}
+                  style={styles.hallRow}
+                  onPress={() => router.push({ pathname: "/hall", params: { venueId: id, hallId: h.id } })}
+                >
+                  {hallCover ? (
+                    <RemoteImage uri={hallCover} style={styles.hallThumb} />
+                  ) : (
+                    <Icon name={SETTING_ICON[h.setting]} size={22} color={colors.teal} />
+                  )}
+                  <View style={layout.flex}>
+                    <Text variant="label">{h.name}</Text>
+                    <Text variant="caption">
+                      {t(`setting_${h.setting}`)}
+                      {h.notes ? ` · ${h.notes}` : ""}
+                    </Text>
+                    {hallDays.length > 0 ? (
+                      <Text variant="caption" color={hallOpenDays.length > 0 ? colors.teal : colors.muted}>
+                        {hallOpenDays.length > 0
+                          ? `${hallOpenDays.length} open days · Next: ${nextOpen}`
+                          : t("noFreeDates")}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text variant="label">{t("guestsCount", { n: h.capacity })}</Text>
+                </Card>
+              );
+            })}
           </Section>
         ) : null}
 
-        {venueQ.data.packages?.length ? <Section title="Event packages">{venueQ.data.packages.filter((p) => p.isActive).map((p) => <Card key={p.id}><Text variant="heading">{p.name}</Text><Text>{etb(p.priceEtb)}{p.pricingModel === "per_guest" ? " per guest" : " flat rate"}</Text>{p.description ? <Text>{p.description}</Text> : null}{p.hallId ? <Text variant="caption">Hall: {halls.find((h) => h.id === p.hallId)?.name || "Designated hall"}</Text> : null}</Card>)}</Section> : null}
+        {venueQ.data.packages?.length ? (
+          <Section title="Event packages">
+            {venueQ.data.packages
+              .filter((p) => p.isActive)
+              .map((p) => (
+                <Card key={p.id}>
+                  <Text variant="heading">{p.name}</Text>
+                  <Text>
+                    {etb(p.priceEtb)}
+                    {p.pricingModel === "per_guest" ? " per guest" : " flat rate"}
+                  </Text>
+                  {p.description ? <Text>{p.description}</Text> : null}
+                  {p.hallId ? (
+                    <Text variant="caption">
+                      Hall: {halls.find((h) => h.id === p.hallId)?.name || "Designated hall"}
+                    </Text>
+                  ) : null}
+                </Card>
+              ))}
+          </Section>
+        ) : null}
 
         {venue.description ? (
           <Section title={t("about")}>
@@ -192,8 +253,20 @@ export default function VenueScreen() {
       </ScrollView>
 
       <BottomBar>
-        <Button title={t("message")} icon="chatbubble-outline" variant="secondary" onPress={() => openChat()} style={styles.messageButton} />
-        <Button title={t("book")} icon="calendar" onPress={() => openBook()} disabled={halls.length === 0} style={styles.bookButton} />
+        <Button
+          title={t("message")}
+          icon="chatbubble-outline"
+          variant="secondary"
+          onPress={() => openChat()}
+          style={styles.messageButton}
+        />
+        <Button
+          title={t("book")}
+          icon="calendar"
+          onPress={() => openBook()}
+          disabled={halls.length === 0}
+          style={styles.bookButton}
+        />
       </BottomBar>
     </View>
   );
@@ -208,6 +281,7 @@ const styles = StyleSheet.create({
   hint: { marginTop: 2 },
   loader: { marginVertical: space.lg },
   hallRow: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
+  hallThumb: { width: 56, height: 44, borderRadius: radius.sm },
   amenity: {
     flexDirection: "row",
     alignItems: "center",

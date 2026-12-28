@@ -1,16 +1,45 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Link, useRouter } from "@/lib/nav";
-import { useSearchParams } from "next/navigation";
-import { ArrowRight, CheckCircle2, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
+import "@/app/styles/venue-detail-airbnb.css";
+import "@/app/styles/vendor-directory.css";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Cake,
+  Camera,
+  Check,
+  ExternalLink,
+  FileText,
+  Flower2,
+  Heart,
+  Mail,
+  MapPin,
+  MessageSquare,
+  Music,
+  Phone,
+  PlayCircle,
+  Share,
+  ShieldCheck,
+  Shirt,
+  Sparkles,
+  Utensils,
+  Video,
+} from "lucide-react";
+import { Link, useNavBase, useRouter } from "@/lib/nav";
+import { ChatFaqChips, openPartnerFaqChat } from "@/components/ChatFaqChips";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { VenueGalleryModal, type GallerySection } from "@/components/core/VenueGalleryModal";
+import { ListingPhotoMosaic } from "@/components/core/listing/ListingPhotoMosaic";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { FormState, type FormStatus } from "@/components/StatePatterns";
-import { vendorGallery, vendorImage } from "@/lib/images";
-import { Heading, localCategory } from "./shared";
+import { vendorGallery } from "@/lib/images";
+import { localCategory } from "./shared";
+
+export { InquiryRequest, InquirySent } from "./VendorInquiryRequest";
+
+const FALLBACK_VENDOR_IMG = "/images/vendor-generic-1.svg";
 
 interface ServerVendor {
   id: string;
@@ -30,16 +59,92 @@ interface ServerVendor {
   boostStatus: "standard" | "boosted";
 }
 
+function serviceIcon(serviceName: string, fallbackCategory: string) {
+  const low = `${serviceName} ${fallbackCategory}`.toLowerCase();
+  if (low.includes("video") || low.includes("film") || low.includes("cinema")) {
+    return <Video size={18} aria-hidden="true" />;
+  }
+  if (low.includes("photo") || low.includes("portrait") || low.includes("album")) {
+    return <Camera size={18} aria-hidden="true" />;
+  }
+  if (low.includes("music") || low.includes("sound") || low.includes("dj") || low.includes("audio")) {
+    return <Music size={18} aria-hidden="true" />;
+  }
+  if (low.includes("cater") || low.includes("buffet") || low.includes("food") || low.includes("dinner")) {
+    return <Utensils size={18} aria-hidden="true" />;
+  }
+  if (low.includes("cake") || low.includes("pastry") || low.includes("dessert")) {
+    return <Cake size={18} aria-hidden="true" />;
+  }
+  if (low.includes("flower") || low.includes("floral") || low.includes("bouquet")) {
+    return <Flower2 size={18} aria-hidden="true" />;
+  }
+  if (low.includes("attire") || low.includes("dress") || low.includes("habesha") || low.includes("suit")) {
+    return <Shirt size={18} aria-hidden="true" />;
+  }
+  if (low.includes("decor") || low.includes("stage") || low.includes("light")) {
+    return <Sparkles size={18} aria-hidden="true" />;
+  }
+  return <Check size={18} aria-hidden="true" />;
+}
+
+function videoHostLabel(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./, "");
+  } catch {
+    return "External video";
+  }
+}
+
 export function VendorProfile({ vendorId }: { vendorId: string }) {
-  const { locale, savedVendors, toggleSaved } = useDemo();
+  const { locale, vendors, savedVendors, toggleSaved } = useDemo();
+  const { status: sessionStatus } = useSession();
+  const isWeb = useNavBase() === "";
+  const router = useRouter();
+
   const [vendor, setVendor] = useState<ServerVendor | null>(null);
+  const [faqs, setFaqs] = useState<Array<{ id: string; question: string; answer: string }>>([]);
+  const [faqSendingId, setFaqSendingId] = useState<string | null>(null);
+  const [faqError, setFaqError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryInitialUrl, setGalleryInitialUrl] = useState<string | null>(null);
+  const [showFullDesc, setShowFullDesc] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [showStickyNav, setShowStickyNav] = useState(false);
+
+  const [quoteDate, setQuoteDate] = useState("");
+  const [quoteService, setQuoteService] = useState("");
+  const [quoteBrief, setQuoteBrief] = useState("");
+
+  const [msgDate, setMsgDate] = useState("");
+  const [msgBody, setMsgBody] = useState("");
+  const [msgSending, setMsgSending] = useState(false);
+  const [msgFeedback, setMsgFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
+
+  const mosaicRef = useRef<HTMLDivElement | null>(null);
+  const todayKey = new Date().toISOString().slice(0, 10);
+
+  useEffect(() => {
+    const el = mosaicRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      ([entry]) => setShowStickyNav(!entry.isIntersecting),
+      { threshold: 0.05 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [vendor?.id]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setNotFound(false);
+    setFaqs([]);
     fetch(`/api/vendors/${encodeURIComponent(vendorId)}`)
       .then(async (res) => {
         if (!res.ok) {
@@ -51,6 +156,7 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
       .then((data) => {
         if (!cancelled && data?.vendor) {
           setVendor(data.vendor);
+          setFaqs(Array.isArray(data.faqs) ? data.faqs : []);
         } else if (!cancelled && !data?.vendor) {
           setNotFound(true);
         }
@@ -66,394 +172,676 @@ export function VendorProfile({ vendorId }: { vendorId: string }) {
     };
   }, [vendorId]);
 
-  if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading vendor profile...</p>
-      </section>
+  const relatedVendors = useMemo(() => {
+    if (!vendor) return [];
+    const others = vendors.filter(
+      (item) =>
+        item.id !== vendor.id &&
+        (!item.status || item.status === "Active" || item.status.toLowerCase() === "active")
     );
+    const sameCat = others.filter((item) => item.category === vendor.category);
+    const rest = others.filter((item) => item.category !== vendor.category);
+    return [...sameCat, ...rest].slice(0, 3);
+  }, [vendor, vendors]);
+
+  if (loading) {
+    return <LoadingSkeleton label="Loading vendor profile…" rows={6} />;
   }
 
   if (notFound || !vendor) {
     return (
-      <section className="card">
-        <h1>{t("pageNotFound", locale)}</h1>
-        <Link className="btn btn-secondary" href="/vendors">
-          {t("backToVendors", locale)}
-        </Link>
-      </section>
+      <div className="vd-page">
+        <section className="card vprof-not-found">
+          <h1>{t("pageNotFound", locale)}</h1>
+          <p className="muted">This vendor profile could not be found.</p>
+          <Link className="btn btn-secondary" href="/vendors">
+            {t("backToVendors", locale)}
+          </Link>
+        </section>
+      </div>
     );
   }
 
   const isSaved = savedVendors.includes(vendor.id);
+  const isBoosted = vendor.boostStatus === "boosted";
+  const areaLabel = vendor.area?.trim() || "Addis Ababa";
+  const categoryName = localCategory(vendor.category, locale);
   const services =
-    Array.isArray(vendor.services) && vendor.services.length > 0
-      ? vendor.services
+    Array.isArray(vendor.services) && vendor.services.filter(Boolean).length > 0
+      ? vendor.services.filter(Boolean)
       : [vendor.category];
-  const gallery =
-    Array.isArray(vendor.media) && vendor.media.length > 0
-      ? vendor.media
+
+  const rawGallery =
+    Array.isArray(vendor.media) && vendor.media.filter(Boolean).length > 0
+      ? vendor.media.filter(Boolean)
       : vendorGallery(vendor.category);
-  const heroImage = gallery[0] || vendorImage(vendor.category);
-  const startingPriceText =
-    vendor.startingPriceEtb && vendor.startingPriceEtb > 0
-      ? formatETB(vendor.startingPriceEtb, locale)
-      : vendor.priceRange || "Price on request";
 
-  return (
-    <div className="page-stack">
-      <div className="breadcrumbs">
-        <Link href="/vendors">{t("vendors", locale)}</Link>
-        <span aria-hidden="true">/</span>
-        <span>{vendor.name}</span>
-      </div>
-      <div className="vendor-profile-hero card">
-        <img
-          src={heroImage}
-          alt={`${vendor.name} — ${localCategory(vendor.category, locale)}`}
-          onError={(event) => {
-            event.currentTarget.src = "/images/vendor-generic-1.svg";
-          }}
-        />
-        <div>
-          <p className="eyebrow">
-            {localCategory(vendor.category, locale)}
-            {vendor.verified && (
-              <span style={{ marginLeft: "8px", color: "#059669", display: "inline-flex", alignItems: "center", gap: "3px" }}>
-                <ShieldCheck size={13} aria-hidden="true" /> Verified
-              </span>
-            )}
-          </p>
-          <h1>{vendor.name}</h1>
-          <p>{vendor.description || "Event service provider in Addis Ababa."}</p>
-          <div className="vendor-card-facts">
-            <span>
-              <MapPin size={14} aria-hidden="true" /> {vendor.area || "Addis Ababa"}
-            </span>
-            <span>
-              {t("startingAt", locale)} <strong>{startingPriceText}</strong>
-            </span>
-          </div>
-          <div className="hero-actions">
-            <Link className="btn btn-primary" href={`/inquiries/new?vendor=${vendor.id}`}>
-              {t("sendInquiry", locale)}
-            </Link>
-            <button
-              className="btn btn-secondary"
-              type="button"
-              aria-pressed={isSaved}
-              onClick={() => toggleSaved(vendor.id)}
-            >
-              {t(isSaved ? "removeSaved" : "saveVendor", locale)}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="vendor-profile-grid">
-        <section className="card">
-          <h2>{t("services", locale)}</h2>
-          <div className="tag-list">
-            {services.map((service) => (
-              <span className="tag" key={service}>
-                {service}
-              </span>
-            ))}
-          </div>
-          <h2 className="mt-6">{t("serviceAreasLabel", locale)}</h2>
-          <p>{vendor.area || "Addis Ababa"} · Addis Ababa</p>
-          <h2>{t("gallery", locale)}</h2>
-          <div className="vendor-gallery">
-            {gallery.map((image, index) => (
-              <img
-                key={`${image}-${index}`}
-                src={image}
-                alt={`${vendor.name} photo ${index + 1}`}
-                loading="lazy"
-                onError={(event) => {
-                  event.currentTarget.src = "/images/vendor-generic-1.svg";
-                }}
-              />
-            ))}
-          </div>
-          {Array.isArray(vendor.videos) && vendor.videos.length > 0 && (
-            <>
-              <h2 className="mt-6">{t("videoLink", locale)}</h2>
-              <ul>
-                {vendor.videos.map((video, index) => (
-                  <li key={`${video}-${index}`}>
-                    <a href={video} target="_blank" rel="noreferrer">
-                      {t("videoLink", locale)} {formatNumber(index + 1, locale)}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-        <aside className="card">
-          <h2>{t("contactInfo", locale)}</h2>
-          {vendor.phone || vendor.email ? (
-            <div style={{ display: "grid", gap: "8px", marginBottom: "14px" }}>
-              {vendor.phone && (
-                <p style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
-                  <Phone size={15} aria-hidden="true" />
-                  <span>{vendor.phone}</span>
-                </p>
-              )}
-              {vendor.email && (
-                <p style={{ display: "flex", alignItems: "center", gap: "6px", margin: 0 }}>
-                  <Mail size={15} aria-hidden="true" />
-                  <span>{vendor.email}</span>
-                </p>
-              )}
-            </div>
-          ) : (
-            <p className="muted">Send an inquiry to connect directly with {vendor.name}.</p>
-          )}
-          <Link className="btn btn-primary full-width" href={`/inquiries/new?vendor=${vendor.id}`}>
-            {t("sendInquiry", locale)}
-          </Link>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-export function InquiryRequest() {
-  const { locale } = useDemo();
-  const { account } = useSession();
-  const params = useSearchParams();
-  const router = useRouter();
-  const initialVendor = params.get("vendor") || "";
-  const [vendors, setVendors] = useState<ServerVendor[]>([]);
-  const [vendorsLoading, setVendorsLoading] = useState(true);
-  const [selected, setSelected] = useState<string[]>(initialVendor ? [initialVendor] : []);
-  const [customer, setCustomer] = useState(account?.name || "");
-  const [eventDate, setEventDate] = useState("");
-  const [detail, setDetail] = useState("");
-  const [status, setStatus] = useState<FormStatus>("idle");
-  const [message, setMessage] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    if (account?.name && !customer) {
-      setCustomer(account.name);
+  const uniqueGallery: string[] = [];
+  const seenUrls = new Set<string>();
+  for (const url of rawGallery) {
+    if (url && !seenUrls.has(url)) {
+      seenUrls.add(url);
+      uniqueGallery.push(url);
     }
-  }, [account?.name, customer]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/vendors?limit=100")
-      .then((res) => (res.ok ? res.json() : { vendors: [] }))
-      .then((data) => {
-        if (!cancelled) {
-          setVendors(Array.isArray(data.vendors) ? data.vendors : []);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setVendorsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  function toggle(vendorId: string) {
-    setSelected((current) =>
-      current.includes(vendorId) ? current.filter((id) => id !== vendorId) : [...current, vendorId]
-    );
   }
+  const mosaicUrls = uniqueGallery.slice(0, 5);
+  const gallerySections: GallerySection[] = [
+    {
+      id: "vendor-portfolio",
+      title: vendor.name,
+      subtitle: `${categoryName} · ${areaLabel}`,
+      photos: uniqueGallery,
+    },
+  ];
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const next: Record<string, string> = {};
-    if (!customer.trim()) next.customer = t("nameRequired", locale);
-    if (!eventDate) next.date = t("dateRequired", locale);
-    else if (eventDate < new Date().toISOString().slice(0, 10)) next.date = t("futureDate", locale);
-    if (!selected.length) next.vendors = t("chooseVendorError", locale);
-    if (!detail.trim()) next.detail = t("messageRequired", locale);
-    setErrors(next);
-    if (Object.keys(next).length) {
-      setStatus("error");
-      setMessage(t("fixFields", locale));
+  const videos = Array.isArray(vendor.videos) ? vendor.videos.filter(Boolean) : [];
+  const hasStartingPrice = Boolean(vendor.startingPriceEtb && vendor.startingPriceEtb > 0);
+  const startingPriceText = hasStartingPrice
+    ? formatETB(vendor.startingPriceEtb!, locale)
+    : vendor.priceRange || "Price on request";
+  const showPriceRangeSub = Boolean(hasStartingPrice && vendor.priceRange);
+
+  const descriptionText = vendor.description?.trim() || "";
+  const descIsLong = descriptionText.length > 260;
+  const shownDescription =
+    descIsLong && !showFullDesc ? `${descriptionText.slice(0, 260).trim()}…` : descriptionText;
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2400);
+    } catch {
+      setCopiedLink(false);
+    }
+  };
+
+  const navigateToQuote = () => {
+    const params = new URLSearchParams();
+    params.set("vendor", vendor.id);
+    if (quoteDate) params.set("date", quoteDate);
+    const noteParts = [
+      quoteService ? `Service focus: ${quoteService}` : "",
+      quoteBrief.trim(),
+    ].filter(Boolean);
+    if (noteParts.length > 0) params.set("note", noteParts.join("\n"));
+    router.push(`/inquiries/new?${params.toString()}`);
+  };
+
+  async function handleVendorFaqTap(faq: { id: string; question: string }) {
+    if (!vendor || faqSendingId) return;
+    if (sessionStatus !== "authenticated") {
+      router.push(`/login?redirect=/vendors/${vendor.id}`);
       return;
     }
 
-    setStatus("loading");
-    setMessage("");
+    setFaqSendingId(faq.id);
+    setFaqError(null);
     try {
-      const responses = await Promise.all(
-        selected.map((vendorId) =>
-          fetch("/api/vendor-inquiries", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              vendorId,
-              eventDate,
-              detail: detail.trim(),
-            }),
-          })
-        )
-      );
-
-      for (const res of responses) {
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(
-            res.status >= 500
-              ? "Unable to send inquiry right now. Please try again."
-              : data.error || "Unable to send inquiry"
-          );
-        }
-      }
-
-      setStatus("success");
-      setMessage(t("inquirySuccess", locale));
-      router.push(`/inquiries/sent?count=${selected.length}`);
+      const targetHref = await openPartnerFaqChat({
+        partnerType: "vendor",
+        partnerId: vendor.id,
+        faq,
+      });
+      router.push(targetHref);
     } catch (err) {
-      setStatus("error");
-      setMessage(
-        err instanceof TypeError
-          ? "Unable to connect. Check your internet connection and try again."
-          : err instanceof Error
-          ? err.message
-          : "Unable to send inquiry"
-      );
+      setFaqError(err instanceof Error ? err.message : "Unable to start chat");
+    } finally {
+      setFaqSendingId(null);
+    }
+  }
+
+  async function handleDirectMessage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!vendor || !msgBody.trim()) return;
+    setMsgSending(true);
+    setMsgFeedback(null);
+    try {
+      const res = await fetch("/api/vendor-inquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vendorId: vendor.id,
+          eventDate: msgDate || quoteDate || todayKey,
+          detail: msgBody.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to send message");
+      setMsgBody("");
+      setMsgDate("");
+      setMsgFeedback({
+        type: "success",
+        text: "Message sent! View replies in My Inquiries.",
+      });
+    } catch (err) {
+      setMsgFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to send message",
+      });
+    } finally {
+      setMsgSending(false);
     }
   }
 
   return (
-    <div className="page-stack narrow-form">
-      <Heading title={t("inquiryRequest", locale)} description={t("inquiryHelp", locale)} />
-      <FormState status={status} locale={locale} message={message}>
-        <form className="card form-card" onSubmit={submit} noValidate>
-          <div className="form-grid-2col">
-            <div>
-              <label className="label" htmlFor="inquiry-customer">
-                {t("fullName", locale)} <span aria-hidden="true">*</span>
-              </label>
-              <input
-                id="inquiry-customer"
-                className={`field ${errors.customer ? "field-error" : ""}`}
-                value={customer}
-                onChange={(e) => setCustomer(e.target.value)}
-                aria-invalid={!!errors.customer}
-                aria-describedby={errors.customer ? "inquiry-name-error" : undefined}
-              />
-              {errors.customer && (
-                <p className="field-error-text" id="inquiry-name-error">
-                  {errors.customer}
-                </p>
-              )}
+    <div className="vd-page">
+      {showStickyNav && isWeb && (
+        <nav className="vd-sticky-nav" aria-label="Vendor profile sections">
+          <div className="vd-sticky-inner">
+            <div className="vd-sticky-links">
+              <a href="#photos">Photos</a>
+              {descriptionText && <a href="#about">About</a>}
+              <a href="#services">Services</a>
+              {videos.length > 0 && <a href="#portfolio">Portfolio</a>}
+              <a href="#area">Service area</a>
+              <a href="#vendor-inquiry-box">Message</a>
             </div>
-            <div>
-              <label className="label" htmlFor="inquiry-date">
-                {t("eventDateLabel", locale)} <span aria-hidden="true">*</span>
-              </label>
-              <input
-                id="inquiry-date"
-                className={`field ${errors.date ? "field-error" : ""}`}
-                type="date"
-                min={new Date().toISOString().slice(0, 10)}
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                aria-invalid={!!errors.date}
-                aria-describedby={errors.date ? "inquiry-date-error" : undefined}
-              />
-              {errors.date && (
-                <p className="field-error-text" id="inquiry-date-error">
-                  {errors.date}
-                </p>
-              )}
+            <div className="vd-sticky-cta">
+              <div className="vd-sticky-price">
+                <strong>{startingPriceText}</strong>
+                <span>{hasStartingPrice ? "starting" : "custom quote"}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary vprof-sticky-btn"
+                onClick={navigateToQuote}
+              >
+                Request Quote
+              </button>
             </div>
           </div>
-          <fieldset className="vendor-choice-fieldset">
-            <legend>
-              {t("chooseVendors", locale)} <span aria-hidden="true">*</span>
-            </legend>
-            <p className="field-help">{t("chooseVendorsHelp", locale)}</p>
-            {vendorsLoading ? (
-              <p className="muted">Loading vendors...</p>
-            ) : vendors.length === 0 ? (
-              <p className="muted">No active vendors available right now.</p>
-            ) : (
-              <div className="checkbox-grid">
-                {vendors.map((vendor) => (
-                  <label className="checkbox-card" key={vendor.id}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(vendor.id)}
-                      onChange={() => toggle(vendor.id)}
-                    />
-                    <span>
-                      <strong>{vendor.name}</strong>
-                      <small>
-                        {localCategory(vendor.category, locale)} · {vendor.area || "Addis Ababa"}
-                      </small>
+        </nav>
+      )}
+
+      <div className="vd-breadcrumbs">
+        <Link href="/vendors">{t("vendors", locale)}</Link>
+        <span aria-hidden="true">/</span>
+        <Link href={`/vendors?category=${encodeURIComponent(vendor.category)}`}>
+          {categoryName}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span>{vendor.name}</span>
+      </div>
+
+      <header className="vd-title-row">
+        <h1>{vendor.name}</h1>
+        <div className="vd-title-actions">
+          <button type="button" className="vd-ghost-btn" onClick={handleShare}>
+            {copiedLink ? <Check size={15} aria-hidden="true" /> : <Share size={15} aria-hidden="true" />}
+            {copiedLink ? "Copied" : "Share"}
+          </button>
+          <button
+            type="button"
+            className={`vd-ghost-btn ${isSaved ? "is-saved" : ""}`}
+            onClick={() => toggleSaved(vendor.id)}
+          >
+            <Heart size={15} aria-hidden="true" />
+            {isSaved ? "Saved" : "Save"}
+          </button>
+        </div>
+      </header>
+
+      <ListingPhotoMosaic
+        mosaicRef={mosaicRef}
+        photos={mosaicUrls}
+        title={vendor.name}
+        totalPhotoCount={uniqueGallery.length}
+        fallbackSrc={FALLBACK_VENDOR_IMG}
+        onOpenPhoto={(url) => {
+          setGalleryInitialUrl(url);
+          setGalleryOpen(true);
+        }}
+      />
+
+      <div className="vd-main-grid">
+        <div className="vd-editorial">
+          <section className="vd-section">
+            <div className="vd-lead-meta">
+              <h2>
+                {categoryName} in {areaLabel}, Addis Ababa
+              </h2>
+              <p className="vd-lead-specs">
+                {formatNumber(services.length, locale)} service{services.length === 1 ? "" : "s"} ·{" "}
+                {formatNumber(uniqueGallery.length, locale)} photo{uniqueGallery.length === 1 ? "" : "s"}
+                {vendor.verified ? " · Verified partner" : ""}
+              </p>
+              <div className="vd-lead-chips">
+                {isBoosted && (
+                  <span className="vd-subtle-chip">
+                    <Sparkles size={12} aria-hidden="true" />
+                    Featured partner
+                  </span>
+                )}
+                <span className="vd-subtle-chip">Direct vendor chat</span>
+                <span className="vd-subtle-chip">Custom event quotes</span>
+                <span className="vd-subtle-chip">No browsing fees</span>
+              </div>
+            </div>
+
+            <div className="vd-trust-bar">
+              <div className="vd-trust-lead">
+                <span className="vd-trust-badge" aria-hidden="true">
+                  {vendor.verified ? <ShieldCheck size={18} /> : <Sparkles size={18} />}
+                </span>
+                <div>
+                  <strong>
+                    {vendor.verified
+                      ? "Verified on Addis Gathering"
+                      : "Listed on Addis Gathering"}
+                  </strong>
+                  <span>Direct quotes &amp; protected booking workflow</span>
+                </div>
+              </div>
+              <div className="vd-trust-stat">
+                <strong>{formatNumber(services.length, locale)}</strong>
+                <span>{services.length === 1 ? "Service" : "Services"}</span>
+              </div>
+              <div className="vd-trust-stat">
+                <strong>{formatNumber(uniqueGallery.length, locale)}</strong>
+                <span>{uniqueGallery.length === 1 ? "Photo" : "Photos"}</span>
+              </div>
+              <div className="vd-trust-stat">
+                <strong>{vendor.verified ? "Verified" : "Active"}</strong>
+                <span>Partner</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="vd-section">
+            <div className="vd-highlights">
+              {vendor.verified && (
+                <div className="vd-highlight-row">
+                  <ShieldCheck size={22} className="vd-highlight-icon" aria-hidden="true" />
+                  <div>
+                    <strong>Verified partner</strong>
+                    <span>Business details reviewed by Addis Gathering.</span>
+                  </div>
+                </div>
+              )}
+              <div className="vd-highlight-row">
+                <MessageSquare size={22} className="vd-highlight-icon" aria-hidden="true" />
+                <div>
+                  <strong>Direct chat &amp; custom quotes</strong>
+                  <span>Share your event date and scope to receive tailored pricing in chat.</span>
+                </div>
+              </div>
+              <div className="vd-highlight-row">
+                <MapPin size={22} className="vd-highlight-icon" aria-hidden="true" />
+                <div>
+                  <strong>Based in {areaLabel}</strong>
+                  <span>Available for weddings, corporate events, and private celebrations in Addis Ababa.</span>
+                </div>
+              </div>
+              <div className="vd-highlight-row">
+                <FileText size={22} className="vd-highlight-icon" aria-hidden="true" />
+                <div>
+                  <strong>Protected contact unlock</strong>
+                  <span>
+                    {vendor.phone || vendor.email
+                      ? "Direct contact details are visible below."
+                      : "Phone and email unlock automatically after payment confirmation."}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {descriptionText && (
+            <section id="about" className="vd-section">
+              <h2>About {vendor.name}</h2>
+              <p className="vd-description">{shownDescription}</p>
+              {descIsLong && (
+                <button
+                  type="button"
+                  className="vd-text-btn"
+                  onClick={() => setShowFullDesc((v) => !v)}
+                >
+                  {showFullDesc ? "Show less" : "Show more"}
+                </button>
+              )}
+            </section>
+          )}
+
+          <section id="services" className="vd-section">
+            <div>
+              <h2>Services &amp; specialties</h2>
+              <p className="vd-section-sub">
+                Discuss custom bundles and add-ons directly when requesting a quote.
+              </p>
+            </div>
+            <div className="vd-amenities-grid">
+              {services.map((service) => (
+                <div className="vd-amenity-item" key={service}>
+                  {serviceIcon(service, vendor.category)}
+                  <span>{service}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {videos.length > 0 && (
+            <section id="portfolio" className="vd-section">
+              <div>
+                <h2>Portfolio &amp; videos</h2>
+                <p className="vd-section-sub">Watch reels and past event highlights.</p>
+              </div>
+              <div className="vprof-video-grid">
+                {videos.map((video, index) => (
+                  <a
+                    key={`${video}-${index}`}
+                    href={video}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="vprof-video-card"
+                  >
+                    <span className="vprof-video-icon" aria-hidden="true">
+                      <PlayCircle size={20} />
                     </span>
-                  </label>
+                    <span className="vprof-video-copy">
+                      <strong>
+                        {t("videoLink", locale)} {formatNumber(index + 1, locale)}
+                      </strong>
+                      <span>{videoHostLabel(video)}</span>
+                    </span>
+                    <ExternalLink size={15} className="vprof-video-ext" aria-hidden="true" />
+                  </a>
                 ))}
               </div>
-            )}
-            {errors.vendors && (
-              <p className="field-error-text" role="alert">
-                {errors.vendors}
-              </p>
-            )}
-          </fieldset>
-          <label className="label" htmlFor="inquiry-detail">
-            {t("requestDetails", locale)} <span aria-hidden="true">*</span>
-          </label>
-          <textarea
-            id="inquiry-detail"
-            className={`field textarea ${errors.detail ? "field-error" : ""}`}
-            value={detail}
-            onChange={(e) => setDetail(e.target.value)}
-            placeholder={t("inquiryPlaceholder", locale)}
-            aria-invalid={!!errors.detail}
-            aria-describedby={errors.detail ? "inquiry-detail-error" : undefined}
-          />
-          {errors.detail && (
-            <p className="field-error-text" id="inquiry-detail-error">
-              {errors.detail}
-            </p>
+            </section>
           )}
-          <div className="form-actions">
-            <Link className="btn btn-secondary" href="/vendors">
-              {t("cancel", locale)}
-            </Link>
-            <button className="btn btn-primary" type="submit" disabled={status === "loading"}>
-              {t("sendInquiry", locale)} <ArrowRight size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
-      </FormState>
-    </div>
-  );
-}
 
-export function InquirySent() {
-  const { locale } = useDemo();
-  const params = useSearchParams();
-  const count = Number(params.get("count") || "1");
-  return (
-    <section className="card success-panel">
-      <CheckCircle2 size={34} aria-hidden="true" />
-      <p className="eyebrow">{t("inquirySentTitle", locale)}</p>
-      <h1>{t("inquirySentTitle", locale)}</h1>
-      <p>
-        {formatNumber(count, locale)} {t(count === 1 ? "vendor" : "vendors", locale)} ·{" "}
-        {t("inquirySentText", locale)}
-      </p>
-      <div className="form-actions">
-        <Link className="btn btn-primary" href="/my-inquiries">
-          {t("myInquiries", locale)}
-        </Link>
-        <Link className="btn btn-secondary" href="/vendors">
-          {t("backToVendors", locale)}
-        </Link>
+          <section id="area" className="vd-section">
+            <h2>{t("serviceAreasLabel", locale)}</h2>
+            <div className="vd-location-card">
+              <div className="vd-location-info">
+                <span className="vd-location-pin" aria-hidden="true">
+                  <MapPin size={22} />
+                </span>
+                <div>
+                  <strong style={{ display: "block", fontSize: "15.5px", color: "var(--ink)" }}>
+                    {areaLabel}, Addis Ababa
+                  </strong>
+                  <span style={{ fontSize: "13px", color: "var(--muted)" }}>
+                    Serves events across Addis Ababa. Confirm travel logistics in chat for out-of-city venues.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="vd-section">
+            <h2>Things to know</h2>
+            <div className="vd-things-grid">
+              <div className="vd-thing-col">
+                <h3>
+                  <FileText size={16} aria-hidden="true" />
+                  Quotes &amp; payment
+                </h3>
+                <p>
+                  Discuss scope and receive formal quotes inside your Addis Gathering chat thread.
+                </p>
+                <span>Pay securely via Telebirr or bank transfer once agreed.</span>
+              </div>
+              <div className="vd-thing-col">
+                <h3>
+                  <Phone size={16} aria-hidden="true" />
+                  Direct contact
+                </h3>
+                {vendor.phone || vendor.email ? (
+                  <div className="vprof-contact-list">
+                    {vendor.phone && (
+                      <span className="vprof-contact-item">
+                        <Phone size={13} aria-hidden="true" /> {vendor.phone}
+                      </span>
+                    )}
+                    {vendor.email && (
+                      <span className="vprof-contact-item">
+                        <Mail size={13} aria-hidden="true" /> {vendor.email}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <p>
+                    Direct contact unlocks automatically after payment confirmation. Message{" "}
+                    {vendor.name} on Addis Gathering to discuss scope, dates, and pricing.
+                  </p>
+                )}
+              </div>
+              <div className="vd-thing-col">
+                <h3>
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  Verification &amp; support
+                </h3>
+                <p>
+                  {vendor.verified ? (
+                    <span className="vprof-verified-inline">
+                      <ShieldCheck size={14} aria-hidden="true" /> Verified Addis Gathering partner
+                    </span>
+                  ) : (
+                    "Active Addis Gathering vendor partner."
+                  )}
+                </p>
+                <span>Keep conversations and receipts in chat for smooth event coordination.</span>
+              </div>
+            </div>
+          </section>
+
+          <section id="vendor-inquiry-box" className="vd-section">
+            <div>
+              <h2>Ask {vendor.name} a question</h2>
+              <p className="vd-section-sub">
+                Check availability, custom packages, or delivery details before requesting a formal quote.
+              </p>
+            </div>
+
+            {faqError && (
+              <div className="error-message" role="alert">
+                {faqError}
+              </div>
+            )}
+
+            {isWeb && faqs.length > 0 && (
+              <ChatFaqChips
+                faqs={faqs}
+                label="Quick answers — tap for an instant reply in chat"
+                disabled={Boolean(faqSendingId)}
+                loadingId={faqSendingId}
+                onSelect={handleVendorFaqTap}
+              />
+            )}
+
+            {sessionStatus !== "authenticated" ? (
+              <div>
+                <Link className="btn btn-secondary" href={`/login?redirect=/vendors/${vendor.id}`}>
+                  <MessageSquare size={15} aria-hidden="true" />
+                  Sign in to message {vendor.name}
+                </Link>
+              </div>
+            ) : (
+              <form className="vprof-inline-form" onSubmit={handleDirectMessage}>
+                {msgFeedback && (
+                  <div className={msgFeedback.type === "error" ? "conflict-alert" : "success-message"}>
+                    {msgFeedback.text}{" "}
+                    {msgFeedback.type === "success" && (
+                      <Link className="text-link" href="/my-inquiries">
+                        Go to My Inquiries
+                      </Link>
+                    )}
+                  </div>
+                )}
+                <div>
+                  <label className="label" htmlFor="vprof-msg-date">
+                    Event date
+                  </label>
+                  <input
+                    id="vprof-msg-date"
+                    type="date"
+                    className="field"
+                    min={todayKey}
+                    value={msgDate || quoteDate}
+                    onChange={(e) => setMsgDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="label" htmlFor="vprof-msg-body">
+                    Message
+                  </label>
+                  <textarea
+                    id="vprof-msg-body"
+                    className="field textarea"
+                    value={msgBody}
+                    onChange={(e) => setMsgBody(e.target.value)}
+                    placeholder={`Hi ${vendor.name}, we're planning an event and would love to check availability…`}
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn btn-secondary vprof-submit-btn"
+                  disabled={msgSending || !msgBody.trim()}
+                >
+                  {msgSending ? "Sending…" : "Send Message"}
+                </button>
+              </form>
+            )}
+          </section>
+
+          {relatedVendors.length > 0 && (
+            <section className="vd-section">
+              <h2>More event vendors</h2>
+              <div className="vendor-suggestions">
+                {relatedVendors.map((item) => (
+                  <Link className="suggested-vendor" key={item.id} href={`/vendors/${item.id}`}>
+                    <span className="avatar-dot">{item.name.charAt(0)}</span>
+                    <span>
+                      <strong>{item.name}</strong>
+                      <small>
+                        {localCategory(item.category, locale)} · {item.area || "Addis Ababa"}
+                      </small>
+                    </span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <aside className="vd-booking-wrap" aria-label="Request a quote">
+          {(vendor.verified || isBoosted) && (
+            <div className="vd-demand-pill">
+              {isBoosted ? (
+                <Sparkles size={15} aria-hidden="true" />
+              ) : (
+                <ShieldCheck size={15} aria-hidden="true" />
+              )}
+              {isBoosted
+                ? "Featured partner · Direct quotes"
+                : "Verified partner · Direct quotes"}
+            </div>
+          )}
+
+          <div className="vd-booking-card">
+            <div className="vd-booking-price">
+              <strong>{startingPriceText}</strong>
+              {hasStartingPrice && <span>starting</span>}
+            </div>
+            {showPriceRangeSub && <p className="vprof-price-sub">{vendor.priceRange}</p>}
+
+            <div className="vd-input-box">
+              <div className="vd-input-row-single">
+                <div className="vd-input-cell">
+                  <label htmlFor="vprof-quote-date">Event Date</label>
+                  <input
+                    id="vprof-quote-date"
+                    type="date"
+                    min={todayKey}
+                    value={quoteDate}
+                    onChange={(e) => setQuoteDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="vd-input-row-single">
+                <div className="vd-input-cell">
+                  <label htmlFor="vprof-quote-service">Service Focus</label>
+                  <select
+                    id="vprof-quote-service"
+                    value={quoteService}
+                    onChange={(e) => setQuoteService(e.target.value)}
+                  >
+                    <option value="">Full package / General</option>
+                    {services.map((service) => (
+                      <option key={service} value={service}>
+                        {service}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="vd-input-cell">
+                <label htmlFor="vprof-quote-brief">Quick Brief</label>
+                <input
+                  id="vprof-quote-brief"
+                  type="text"
+                  className="vprof-quick-note"
+                  placeholder="Guest count, venue, or vibe…"
+                  value={quoteBrief}
+                  onChange={(e) => setQuoteBrief(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-primary vd-booking-cta"
+              onClick={navigateToQuote}
+            >
+              Request Quote
+            </button>
+
+            <p className="vd-booking-reassurance">
+              You won&apos;t be charged yet · Free quote. Final quote depends on event duration,
+              guest count, equipment setup, and location.
+            </p>
+
+            <div className="vd-breakdown">
+              <div className="vd-breakdown-row">
+                <span>Category</span>
+                <strong>{categoryName}</strong>
+              </div>
+              <div className="vd-breakdown-row">
+                <span>Base area</span>
+                <strong>{areaLabel}</strong>
+              </div>
+              <div className="vd-breakdown-row is-total">
+                <span>Starting price</span>
+                <strong>{startingPriceText}</strong>
+              </div>
+            </div>
+
+            <a
+              className="btn btn-secondary vd-booking-cta vprof-ask-btn"
+              href="#vendor-inquiry-box"
+            >
+              <MessageSquare size={15} aria-hidden="true" />
+              Ask a Question
+            </a>
+          </div>
+        </aside>
       </div>
-    </section>
+
+      {galleryOpen && (
+        <VenueGalleryModal
+          venueName={vendor.name}
+          sections={gallerySections}
+          initialPhotoUrl={galleryInitialUrl}
+          fallbackSrc={FALLBACK_VENDOR_IMG}
+          onClose={() => setGalleryOpen(false)}
+        />
+      )}
+    </div>
   );
 }

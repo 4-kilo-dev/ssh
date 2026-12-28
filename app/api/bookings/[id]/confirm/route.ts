@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { confirmBooking } from "@/lib/services/booking-service";
 import { createNotification } from "@/lib/services/notification-service";
@@ -28,16 +29,6 @@ export async function POST(
     });
     return NextResponse.json(updated, { status: 200 });
   } catch (err: any) {
-    const msg = err.message || "Failed to confirm booking";
-    if (msg.includes("not found")) {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    if (msg.includes("authorized") || msg.includes("Forbidden") || msg.includes("owner")) {
-      return NextResponse.json({ error: msg }, { status: 403 });
-    }
-    if (msg.includes("cancelled")) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return apiErrorResponse(err, "Failed to confirm booking");
   }
 }

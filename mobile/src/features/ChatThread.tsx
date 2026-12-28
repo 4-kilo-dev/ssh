@@ -1,3 +1,4 @@
+import { Attachment } from "@/features/Attachment";
 import { useState } from "react";
 import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,15 +17,21 @@ import { formatChatTime } from "@/utils/format";
 export function ChatThread({
   messages,
   myId,
+  onTyping,
   initialDraft = "",
   hint,
+  moderationWarning,
+  isManagerRole,
   sending,
   onSend,
 }: {
   messages: Message[];
   myId: string | undefined;
+  onTyping?: (typing: boolean) => void;
   initialDraft?: string;
   hint?: string;
+  moderationWarning?: string | null;
+  isManagerRole?: boolean;
   sending?: boolean;
   /** Return false to keep the draft (e.g. when sending failed). */
   onSend: (text: string) => Promise<boolean> | boolean;
@@ -37,6 +44,7 @@ export function ChatThread({
   const submit = async () => {
     const text = draft.trim();
     if (!text || sending) return;
+    onTyping?.(false);
     setDraft("");
     const ok = await onSend(text);
     if (!ok) setDraft(text);
@@ -68,6 +76,24 @@ export function ChatThread({
             <View style={[styles.bubbleRow, mine ? styles.right : styles.left]}>
               <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
                 <Text color={mine ? colors.white : colors.ink}>{item.content}</Text>
+                <Attachment url={item.attachmentUrl} />
+                {item.quotedTotalEtb ? (
+                  <Text variant="caption" color={mine ? colors.tealSoft : colors.teal} style={styles.time}>
+                    Quote: ETB {item.quotedTotalEtb.toLocaleString()}
+                    {item.quotedDepositEtb ? ` · Dep ETB ${item.quotedDepositEtb.toLocaleString()}` : ""}
+                  </Text>
+                ) : null}
+                {item.moderationFlagged ? (
+                  <Text
+                    variant="caption"
+                    color={mine ? colors.warningBg : colors.warning}
+                    style={styles.time}
+                  >
+                    {isManagerRole
+                      ? "Partner notice: Off-platform contact violates partner agreement."
+                      : "Safety notice: Yabota is not liable for off-platform payments."}
+                  </Text>
+                ) : null}
                 <Text variant="caption" color={mine ? colors.tealSoft : colors.muted} style={styles.time}>
                   {formatChatTime(item.createdAt, locale)}
                 </Text>
@@ -76,10 +102,26 @@ export function ChatThread({
           );
         }}
       />
+      {moderationWarning ? (
+        <View
+          style={{
+            backgroundColor: colors.warningBg,
+            paddingHorizontal: space.md,
+            paddingVertical: space.xs,
+          }}
+        >
+          <Text variant="caption" color={colors.warning}>
+            {moderationWarning}
+          </Text>
+        </View>
+      ) : null}
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, space.sm) }]}>
         <TextInput
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={(value) => {
+            setDraft(value);
+            onTyping?.(!!value.trim());
+          }}
           placeholder={t("typeMessage")}
           placeholderTextColor={colors.muted}
           style={styles.input}
@@ -113,9 +155,19 @@ const styles = StyleSheet.create({
   bubbleRow: { flexDirection: "row" },
   left: { justifyContent: "flex-start" },
   right: { justifyContent: "flex-end" },
-  bubble: { maxWidth: "80%", paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.lg },
+  bubble: {
+    maxWidth: "80%",
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.lg,
+  },
   mine: { backgroundColor: colors.teal, borderBottomRightRadius: 4 },
-  theirs: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 4 },
+  theirs: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderBottomLeftRadius: 4,
+  },
   time: { marginTop: 2, alignSelf: "flex-end", fontSize: 11 },
   composer: {
     flexDirection: "row",

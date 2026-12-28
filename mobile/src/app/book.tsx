@@ -1,12 +1,28 @@
+import { paymentApi } from "@/api/endpoints";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { customerApi, etb } from "@/api/customer";
 import { keys, useVenueCalendar } from "@/api/queries";
 import type { DayPartKey } from "@/api/types";
-import { bestHall, dayHasFreeTime, findDay, firstFreeDate, freeHallIds, stripDays } from "@/features/availability";
+import {
+  bestHall,
+  dayHasFreeTime,
+  findDay,
+  firstFreeDate,
+  freeHallIds,
+  stripDays,
+} from "@/features/availability";
 import { SheetHeader } from "@/features/SheetHeader";
 import { useAfterSignIn } from "@/features/useAfterSignIn";
 import { useT } from "@/i18n";
@@ -28,20 +44,31 @@ const pad = (h: number) => `${String(h).padStart(2, "0")}:00`;
  * best-fitting hall), so most people only tap "Send request".
  */
 export default function BookSheet() {
-  const params = useLocalSearchParams<{ venueId: string; date?: string; guests?: string }>();
+  const params = useLocalSearchParams<{
+    venueId: string;
+    date?: string;
+    guests?: string;
+    hallId?: string;
+    part?: DayPartKey;
+    inquiryConversationId?: string;
+  }>();
   const venueId = params.venueId;
   const t = useT();
   const errorMessage = useErrorMessage();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const venueQ = useQuery({ queryKey: keys.venue(venueId), queryFn: () => customerApi.venue(venueId), enabled: Boolean(venueId) });
+  const venueQ = useQuery({
+    queryKey: keys.venue(venueId),
+    queryFn: () => customerApi.venue(venueId),
+    enabled: Boolean(venueId),
+  });
   const [windowStart, setWindowStart] = useState(params.date || todayAddis());
   const calendarQ = useVenueCalendar(venueId, windowStart, addDays(windowStart, 29));
 
   const [date, setDate] = useState<string | null>(params.date || null);
-  const [part, setPart] = useState<DayPartKey>("fullDay");
+  const [part, setPart] = useState<DayPartKey>(params.part ?? "fullDay");
   const [guestsText, setGuestsText] = useState(params.guests || "");
-  const [hallId, setHallId] = useState<string | null>(null);
+  const [hallId, setHallId] = useState<string | null>(params.hallId ?? null);
   const [notes, setNotes] = useState("");
   const [packageId, setPackageId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,25 +84,52 @@ export default function BookSheet() {
   const halls = venueQ.data?.halls ?? [];
   const day = findDay(calendarQ.data, date);
   const isPartFree = (p: DayPartKey) => freeHallIds(day, p).length > 0;
-  const activePart: DayPartKey = isPartFree(part) ? part : DAY_PARTS.find((p) => isPartFree(p.key))?.key ?? part;
+  const activePart: DayPartKey = isPartFree(part)
+    ? part
+    : (DAY_PARTS.find((p) => isPartFree(p.key))?.key ?? part);
   const freeIds = freeHallIds(day, activePart);
   const guests = Math.max(0, parseInt(guestsText.replace(/\D/g, ""), 10) || 0);
   const chosenHall =
-    (hallId && freeIds.includes(hallId) ? halls.find((h) => h.id === hallId) : null) ?? bestHall(halls, freeIds, guests);
+    (hallId && freeIds.includes(hallId) ? halls.find((h) => h.id === hallId) : null) ??
+    bestHall(halls, freeIds, guests);
   const freeHalls = halls.filter((h) => freeIds.includes(h.id));
   const biggestFree = freeHalls.reduce((m, h) => Math.max(m, h.capacity), 0);
   const tooSmall = Boolean(chosenHall && guests > chosenHall.capacity);
   const partDef = DAY_PARTS.find((p) => p.key === activePart)!;
-  const packages = (venueQ.data?.packages ?? []).filter((p) => p.isActive && (!p.hallId || p.hallId === chosenHall?.id));
+  const packages = (venueQ.data?.packages ?? []).filter(
+    (p) => p.isActive && (!p.hallId || p.hallId === chosenHall?.id),
+  );
   const selectedPackage = packages.find((p) => p.id === packageId);
-  const packageGuestError = selectedPackage && ((selectedPackage.minGuests != null && guests < selectedPackage.minGuests) || (selectedPackage.maxGuests != null && guests > selectedPackage.maxGuests));
+  const packageGuestError =
+    selectedPackage &&
+    ((selectedPackage.minGuests != null && guests < selectedPackage.minGuests) ||
+      (selectedPackage.maxGuests != null && guests > selectedPackage.maxGuests));
   const venue = venueQ.data?.venue;
-  const hallPrice = activePart === "morning" ? chosenHall?.morningPriceEtb ?? chosenHall?.pricePerDayEtb : activePart === "evening" ? chosenHall?.eveningPriceEtb ?? chosenHall?.pricePerDayEtb : chosenHall?.pricePerDayEtb;
-  const subtotal = selectedPackage ? selectedPackage.priceEtb * (selectedPackage.pricingModel === "per_guest" ? Math.max(1, guests) : 1) : hallPrice || venue?.startingPriceEtb || 0;
-  const deposit = venue?.depositType === "fixed" ? Math.min(subtotal, Math.max(0, venue.depositValue ?? 0)) : Math.round(subtotal * Math.min(100, Math.max(0, venue?.depositValue ?? 0)) / 100);
+  const hallPrice =
+    activePart === "morning"
+      ? (chosenHall?.morningPriceEtb ?? chosenHall?.pricePerDayEtb)
+      : activePart === "evening"
+        ? (chosenHall?.eveningPriceEtb ?? chosenHall?.pricePerDayEtb)
+        : chosenHall?.pricePerDayEtb;
+  const subtotal = selectedPackage
+    ? selectedPackage.priceEtb * (selectedPackage.pricingModel === "per_guest" ? Math.max(1, guests) : 1)
+    : hallPrice || venue?.startingPriceEtb || 0;
+  const deposit =
+    venue?.depositType === "fixed"
+      ? Math.min(subtotal, Math.max(0, venue.depositValue ?? 0))
+      : Math.round((subtotal * Math.min(100, Math.max(0, venue?.depositValue ?? 0))) / 100);
 
   const mutation = useMutation({
-    mutationFn: customerApi.book,
+    mutationFn: async (input: Parameters<typeof customerApi.book>[0]) => {
+      if (!params.inquiryConversationId) return customerApi.book(input);
+      const result = await paymentApi.checkoutHold({
+        ...input,
+        partnerType: "venue",
+        inquiryConversationId: params.inquiryConversationId,
+      });
+      if (!result.booking) throw Error("Checkout did not return a booking.");
+      return result.booking;
+    },
     onSuccess: (booking) => {
       queryClient.invalidateQueries({ queryKey: keys.bookings });
       queryClient.invalidateQueries({ queryKey: keys.calendarAll(venueId) });
@@ -121,7 +175,8 @@ export default function BookSheet() {
   const sendWhenSignedIn = useAfterSignIn(send);
 
   if (venueQ.isPending || calendarQ.isPending) return <LoadingView />;
-  if (venueQ.isError || !venueQ.data) return <ErrorView error={venueQ.error} onRetry={() => venueQ.refetch()} />;
+  if (venueQ.isError || !venueQ.data)
+    return <ErrorView error={venueQ.error} onRetry={() => venueQ.refetch()} />;
   if (calendarQ.isError || !calendarQ.data)
     return <ErrorView error={calendarQ.error} onRetry={() => calendarQ.refetch()} />;
 
@@ -145,9 +200,26 @@ export default function BookSheet() {
           }}
         />
         <View style={[styles.block, layout.row, { marginTop: space.sm }]}>
-          <Button title="Earlier" compact variant="secondary" disabled={windowStart <= todayAddis()} onPress={() => setWindowStart(addDays(windowStart, -30) < todayAddis() ? todayAddis() : addDays(windowStart, -30))} />
-          <Text style={layout.flex} center>{windowStart}</Text>
-          <Button title="Later" compact variant="secondary" onPress={() => setWindowStart(addDays(windowStart, 30))} />
+          <Button
+            title="Earlier"
+            compact
+            variant="secondary"
+            disabled={windowStart <= todayAddis()}
+            onPress={() =>
+              setWindowStart(
+                addDays(windowStart, -30) < todayAddis() ? todayAddis() : addDays(windowStart, -30),
+              )
+            }
+          />
+          <Text style={layout.flex} center>
+            {windowStart}
+          </Text>
+          <Button
+            title="Later"
+            compact
+            variant="secondary"
+            onPress={() => setWindowStart(addDays(windowStart, 30))}
+          />
         </View>
 
         {/* Time */}
@@ -169,7 +241,11 @@ export default function BookSheet() {
                 }}
                 accessibilityRole="radio"
                 accessibilityState={{ selected, disabled: !free }}
-                style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.option,
+                  selected && styles.optionSelected,
+                  pressed && styles.pressed,
+                ]}
               >
                 <Icon
                   name={selected ? "radio-button-on" : "radio-button-off"}
@@ -190,7 +266,12 @@ export default function BookSheet() {
           {t("guests")}
         </Text>
         <View style={[styles.block, styles.stepper]}>
-          <Pressable onPress={() => changeGuests(-10)} style={styles.stepButton} accessibilityLabel="-10" hitSlop={6}>
+          <Pressable
+            onPress={() => changeGuests(-10)}
+            style={styles.stepButton}
+            accessibilityLabel="-10"
+            hitSlop={6}
+          >
             <Icon name="remove" size={22} color={colors.teal} />
           </Pressable>
           <TextInput
@@ -203,7 +284,12 @@ export default function BookSheet() {
             accessibilityLabel={t("guests")}
             maxFontSizeMultiplier={1.4}
           />
-          <Pressable onPress={() => changeGuests(10)} style={styles.stepButton} accessibilityLabel="+10" hitSlop={6}>
+          <Pressable
+            onPress={() => changeGuests(10)}
+            style={styles.stepButton}
+            accessibilityLabel="+10"
+            hitSlop={6}
+          >
             <Icon name="add" size={22} color={colors.teal} />
           </Pressable>
         </View>
@@ -227,15 +313,50 @@ export default function BookSheet() {
               ))}
             </View>
           )}
-          {tooSmall ? <Notice tone="warning">{t("tooManyGuests", { n: guests, max: biggestFree })}</Notice> : null}
+          {tooSmall ? (
+            <Notice tone="warning">{t("tooManyGuests", { n: guests, max: biggestFree })}</Notice>
+          ) : null}
         </View>
 
-        <Text variant="heading" style={styles.label}>Package and pricing</Text>
+        <Text variant="heading" style={styles.label}>
+          Package and pricing
+        </Text>
         <View style={styles.block}>
           <Chip label="Hall only" selected={!selectedPackage} onPress={() => setPackageId(null)} />
-          {packages.map((p) => <Pressable key={p.id} onPress={() => setPackageId(p.id)} accessibilityRole="radio" accessibilityState={{ selected: selectedPackage?.id === p.id }} style={[styles.option, { paddingVertical: space.md }, selectedPackage?.id === p.id && styles.optionSelected]}><View style={layout.flex}><Text variant="label">{p.name} · {etb(p.priceEtb)}{p.pricingModel === "per_guest" ? " / guest" : ""}</Text>{p.description ? <Text>{p.description}</Text> : null}{p.minGuests != null || p.maxGuests != null ? <Text variant="caption">Guests: {p.minGuests ?? 1}–{p.maxGuests ?? "no package limit"}</Text> : null}</View></Pressable>)}
-          {packageGuestError ? <Notice tone="warning">Your guest count is outside this package’s limits.</Notice> : null}
-          <Notice tone="info">{subtotal > 0 ? `Estimated total: ${etb(subtotal)}. Deposit: ${etb(deposit)}. The server confirms the final price when your request is created.` : "No price is published for this selection. Ask the venue for a quote before proceeding."}</Notice>
+          {packages.map((p) => (
+            <Pressable
+              key={p.id}
+              onPress={() => setPackageId(p.id)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: selectedPackage?.id === p.id }}
+              style={[
+                styles.option,
+                { paddingVertical: space.md },
+                selectedPackage?.id === p.id && styles.optionSelected,
+              ]}
+            >
+              <View style={layout.flex}>
+                <Text variant="label">
+                  {p.name} · {etb(p.priceEtb)}
+                  {p.pricingModel === "per_guest" ? " / guest" : ""}
+                </Text>
+                {p.description ? <Text>{p.description}</Text> : null}
+                {p.minGuests != null || p.maxGuests != null ? (
+                  <Text variant="caption">
+                    Guests: {p.minGuests ?? 1}–{p.maxGuests ?? "no package limit"}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
+          ))}
+          {packageGuestError ? (
+            <Notice tone="warning">Your guest count is outside this package’s limits.</Notice>
+          ) : null}
+          <Notice tone="info">
+            {subtotal > 0
+              ? `Estimated total: ${etb(subtotal)}. Deposit: ${etb(deposit)}. The server confirms the final price when your request is created.`
+              : "No price is published for this selection. Ask the venue for a quote before proceeding."}
+          </Notice>
         </View>
 
         {/* Notes + info */}
@@ -257,7 +378,13 @@ export default function BookSheet() {
 
       <BottomBar>
         <Button
-          title={mutation.isPending ? t("sending") : t("sendRequest")}
+          title={
+            mutation.isPending
+              ? t("sending")
+              : params.inquiryConversationId
+                ? "Start checkout"
+                : t("sendRequest")
+          }
           icon="paper-plane"
           loading={mutation.isPending}
           disabled={!chosenHall || tooSmall || Boolean(packageGuestError) || guests <= 0}

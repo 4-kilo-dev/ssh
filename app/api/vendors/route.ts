@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/auth/http-error";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { createVendor, listVendors, listVendorsByOwner } from "@/lib/services/vendor-service";
+import { CATALOG_CACHE_TAGS, withCatalogCache } from "@/lib/cache-tags";
 
 export async function POST(req: NextRequest) {
   const auth = await authenticateSession(req);
@@ -57,7 +59,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ vendor }, { status: 201 });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 400 });
+    return apiErrorResponse(err, "Failed to create vendor");
   }
 }
 
@@ -98,15 +100,43 @@ export async function GET(req: NextRequest) {
       includeAllStatuses = true;
     }
 
-    const vendors = await listVendors({
-      category,
-      area,
-      verifiedOnly: verified === "true",
-      includeAllStatuses,
-      limit,
-    });
+    const vendors = includeAllStatuses
+      ? await listVendors({
+          category,
+          area,
+          verifiedOnly: verified === "true",
+          includeAllStatuses: true,
+          limit,
+        })
+      : await withCatalogCache(
+          () =>
+            listVendors({
+              category,
+              area,
+              verifiedOnly: verified === "true",
+              includeAllStatuses: false,
+              limit,
+            }),
+          [
+            "api-vendors",
+            category || "",
+            area || "",
+            verified || "",
+            limit !== undefined ? String(limit) : "",
+          ],
+          [CATALOG_CACHE_TAGS.vendors],
+          60
+        );
 
-    return NextResponse.json({ vendors });
+    const publicVendors = vendors.map((vendor) => ({ ...vendor, phone: null, email: null }));
+    return NextResponse.json(
+      { vendors: publicVendors },
+      {
+        headers: includeAllStatuses
+          ? { "Cache-Control": "private, no-store" }
+          : { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" },
+      }
+    );
   } catch (err: any) {
     console.error("[/api/vendors]", err);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });

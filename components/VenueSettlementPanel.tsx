@@ -1,20 +1,28 @@
 "use client";
 
+import "@/app/styles/manager-bento.css";
 import React, { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
-  Landmark,
-  Plus,
-  Sparkles,
-  Trash2,
+  Coins,
+  RefreshCw,
   Wallet,
   XCircle,
 } from "lucide-react";
+import { ReceiptPreviewLink } from "@/components/ReceiptPreviewLink";
+import { formatEtbAmount } from "@/lib/format";
+import { uploadReceiptFile, verifyPaymentTransfer } from "@/lib/client-payments";
+import {
+  VenueCreditLedgerSection,
+  VenuePlatformPaymentForm,
+  VenueReceivingAccountsSection,
+} from "@/components/manager/VenueSettlementSections";
 
 interface VenueSettlementPanelProps {
   venueId: string;
   venueName: string;
-  onStatusMessage: (msg: { type: "success" | "error"; text: string }) => void;
+  onStatusMessage: (msg: { type: "success" | "error"; text: string } | null) => void;
   onBookingsChanged?: () => void;
 }
 
@@ -24,112 +32,116 @@ export function VenueSettlementPanel({
   onStatusMessage,
   onBookingsChanged,
 }: VenueSettlementPanelProps) {
-  const [payoutAccounts, setPayoutAccounts] = useState<any[]>([]);
-  const [config, setConfig] = useState<any>(null);
-  const [payouts, setPayouts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [wallet, setWallet] = useState<any | null>(null);
   const [ledger, setLedger] = useState<any[]>([]);
-  const [venuePayments, setVenuePayments] = useState<any[]>([]);
-  const [statements, setStatements] = useState<any[]>([]);
-  const [subscription, setSubscription] = useState<any>(null);
-  const [platformSettings, setPlatformSettings] = useState<any>(null);
+  const [monetizationConfig, setMonetizationConfig] = useState<any | null>(null);
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [subscription, setSubscription] = useState<any | null>(null);
+  const [platformSettings, setPlatformSettings] = useState<any | null>(null);
 
-  // Add payout account form
-  const [provider, setProvider] = useState<"cbe" | "telebirr">("cbe");
+  // Receiving account form
+  const [provider, setProvider] = useState("cbe");
+  const [bankName, setBankName] = useState("");
   const [holderName, setHolderName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
-  const [merchantCode, setMerchantCode] = useState("");
   const [savingAccount, setSavingAccount] = useState(false);
 
-  // Partner B2B payment submission (subscription / boost / fee statement)
-  const [payPurpose, setPayPurpose] = useState<
-    "annual_subscription" | "premium_boost" | "fee_statement"
-  >("annual_subscription");
-  const [targetStatementId, setTargetStatementId] = useState("");
-  const [payMethod, setPayMethod] = useState<"telebirr" | "cbe">("telebirr");
+  // Top-up / Subscription / Boost payment form
+  const [payPurpose, setPayPurpose] = useState<"credit_topup" | "annual_subscription" | "premium_boost">(
+    "credit_topup"
+  );
+  const [payMethod, setPayMethod] = useState("telebirr");
+  const [payAmountEtb, setPayAmountEtb] = useState("5000");
   const [payRef, setPayRef] = useState("");
+  const [payReceiptUrl, setPayReceiptUrl] = useState<string | null>(null);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [submittingPay, setSubmittingPay] = useState(false);
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
 
   const loadData = async () => {
+    setLoading(true);
     try {
-      const [acctRes, outRes, payRes, stmtRes, subRes, setRes] = await Promise.all([
-        fetch(`/api/venues/${venueId}/payout-accounts`),
-        fetch(`/api/venues/${venueId}/payouts`),
+      const [creditRes, acctRes, payRes, subRes, settingsRes] = await Promise.all([
+        fetch(`/api/credits?partnerType=venue&partnerId=${encodeURIComponent(venueId)}`),
+        fetch(`/api/receiving-accounts?partnerType=venue&partnerId=${encodeURIComponent(venueId)}`),
         fetch(`/api/payments?venueId=${encodeURIComponent(venueId)}`),
-        fetch("/api/fee-statements"),
         fetch("/api/subscriptions"),
         fetch("/api/admin/settlement-settings"),
       ]);
 
+      if (creditRes.ok) {
+        const c = await creditRes.json();
+        setWallet(c.wallet || null);
+        setLedger(Array.isArray(c.ledger) ? c.ledger : []);
+        setMonetizationConfig(c.config || null);
+      }
+
       if (acctRes.ok) {
-        const d = await acctRes.json();
-        setPayoutAccounts(Array.isArray(d.payoutAccounts) ? d.payoutAccounts : []);
-        setConfig(d.settlementConfig || null);
+        const a = await acctRes.json();
+        setAccounts(Array.isArray(a.accounts) ? a.accounts : []);
       }
-      if (outRes.ok) {
-        const d = await outRes.json();
-        setPayouts(Array.isArray(d.payouts) ? d.payouts : []);
-        setLedger(Array.isArray(d.commissionLedger) ? d.commissionLedger : []);
-        if (d.config) setConfig(d.config);
-      }
+
       if (payRes.ok) {
-        const d = await payRes.json();
-        setVenuePayments(Array.isArray(d.payments) ? d.payments : []);
+        const p = await payRes.json();
+        setPayments(Array.isArray(p.payments) ? p.payments : []);
       }
-      if (stmtRes.ok) {
-        const d = await stmtRes.json();
-        setStatements(
-          (Array.isArray(d.statements) ? d.statements : []).filter(
-            (s: any) => s.partnerType === "venue" && s.partnerId === venueId
-          )
-        );
-      }
+
       if (subRes.ok) {
-        const d = await subRes.json();
-        const mine = (Array.isArray(d.subscriptions) ? d.subscriptions : []).find(
-          (s: any) => s.partnerType === "venue" && s.partnerId === venueId
+        const s = await subRes.json();
+        const subs = Array.isArray(s.subscriptions) ? s.subscriptions : [];
+        setSubscription(
+          subs.find((x: any) => x.partnerType === "venue" && x.partnerId === venueId) || null
         );
-        setSubscription(mine || null);
       }
-      if (setRes.ok) {
-        const d = await setRes.json();
-        setPlatformSettings(d.settings || null);
+
+      if (settingsRes.ok) {
+        const st = await settingsRes.json();
+        setPlatformSettings(st.settings || null);
       }
-    } catch {
-      /* handled silently on initial load */
+    } catch (err: any) {
+      onStatusMessage({
+        type: "error",
+        text: err.message || "Failed to load payments and wallet data",
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (venueId) {
-      loadData();
-    }
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueId]);
 
   const handleAddAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!holderName.trim() || !accountNumber.trim()) return;
     setSavingAccount(true);
+    onStatusMessage(null);
     try {
-      const res = await fetch(`/api/venues/${venueId}/payout-accounts`, {
+      const res = await fetch("/api/receiving-accounts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          partnerType: "venue",
+          partnerId: venueId,
           provider,
+          bankName: provider === "other_bank" ? bankName.trim() || "Bank" : null,
           accountHolderName: holderName.trim(),
           accountNumber: accountNumber.trim(),
-          merchantCode: merchantCode.trim() || null,
-          isPrimary: true,
+          isPrimary: accounts.length === 0,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to add payout account");
+      if (!res.ok) throw new Error(data.error || "Failed to add receiving account");
       setHolderName("");
       setAccountNumber("");
-      setMerchantCode("");
+      setBankName("");
       onStatusMessage({
         type: "success",
-        text: "Payout account added! Yabota operations will verify it for payouts and direct transfers.",
+        text: "Receiving account saved. Customers will see it when paying you directly.",
       });
       await loadData();
     } catch (err: any) {
@@ -139,36 +151,49 @@ export function VenueSettlementPanel({
     }
   };
 
-  const handleDeleteAccount = async (accountId: string) => {
+  const handleSetPrimary = async (accountId: string) => {
     try {
-      const res = await fetch(`/api/venues/${venueId}/payout-accounts/${accountId}`, {
-        method: "DELETE",
+      const res = await fetch(`/api/receiving-accounts/${accountId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPrimary: true }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to delete payout account");
-      onStatusMessage({ type: "success", text: "Payout account removed." });
+      if (!res.ok) throw new Error(data.error || "Failed to set primary account");
+      onStatusMessage({ type: "success", text: "Primary receiving account updated." });
       await loadData();
     } catch (err: any) {
       onStatusMessage({ type: "error", text: err.message });
     }
   };
 
-  const handleVerifyDirectDeposit = async (paymentId: string, action: "approve" | "reject") => {
-    setBusyPaymentId(paymentId);
+  const handleDeleteAccount = async (accountId: string) => {
     try {
-      const res = await fetch(`/api/payments/${paymentId}/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
+      const res = await fetch(`/api/receiving-accounts/${accountId}`, { method: "DELETE" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to verify direct customer deposit");
+      if (!res.ok) throw new Error(data.error || "Failed to remove receiving account");
+      onStatusMessage({ type: "success", text: "Receiving account removed." });
+      await loadData();
+    } catch (err: any) {
+      onStatusMessage({ type: "error", text: err.message });
+    }
+  };
+
+  const handleVerifyCustomerPayment = async (paymentId: string, action: "approve" | "reject") => {
+    setBusyPaymentId(paymentId);
+    onStatusMessage(null);
+    try {
+      await verifyPaymentTransfer({
+        paymentId,
+        action,
+        rejectionReason: action === "reject" ? "Transfer not received in venue account" : undefined,
+      });
       onStatusMessage({
         type: "success",
         text:
           action === "approve"
-            ? "Customer deposit verified and booking confirmed!"
-            : "Customer deposit reference rejected.",
+            ? "Payment confirmed. Booking is held and commission deducted from your credit wallet."
+            : "Customer payment rejected and buyer notified.",
       });
       await loadData();
       onBookingsChanged?.();
@@ -179,11 +204,37 @@ export function VenueSettlementPanel({
     }
   };
 
-  const handleSubmitBillingPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!payRef.trim()) return;
-    setSubmittingPay(true);
+  const handleReceiptUpload = async (file: File) => {
+    setUploadingReceipt(true);
     try {
+      const url = await uploadReceiptFile(file);
+      setPayReceiptUrl(url);
+    } catch (err: any) {
+      onStatusMessage({ type: "error", text: err.message });
+    } finally {
+      setUploadingReceipt(false);
+    }
+  };
+
+  const handleSubmitPlatformPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payReceiptUrl) {
+      onStatusMessage({
+        type: "error",
+        text: "Upload a receipt screenshot before submitting your transfer.",
+      });
+      return;
+    }
+    setSubmittingPay(true);
+    onStatusMessage(null);
+    try {
+      const amount =
+        payPurpose === "credit_topup"
+          ? Math.max(1, Math.round(Number(payAmountEtb || 0)))
+          : payPurpose === "annual_subscription"
+            ? Number(platformSettings?.annualVenueSubscriptionEtb ?? 12000)
+            : Number(platformSettings?.premiumBoostPriceEtb ?? 2500);
+
       const res = await fetch("/api/payments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -192,16 +243,18 @@ export function VenueSettlementPanel({
           provider: payMethod,
           partnerType: "venue",
           partnerId: venueId,
-          targetReferenceId: payPurpose === "fee_statement" ? targetStatementId : undefined,
-          referenceCode: payRef.trim(),
+          amountEtb: amount,
+          referenceCode: payRef.trim() || undefined,
+          receiptImageUrl: payReceiptUrl,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to submit billing payment");
+      if (!res.ok) throw new Error(data.error || "Failed to submit payment");
       setPayRef("");
+      setPayReceiptUrl(null);
       onStatusMessage({
         type: "success",
-        text: `Reference '${data.payment.referenceCode}' submitted for Yabota verification.`,
+        text: `Reference '${data.payment.referenceCode}' submitted for Addis Gathering verification.`,
       });
       await loadData();
     } catch (err: any) {
@@ -211,345 +264,208 @@ export function VenueSettlementPanel({
     }
   };
 
-  const pendingDirectDeposits = venuePayments.filter(
-    (p) => p.collector === "venue" && p.status === "pending_verification"
+  const pendingCustomerTransfers = payments.filter(
+    (p) =>
+      p.status === "pending_verification" &&
+      (p.purpose === "booking_deposit" ||
+        p.purpose === "booking_balance" ||
+        p.purpose === "booking_full")
   );
 
-  const modeDescription =
-    config?.effectiveSettlementMode === "gateway_split"
-      ? "Gateway Split: Payments split automatically to your verified subaccount at checkout."
-      : config?.effectiveSettlementMode === "direct_to_venue"
-      ? "Direct to Venue: Customers transfer deposits directly to your verified account, and Yabota invoices commission via fee statements."
-      : "Yabota Collected & Routed: Customers pay Yabota's Telebirr/CBE account, and Yabota routes net payouts (after commission) to your verified account.";
+  const relistingFloorEtb = platformSettings?.relistingFloorEtb ?? 3000;
+  const lowThresholdEtb = platformSettings?.lowCreditThresholdEtb ?? 2500;
+  const minTopupEtb = platformSettings?.minCreditTopupEtb ?? 1000;
+  const balanceEtb = wallet?.balanceEtb ?? 0;
+  const isListedByCredit = Boolean(wallet ? wallet.isCreditListed && balanceEtb > 0 : true);
+  const topupNeededToRelist = Math.max(minTopupEtb, relistingFloorEtb - balanceEtb);
+
+  if (loading && !wallet) {
+    return (
+      <div className="card vsp-loading">
+        Loading payments, receiving accounts, and credit wallet…
+      </div>
+    );
+  }
+
+  const walletTone = !isListedByCredit
+    ? "is-danger"
+    : balanceEtb <= lowThresholdEtb
+      ? "is-warning"
+      : "";
 
   return (
-    <div className="card" style={{ padding: "24px", display: "grid", gap: "18px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
+    <div className="card venue-settlement-panel vsp-panel">
+      <div className="mgr-section-head">
         <div>
-          <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-            <Wallet size={20} style={{ color: "var(--teal)" }} />
-            Payout Accounts, Settlements &amp; Subscription — {venueName}
+          <h3 className="vsp-title">
+            <Wallet size={20} className="vsp-icon-accent" aria-hidden="true" />
+            Payments &amp; Wallet — {venueName}
           </h3>
-          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-            {modeDescription}
+          <p className="vsp-subtitle">
+            Customers transfer directly to your bank or Telebirr accounts. Commission is deducted from your credit balance when you confirm a payment.
           </p>
         </div>
-        {config && (
-          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-            <span className="pill" style={{ background: "var(--teal-soft)", color: "var(--teal-dark)", fontWeight: 700, fontSize: "11px" }}>
-              Mode: {config.effectiveSettlementMode}
-            </span>
-            <span className="pill" style={{ background: "#f1f5f9", color: "#334155", fontSize: "11px" }}>
-              Commission: {config.commissionValue}
-              {config.commissionType === "percentage" ? "%" : " ETB"} ({config.commissionBasis})
-            </span>
-          </div>
-        )}
+        <button type="button" className="btn btn-secondary vsp-btn-sm" onClick={loadData}>
+          <RefreshCw size={13} aria-hidden="true" /> Refresh
+        </button>
       </div>
 
-      {/* Direct-to-Venue Pending Customer Deposits */}
-      {pendingDirectDeposits.length > 0 && (
-        <div style={{ padding: "14px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #fde68a", display: "grid", gap: "8px" }}>
-          <strong style={{ fontSize: "13px", color: "#92400e" }}>
-            Pending Customer Transfers Paid Directly to Your Account ({pendingDirectDeposits.length})
-          </strong>
-          {pendingDirectDeposits.map((p) => (
-            <div
-              key={p.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: "8px",
-                fontSize: "12px",
-                background: "#fff",
-                padding: "8px 10px",
-                borderRadius: "6px",
-                border: "1px solid #fcd34d",
+      <section className="vsp-section" aria-label="Customer transfers to confirm">
+        <h4 className="vsp-section-title">
+          <Coins size={15} className="vsp-icon-accent" aria-hidden="true" />
+          Customer Transfers to Confirm ({pendingCustomerTransfers.length})
+        </h4>
+        {pendingCustomerTransfers.length === 0 ? (
+          <p className="vsp-empty">No pending customer transfers right now.</p>
+        ) : (
+          pendingCustomerTransfers.map((p) => {
+            const isOverdue =
+              p.verificationDueAt && new Date(p.verificationDueAt).getTime() < Date.now();
+            return (
+              <div
+                key={p.id}
+                className={`${isOverdue ? "mgr-alert-danger" : "mgr-alert-warn"} vsp-transfer-row`}
+              >
+                <div className="vsp-transfer-copy">
+                  <div className="mgr-tabular">
+                    <strong>Paid Now: {formatEtbAmount(p.amountEtb)}</strong> (
+                    {String(p.provider).toUpperCase()})
+                    {p.agreedTotalEtb ? ` · Agreed: ${formatEtbAmount(p.agreedTotalEtb)}` : ""}
+                    {" · Ref: "}
+                    <code>{p.referenceCode}</code>
+                  </div>
+                  <div className="vsp-transfer-meta">
+                    Commission on deal: {formatEtbAmount(p.platformFeeEtb || 0)}
+                    {p.customerDisputedAt ? " · Customer disputed" : ""}
+                    {isOverdue ? " · Over 24h overdue" : ""}
+                    {p.receiptImageUrl && (
+                      <>
+                        {" · "}
+                        <ReceiptPreviewLink url={p.receiptImageUrl} label="View Receipt" />
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="vsp-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary vsp-btn-xs"
+                    disabled={busyPaymentId === p.id}
+                    onClick={() => handleVerifyCustomerPayment(p.id, "approve")}
+                  >
+                    <CheckCircle2 size={12} aria-hidden="true" /> Confirm Paid
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary mgr-btn-danger vsp-btn-xs"
+                    disabled={busyPaymentId === p.id}
+                    onClick={() => handleVerifyCustomerPayment(p.id, "reject")}
+                  >
+                    <XCircle size={12} aria-hidden="true" /> Reject
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <section className={`vsp-wallet-card ${walletTone}`} aria-label="Credit wallet balance">
+        <div className="vsp-wallet-head">
+          <div>
+            <div className="vsp-wallet-eyebrow">Prepaid Commission Credit Balance</div>
+            <div className={`mgr-tabular vsp-wallet-amount ${!isListedByCredit ? "is-danger" : ""}`}>
+              {formatEtbAmount(balanceEtb)}
+            </div>
+          </div>
+
+          <div className="vsp-actions">
+            <span className={`mgr-pill ${isListedByCredit ? "is-published" : "is-draft"}`}>
+              {isListedByCredit ? "Listed & Bookable" : "Delisted — Top Up Required"}
+            </span>
+            {monetizationConfig && (
+              <span className="mgr-pill is-teal mgr-tabular">
+                Fee: {monetizationConfig.commissionValue}
+                {monetizationConfig.commissionType === "percentage" ? "%" : " ETB"}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="mgr-tabular vsp-wallet-stats">
+          <span>
+            Starter Promo: <strong>{formatEtbAmount(wallet?.promoGrantedEtb ?? 0)}</strong>
+          </span>
+          <span>
+            Top-Ups: <strong>{formatEtbAmount(wallet?.totalTopupEtb ?? 0)}</strong>
+          </span>
+          <span>
+            Commission Deducted:{" "}
+            <strong>{formatEtbAmount(wallet?.totalCommissionDeductedEtb ?? 0)}</strong>
+          </span>
+          <span>
+            Relisting Floor: <strong>{formatEtbAmount(relistingFloorEtb)}</strong>
+          </span>
+        </div>
+
+        {!isListedByCredit && (
+          <div className="mgr-alert-danger vsp-relist-banner">
+            <span className="vsp-relist-copy">
+              <AlertTriangle size={15} aria-hidden="true" />
+              Top up at least <strong>{formatEtbAmount(topupNeededToRelist)}</strong> to reach the relisting floor.
+            </span>
+            <button
+              type="button"
+              className="btn btn-primary vsp-btn-xs"
+              onClick={() => {
+                setPayPurpose("credit_topup");
+                setPayAmountEtb(String(topupNeededToRelist));
               }}
             >
-              <div>
-                <strong>ETB {Number(p.amountEtb).toLocaleString()}</strong> ({p.provider.toUpperCase()}) · Ref:{" "}
-                <code>{p.referenceCode}</code> · Commission: ETB {Number(p.platformFeeEtb).toLocaleString()}
-              </div>
-              <div style={{ display: "flex", gap: "6px" }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={busyPaymentId === p.id}
-                  onClick={() => handleVerifyDirectDeposit(p.id, "approve")}
-                  style={{ fontSize: "11px", padding: "4px 9px", display: "inline-flex", alignItems: "center", gap: "4px" }}
-                >
-                  <CheckCircle2 size={12} /> Confirm Deposit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busyPaymentId === p.id}
-                  onClick={() => handleVerifyDirectDeposit(p.id, "reject")}
-                  style={{ fontSize: "11px", padding: "4px 9px", color: "#b91c1c" }}
-                >
-                  <XCircle size={12} /> Reject
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Payout Accounts */}
-      <div style={{ display: "grid", gap: "10px" }}>
-        <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
-          <Landmark size={15} style={{ color: "var(--teal)" }} />
-          CBE &amp; Telebirr Receiving Accounts ({payoutAccounts.length})
-        </h4>
-        {payoutAccounts.length > 0 && (
-          <div style={{ display: "grid", gap: "8px" }}>
-            {payoutAccounts.map((acct) => (
-              <div
-                key={acct.id}
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "8px",
-                  border: "1px solid var(--line)",
-                  background: "var(--paper)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                  fontSize: "13px",
-                }}
-              >
-                <div>
-                  <strong>{acct.provider.toUpperCase()}</strong> · <code>{acct.accountNumber}</code> ({acct.accountHolderName})
-                  {acct.merchantCode ? ` · Merchant: ${acct.merchantCode}` : ""}
-                  <span className="pill" style={{ marginLeft: "8px", fontSize: "10px" }}>
-                    {acct.verified ? "Verified" : "Pending Verification"}
-                  </span>
-                  {acct.gatewaySubaccountId && (
-                    <span className="pill" style={{ marginLeft: "6px", fontSize: "10px", background: "var(--teal-soft)", color: "var(--teal-dark)" }}>
-                      Split: {acct.gatewayProvider || "gateway"} ({acct.gatewaySubaccountId})
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => handleDeleteAccount(acct.id)}
-                  style={{ fontSize: "11px", padding: "4px 8px", color: "#a32a2a" }}
-                >
-                  <Trash2 size={12} /> Remove
-                </button>
-              </div>
-            ))}
+              Fill Top-Up Amount
+            </button>
           </div>
         )}
+      </section>
 
-        <form
-          onSubmit={handleAddAccount}
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-            gap: "10px",
-            padding: "12px",
-            background: "var(--paper)",
-            borderRadius: "8px",
-            border: "1px solid var(--line)",
-            alignItems: "end",
-          }}
-        >
-          <div>
-            <label className="label" style={{ fontSize: "11px" }}>Method</label>
-            <select
-              className="field"
-              value={provider}
-              onChange={(e) => setProvider(e.target.value as "cbe" | "telebirr")}
-            >
-              <option value="cbe">CBE Bank Account</option>
-              <option value="telebirr">Telebirr Merchant / Wallet</option>
-            </select>
-          </div>
-          <div>
-            <label className="label" style={{ fontSize: "11px" }}>Account Holder Name *</label>
-            <input
-              className="field"
-              value={holderName}
-              onChange={(e) => setHolderName(e.target.value)}
-              placeholder="e.g. Skylight Hospitality PLC"
-              required
-            />
-          </div>
-          <div>
-            <label className="label" style={{ fontSize: "11px" }}>Account / Phone Number *</label>
-            <input
-              className="field"
-              value={accountNumber}
-              onChange={(e) => setAccountNumber(e.target.value)}
-              placeholder="e.g. 1000234567890"
-              required
-            />
-          </div>
-          <div>
-            <label className="label" style={{ fontSize: "11px" }}>Merchant Code (optional)</label>
-            <input
-              className="field"
-              value={merchantCode}
-              onChange={(e) => setMerchantCode(e.target.value)}
-              placeholder="Telebirr merchant code"
-            />
-          </div>
-          <div>
-            <button type="submit" className="btn btn-primary" disabled={savingAccount} style={{ width: "100%", fontSize: "12px" }}>
-              <Plus size={14} /> {savingAccount ? "Saving..." : "Add Payout Account"}
-            </button>
-          </div>
-        </form>
+      <div className="venue-finance-actions">
+        <VenueReceivingAccountsSection
+          accounts={accounts}
+          provider={provider}
+          setProvider={setProvider}
+          bankName={bankName}
+          setBankName={setBankName}
+          holderName={holderName}
+          setHolderName={setHolderName}
+          accountNumber={accountNumber}
+          setAccountNumber={setAccountNumber}
+          savingAccount={savingAccount}
+          onAddAccount={handleAddAccount}
+          onSetPrimary={handleSetPrimary}
+          onDeleteAccount={handleDeleteAccount}
+        />
+
+        <VenuePlatformPaymentForm
+          subscription={subscription}
+          platformSettings={platformSettings}
+          minTopupEtb={minTopupEtb}
+          payPurpose={payPurpose}
+          setPayPurpose={setPayPurpose}
+          payMethod={payMethod}
+          setPayMethod={setPayMethod}
+          payAmountEtb={payAmountEtb}
+          setPayAmountEtb={setPayAmountEtb}
+          payRef={payRef}
+          setPayRef={setPayRef}
+          payReceiptUrl={payReceiptUrl}
+          uploadingReceipt={uploadingReceipt}
+          submittingPay={submittingPay}
+          onReceiptUpload={handleReceiptUpload}
+          onSubmit={handleSubmitPlatformPayment}
+        />
       </div>
 
-      {/* Routed Payouts & Commission History */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px" }}>
-        <div style={{ padding: "12px", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--paper)" }}>
-          <h4 style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: 700 }}>
-            Routed Payouts from Yabota ({payouts.length})
-          </h4>
-          {payouts.length === 0 ? (
-            <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>No payouts queued or disbursed yet.</p>
-          ) : (
-            <div style={{ display: "grid", gap: "6px", fontSize: "12px" }}>
-              {payouts.map((po) => (
-                <div key={po.id} style={{ padding: "8px", background: "#fff", borderRadius: "6px", border: "1px solid var(--line)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "6px" }}>
-                    <strong>Net ETB {Number(po.netPayoutEtb).toLocaleString()}</strong>
-                    <span className="pill" style={{ fontSize: "10px" }}>{po.status}</span>
-                  </div>
-                  <div style={{ color: "var(--muted)", fontSize: "11px" }}>
-                    Gross ETB {Number(po.grossCollectedEtb).toLocaleString()} − Comm ETB {Number(po.commissionWithheldEtb).toLocaleString()}
-                    {po.transferReference ? ` · Ref: ${po.transferReference}` : ""}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div style={{ padding: "12px", borderRadius: "8px", border: "1px solid var(--line)", background: "var(--paper)" }}>
-          <h4 style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: 700 }}>
-            Commission Ledger ({ledger.length}) &amp; Fee Statements ({statements.length})
-          </h4>
-          {ledger.length === 0 && statements.length === 0 ? (
-            <p style={{ margin: 0, fontSize: "12px", color: "var(--muted)" }}>No commission entries yet.</p>
-          ) : (
-            <div style={{ display: "grid", gap: "6px", fontSize: "12px" }}>
-              {statements.map((st) => (
-                <div key={st.id} style={{ padding: "8px", background: "#fff", borderRadius: "6px", border: "1px solid var(--line)" }}>
-                  <strong>Statement: ETB {Number(st.totalAmountEtb).toLocaleString()}</strong> ·{" "}
-                  <span className="pill" style={{ fontSize: "10px" }}>{st.status}</span>
-                </div>
-              ))}
-              {ledger.slice(0, 5).map((cl) => (
-                <div key={cl.id} style={{ padding: "8px", background: "#fff", borderRadius: "6px", border: "1px solid var(--line)" }}>
-                  Comm: <strong>ETB {Number(cl.commissionEtb).toLocaleString()}</strong> ({cl.collectionMethod}) · {cl.status}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Annual Subscription & Optional Boost Payment */}
-      <form
-        onSubmit={handleSubmitBillingPayment}
-        style={{
-          padding: "14px",
-          borderRadius: "8px",
-          border: "1px solid var(--line)",
-          background: "var(--paper)",
-          display: "grid",
-          gap: "10px",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-          <strong style={{ fontSize: "13px", display: "flex", alignItems: "center", gap: "6px" }}>
-            <Sparkles size={15} style={{ color: "var(--teal)" }} />
-            Annual Subscription ({subscription ? subscription.status.replace(/_/g, " ") : "onboarding grace"}) &amp; Optional Boost
-          </strong>
-          {platformSettings && (
-            <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-              Yabota Telebirr: <code>{platformSettings.platformTelebirrMerchantCode}</code> · CBE:{" "}
-              <code>{platformSettings.platformCbeAccountNumber}</code>
-            </span>
-          )}
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px", alignItems: "end" }}>
-          <div>
-            <label className="label" style={{ fontSize: "11px" }}>Pay For</label>
-            <select
-              className="field"
-              value={payPurpose}
-              onChange={(e) => setPayPurpose(e.target.value as any)}
-            >
-              <option value="annual_subscription">
-                Annual Subscription (ETB {Number(platformSettings?.annualVenueSubscriptionEtb ?? 12000).toLocaleString()})
-              </option>
-              <option value="premium_boost">
-                Optional Premium Boost (ETB {Number(platformSettings?.premiumBoostPriceEtb ?? 2500).toLocaleString()})
-              </option>
-              {statements.some((s) => s.status === "open" || s.status === "overdue") && (
-                <option value="fee_statement">Open Commission Fee Statement</option>
-              )}
-            </select>
-          </div>
-          {payPurpose === "fee_statement" && (
-            <div>
-              <label className="label" style={{ fontSize: "11px" }}>Statement</label>
-              <select
-                className="field"
-                value={targetStatementId}
-                onChange={(e) => setTargetStatementId(e.target.value)}
-                required
-              >
-                <option value="">Select statement...</option>
-                {statements
-                  .filter((s) => s.status === "open" || s.status === "overdue")
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.id.slice(0, 8)} · ETB {s.totalAmountEtb - s.paidAmountEtb}
-                    </option>
-                  ))}
-              </select>
-            </div>
-          )}
-          <div>
-            <label className="label" style={{ fontSize: "11px" }}>Method</label>
-            <select
-              className="field"
-              value={payMethod}
-              onChange={(e) => setPayMethod(e.target.value as any)}
-            >
-              <option value="telebirr">Telebirr</option>
-              <option value="cbe">CBE Transfer</option>
-            </select>
-          </div>
-          <div>
-            <label className="label" style={{ fontSize: "11px" }}>Transfer Reference *</label>
-            <input
-              className="field"
-              value={payRef}
-              onChange={(e) => setPayRef(e.target.value)}
-              placeholder="e.g. FT26330..."
-              required
-            />
-          </div>
-          <div>
-            <button type="submit" className="btn btn-primary" disabled={submittingPay} style={{ width: "100%", fontSize: "12px" }}>
-              {submittingPay ? "Submitting..." : "Submit Payment Ref"}
-            </button>
-          </div>
-        </div>
-      </form>
+      <VenueCreditLedgerSection ledger={ledger} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { validateOnboardingToken, consumeOnboardingToken } from "@/lib/auth/tokens";
-import { setPassword, getAccountById } from "@/lib/services/account-service";
+import { setPassword, getAccountById, hasCredentials } from "@/lib/services/account-service";
 import {
   createSession,
   revokeAllAccountSessions,
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     }
 
     const ip = getClientIp(req);
-    const rate = checkRateLimit(`onboard:${ip}:${token.slice(0, 16)}`, ONBOARD_LIMIT, ONBOARD_WINDOW_MS);
+    const rate = await checkRateLimit(`onboard:${ip}:${token.slice(0, 16)}`, ONBOARD_LIMIT, ONBOARD_WINDOW_MS);
     if (!rate.allowed) {
       return NextResponse.json(
         { status: "error", error: "Too many password setup attempts. Please try again later." },
@@ -58,6 +58,21 @@ export async function POST(req: Request) {
     }
     if (!account.isActive) {
       return NextResponse.json({ status: "error", error: "Account is inactive" }, { status: 403 });
+    }
+
+    // Onboarding tokens only set an account's FIRST password. Every legitimate issuer
+    // (staff add/invite, admin partner onboarding, ops staff provisioning) issues them only
+    // for accounts without credentials. Password changes for existing accounts go through
+    // the separate reset flows (/api/auth/reset-password with OTP or admin reset link).
+    // Refusing here stops a stray onboarding token from overwriting a password (C1).
+    if (await hasCredentials(account.id)) {
+      return NextResponse.json(
+        {
+          status: "error",
+          error: "This account already has a password. Sign in, or use Forgot Password to reset it.",
+        },
+        { status: 409 }
+      );
     }
 
     // 2. Atomically consume token (enforces single-use and expiration)

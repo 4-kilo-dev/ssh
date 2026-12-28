@@ -7,6 +7,7 @@ import { useDemo } from "@/lib/store";
 import { useSession } from "@/components/SessionProvider";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
+import { AccountPasswordCard } from "@/components/AccountPasswordCard";
 import { PageHeading } from "./shared";
 
 export function CustomerSettings() {
@@ -229,6 +230,7 @@ export function CustomerSettings() {
           </div>
         </form>
       </FormState>
+      <AccountPasswordCard />
     </div>
   );
 }
@@ -242,7 +244,7 @@ export function StaticCustomerPage({ page }: { page: "about" | "faq" | "terms" |
         <article className="card">
           <h2>How do venue bookings work?</h2>
           <p>
-            Choose a venue and date to submit a reservation request. Once confirmed with the required deposit, your hall is held for your event date.
+            Choose a venue, space, and date to send a booking request. Sending a request does not hold the date — your hall is held once the venue accepts and your required deposit is verified.
           </p>
           <h2>How do vendor inquiries work?</h2>
           <p>

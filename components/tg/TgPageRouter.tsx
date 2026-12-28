@@ -4,8 +4,9 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Link } from "@/lib/nav";
 import { t } from "@/lib/i18n";
 import { useDemo } from "@/lib/store";
-import { BookingRequestForm, BookingSubmitted, MyEventDashboard, PaymentScreen, VenueDetails } from "@/components/CoreFlow";
-import { CustomerInquiries, CustomerInquiryDetail, InquiryRequest, InquirySent, VendorProfile } from "@/components/VendorFlow";
+import { BookingRequestForm, BookingSubmitted, HallDetails, MyEventDashboard, PaymentScreen, VenueDetails } from "@/components/CoreFlow";
+import { LandingPage } from "@/components/LandingPage";
+import { CustomerInquiries, CustomerInquiryDetail, CustomerVendorBrowser, InquiryRequest, InquirySent, VendorProfile } from "@/components/VendorFlow";
 import { ContactPage, CustomerBookingDetail, CustomerBookings, CustomerNotifications, CustomerPayments, CustomerSavedVendors, CustomerSettings, StaticCustomerPage } from "@/components/CustomerExtras";
 import { TgHome } from "@/components/tg/TgHome";
 import { TgSignIn } from "@/components/tg/TgSignIn";
@@ -33,17 +34,26 @@ export function TgPageRouter() {
   const queryKey = search.toString();
 
   if (logical === "/" && search.get("setup") === "password") return <TgPasswordSetup />;
-  if (logical === "/") return <TgHome />;
+  if (logical === "/") return <LandingPage />;
   if (logical === "/sign-in" || logical === "/login" || logical === "/verify-otp") return <TgSignIn />;
   if (logical === "/profile/setup") return <CustomerSettings />;
 
   // key={queryKey} re-applies ?q=/?area=/?type= when arriving from a chip or the home search.
   if (logical === "/venues") return <TgVenueBrowserGate key={queryKey} />;
+  if (pieces[0] === "venues" && pieces[1] && pieces[2] === "halls" && pieces[3]) {
+    return (
+      <HallDetails
+        venueId={pieces[1]}
+        hallId={pieces[3]}
+        calendar={(slot) => <TgCalendar {...slot} />}
+      />
+    );
+  }
   if (pieces[0] === "venues" && pieces[1]) {
     return <VenueDetails venueId={pieces[1]} calendar={(slot) => <TgCalendar {...slot} />} />;
   }
 
-  if (logical === "/vendors") return <TgVendorBrowser />;
+  if (logical === "/vendors") return <CustomerVendorBrowser />;
   if (pieces[0] === "vendors" && pieces[1]) return <VendorProfile vendorId={pieces[1]} />;
   if (logical === "/inquiries/new") return <InquiryRequest />;
   if (logical === "/inquiries/sent") return <InquirySent />;
@@ -68,8 +78,8 @@ export function TgPageRouter() {
   if (logical === "/notifications") return <CustomerNotifications />;
   if (logical === "/profile" || logical === "/settings") return <CustomerSettings />;
 
-  if (["/about", "/faq", "/terms", "/privacy"].includes(logical)) {
-    return <StaticCustomerPage page={logical.slice(1) as "about" | "faq" | "terms" | "privacy"} />;
+  if (["/faq", "/terms", "/privacy"].includes(logical)) {
+    return <StaticCustomerPage page={logical.slice(1) as "faq" | "terms" | "privacy"} />;
   }
   if (logical === "/contact") return <ContactPage />;
 

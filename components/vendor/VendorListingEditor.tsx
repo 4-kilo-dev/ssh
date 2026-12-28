@@ -1,30 +1,21 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import { Eye, Save } from "lucide-react";
+import { ExternalLink, Eye, ImagePlus, Save, Sparkles, Trash2, Upload } from "lucide-react";
+import { Link } from "@/lib/nav";
 import { useDemo } from "@/lib/store";
 import { formatETB, formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { FormState, type FormStatus } from "@/components/StatePatterns";
-import { categoryLabel, Heading, splitLines } from "./shared";
-
-interface OwnedVendor {
-  id: string;
-  name: string;
-  category: string;
-  description: string | null;
-  priceRange: string | null;
-  startingPriceEtb: number | null;
-  phone: string | null;
-  email: string | null;
-  area: string | null;
-  services: string[];
-  media: string[];
-  videos: string[];
-  status: string;
-  applicationStatus: string;
-}
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import {
+  categoryLabel,
+  fetchOwnedVendor,
+  Heading,
+  splitLines,
+  VendorListingSubnav,
+  type OwnedVendor,
+} from "./shared";
 
 export function VendorListingEditor() {
   const { locale, categories } = useDemo();
@@ -38,19 +29,18 @@ export function VendorListingEditor() {
   const [area, setArea] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [photos, setPhotos] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
   const [videos, setVideos] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/vendors?mine=true")
-      .then((res) => (res.ok ? res.json() : { vendors: [] }))
-      .then((data) => {
+    fetchOwnedVendor()
+      .then((found) => {
         if (cancelled) return;
-        const found: OwnedVendor | null = Array.isArray(data.vendors) ? data.vendors[0] ?? null : null;
         if (found) {
           setVendor(found);
           setName(found.name);
@@ -64,7 +54,7 @@ export function VendorListingEditor() {
           setArea(found.area || "");
           setPhone(found.phone || "");
           setEmail(found.email || "");
-          setPhotos(Array.isArray(found.media) ? found.media.join("\n") : "");
+          setPhotos(Array.isArray(found.media) ? found.media : []);
           setVideos(Array.isArray(found.videos) ? found.videos.join("\n") : "");
         }
       })
@@ -78,16 +68,12 @@ export function VendorListingEditor() {
   }, []);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading vendor profile...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading vendor profile…" rows={5} compact />;
   }
 
   if (!vendor) {
     return (
-      <section className="card">
+      <section className="adm-panel vnd-empty">
         <Heading title="No vendor profile yet" description="Submit your business listing to get started." />
         <Link className="btn btn-primary" href="/vendor/apply">
           {t("vendorApplyTitle", locale)}
@@ -132,7 +118,7 @@ export function VendorListingEditor() {
           area: area.trim(),
           phone: phone.trim() || null,
           email: email.trim() || null,
-          media: splitLines(photos),
+          media: photos,
           videos: splitLines(videos),
         }),
       });
@@ -147,155 +133,270 @@ export function VendorListingEditor() {
     }
   }
 
+  async function uploadPhoto(file: File) {
+    if (!vendor) return;
+    setUploadingPhoto(true);
+    setMessage("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`/api/vendors/${encodeURIComponent(vendor.id)}/media`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to upload photo");
+      setPhotos(Array.isArray(data.media) ? data.media : photos);
+      setVendor((current) => (current ? { ...current, media: data.media } : current));
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to upload photo");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function removePhoto(photoUrl: string) {
+    if (!vendor) return;
+    try {
+      const res = await fetch(
+        `/api/vendors/${encodeURIComponent(vendor.id)}/media?url=${encodeURIComponent(photoUrl)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to remove photo");
+      setPhotos(
+        Array.isArray(data.media) ? data.media : photos.filter((photo) => photo !== photoUrl)
+      );
+    } catch (err) {
+      setStatus("error");
+      setMessage(err instanceof Error ? err.message : "Unable to remove photo");
+    }
+  }
+
   const categoryOptions = Array.from(new Set([...categories, category].filter(Boolean)));
 
   return (
-    <div className="page-stack narrow-form">
+    <div className="adm-bento vnd-stack vendor-content-page vendor-listing-editor-page">
       <Heading
-        title={t("vendorListingEditorTitle", locale)}
-        description="Update the details customers see on your public vendor listing."
+        title="My Listing"
+        description="Update the details, pricing, and portfolio customers see in the public directory."
+        actions={
+          <Link className="adm-action-btn" href={`/vendors/${vendor.id}`}>
+            <ExternalLink size={14} aria-hidden="true" />
+            View Public Page
+          </Link>
+        }
       />
+
+      <VendorListingSubnav active="profile" applicationStatus={vendor.applicationStatus} />
+
       <FormState status={status} locale={locale} message={message}>
-        <form className="card form-card" onSubmit={submit} noValidate>
-          <div className="form-grid-2col">
-            <div>
-              <label className="label" htmlFor="vendor-edit-name">
-                {t("vendorBusinessName", locale)} *
+        <form className="vnd-stack" onSubmit={submit} noValidate>
+          <section className="adm-panel vnd-stack">
+            <div className="adm-panel-head">
+              <div>
+                <h2 className="adm-panel-title">Business Details &amp; Pricing</h2>
+                <p className="adm-panel-sub">Shown at the top of your listing and search cards</p>
+              </div>
+            </div>
+            <div className="vnd-form-grid">
+              <div>
+                <label className="label" htmlFor="vendor-edit-name">
+                  {t("vendorBusinessName", locale)} *
+                </label>
+                <input
+                  id="vendor-edit-name"
+                  className={`field ${errors.name ? "field-error" : ""}`}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  aria-invalid={!!errors.name}
+                />
+                {errors.name && <p className="field-error-text">{errors.name}</p>}
+              </div>
+
+              <div>
+                <label className="label" htmlFor="vendor-edit-category">
+                  {t("category", locale)} *
+                </label>
+                <select
+                  id="vendor-edit-category"
+                  className="field"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {categoryOptions.map((value) => (
+                    <option value={value} key={value}>
+                      {categoryLabel(value, locale)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="label" htmlFor="vendor-edit-price">
+                  {t("vendorStartingPrice", locale)} *
+                </label>
+                <input
+                  id="vendor-edit-price"
+                  className={`field ${errors.price ? "field-error" : ""}`}
+                  type="number"
+                  min="1"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+                {errors.price && <p className="field-error-text">{errors.price}</p>}
+              </div>
+
+              <div>
+                <label className="label" htmlFor="vendor-edit-area">
+                  {t("vendorServiceArea", locale)} *
+                </label>
+                <input
+                  id="vendor-edit-area"
+                  className={`field ${errors.area ? "field-error" : ""}`}
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                />
+                {errors.area && <p className="field-error-text">{errors.area}</p>}
+              </div>
+            </div>
+          </section>
+
+          <section className="adm-panel vnd-stack">
+            <div className="adm-panel-head">
+              <div>
+                <h2 className="adm-panel-title">Services &amp; Description</h2>
+                <p className="adm-panel-sub">Help event hosts understand what is included</p>
+              </div>
+            </div>
+            <div className="vnd-form-grid">
+              <div className="vnd-form-full">
+                <label className="label" htmlFor="vendor-edit-services">
+                  {t("vendorServicesLabel", locale)} *
+                </label>
+                <input
+                  id="vendor-edit-services"
+                  className={`field ${errors.services ? "field-error" : ""}`}
+                  value={services}
+                  onChange={(e) => setServices(e.target.value)}
+                  placeholder="Separate services with commas"
+                />
+                {errors.services && <p className="field-error-text">{errors.services}</p>}
+              </div>
+
+              <div className="vnd-form-full">
+                <label className="label" htmlFor="vendor-edit-description">
+                  {t("vendorDescriptionLabel", locale)} *
+                </label>
+                <textarea
+                  id="vendor-edit-description"
+                  className={`field textarea ${errors.description ? "field-error" : ""}`}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+                {errors.description && <p className="field-error-text">{errors.description}</p>}
+              </div>
+            </div>
+          </section>
+
+          <section className="adm-panel vnd-stack">
+            <div className="adm-panel-head">
+              <div>
+                <h2 className="adm-panel-title">Contact Info</h2>
+                <p className="adm-panel-sub">Direct business phone and email</p>
+              </div>
+            </div>
+            <div className="vnd-form-grid">
+              <div>
+                <label className="label" htmlFor="vendor-edit-phone">
+                  {t("phoneNumber", locale)}
+                </label>
+                <input
+                  id="vendor-edit-phone"
+                  className="field"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="vendor-edit-email">
+                  {t("emailLabel", locale)}
+                </label>
+                <input
+                  id="vendor-edit-email"
+                  className="field"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="adm-panel vnd-stack">
+            <div className="adm-panel-head">
+              <div>
+                <h2 className="adm-panel-title">Portfolio Photos &amp; Videos</h2>
+                <p className="adm-panel-sub">Showcase your best recent events</p>
+              </div>
+              <label className="btn btn-secondary vnd-upload-label">
+                <Upload size={14} aria-hidden="true" />
+                {uploadingPhoto ? "Uploading…" : "Upload photo"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  hidden
+                  disabled={uploadingPhoto}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void uploadPhoto(file);
+                    e.currentTarget.value = "";
+                  }}
+                />
               </label>
-              <input
-                id="vendor-edit-name"
-                className={`field ${errors.name ? "field-error" : ""}`}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                aria-invalid={!!errors.name}
-              />
-              {errors.name && <p className="field-error-text">{errors.name}</p>}
             </div>
 
-            <div>
-              <label className="label" htmlFor="vendor-edit-category">
-                {t("category", locale)} *
-              </label>
-              <select
-                id="vendor-edit-category"
-                className="field"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                {categoryOptions.map((value) => (
-                  <option value={value} key={value}>
-                    {categoryLabel(value, locale)}
-                  </option>
+            {photos.length > 0 ? (
+              <div className="vnd-photo-grid">
+                {photos.map((photo, index) => (
+                  <div key={`${photo}-${index}`} className="vnd-photo-tile">
+                    <img src={photo} alt={`Uploaded vendor photo ${index + 1}`} />
+                    <button
+                      type="button"
+                      className="vnd-photo-remove"
+                      aria-label={`Remove photo ${index + 1}`}
+                      onClick={() => void removePhoto(photo)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
+                  </div>
                 ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="label" htmlFor="vendor-edit-price">
-                {t("vendorStartingPrice", locale)} *
-              </label>
-              <input
-                id="vendor-edit-price"
-                className={`field ${errors.price ? "field-error" : ""}`}
-                type="number"
-                min="1"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
-              {errors.price && <p className="field-error-text">{errors.price}</p>}
-            </div>
-
-            <div>
-              <label className="label" htmlFor="vendor-edit-area">
-                {t("vendorServiceArea", locale)} *
-              </label>
-              <input
-                id="vendor-edit-area"
-                className={`field ${errors.area ? "field-error" : ""}`}
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-              />
-              {errors.area && <p className="field-error-text">{errors.area}</p>}
-            </div>
-
-            <div className="form-grid-full">
-              <label className="label" htmlFor="vendor-edit-services">
-                {t("vendorServicesLabel", locale)} *
-              </label>
-              <input
-                id="vendor-edit-services"
-                className={`field ${errors.services ? "field-error" : ""}`}
-                value={services}
-                onChange={(e) => setServices(e.target.value)}
-              />
-              {errors.services && <p className="field-error-text">{errors.services}</p>}
-            </div>
-
-            <div>
-              <label className="label" htmlFor="vendor-edit-phone">
-                {t("phoneNumber", locale)}
-              </label>
-              <input
-                id="vendor-edit-phone"
-                className="field"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="label" htmlFor="vendor-edit-email">
-                {t("emailLabel", locale)}
-              </label>
-              <input
-                id="vendor-edit-email"
-                className="field"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-
-            <div className="form-grid-full">
-              <label className="label" htmlFor="vendor-edit-description">
-                {t("vendorDescriptionLabel", locale)} *
-              </label>
-              <textarea
-                id="vendor-edit-description"
-                className={`field textarea ${errors.description ? "field-error" : ""}`}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-              {errors.description && <p className="field-error-text">{errors.description}</p>}
-            </div>
-
-            <div>
-              <label className="label" htmlFor="vendor-edit-photos">
-                {t("vendorPhotoLinks", locale)}
-              </label>
-              <textarea
-                id="vendor-edit-photos"
-                className="field textarea"
-                value={photos}
-                onChange={(e) => setPhotos(e.target.value)}
-              />
-            </div>
+              </div>
+            ) : (
+              <div className="vnd-photo-empty">
+                <ImagePlus size={20} aria-hidden="true" />
+                <span>No photos uploaded yet.</span>
+              </div>
+            )}
 
             <div>
               <label className="label" htmlFor="vendor-edit-videos">
-                {t("vendorVideoLinks", locale)}
+                YouTube video links
               </label>
               <textarea
                 id="vendor-edit-videos"
                 className="field textarea"
                 value={videos}
                 onChange={(e) => setVideos(e.target.value)}
+                placeholder="Enter your YouTube video link (one per line)"
               />
             </div>
-          </div>
+          </section>
 
-          <div className="form-actions">
+          <div className="vnd-header-actions">
             <button className="btn btn-primary" type="submit" disabled={status === "loading"}>
               <Save size={15} aria-hidden="true" />
               {status === "loading" ? t("saving", locale) : t("saveChanges", locale)}
@@ -307,6 +408,21 @@ export function VendorListingEditor() {
           </div>
         </form>
       </FormState>
+
+      <section className="adm-panel vnd-header-row" style={{ alignItems: "center" }}>
+        <div>
+          <strong style={{ fontSize: "14px", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            <Sparkles size={14} style={{ color: "var(--adm-accent)" }} aria-hidden="true" />
+            Chat FAQ Auto-Replies
+          </strong>
+          <p className="vnd-muted" style={{ margin: "4px 0 0" }}>
+            Pre-write answers to common customer questions so your chat replies automatically.
+          </p>
+        </div>
+        <Link className="btn btn-secondary" href="/vendor/inquiries#faq-auto-replies">
+          Manage FAQ Auto-Replies
+        </Link>
+      </section>
     </div>
   );
 }
@@ -318,11 +434,10 @@ export function VendorListingPreview() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/vendors?mine=true")
-      .then((res) => (res.ok ? res.json() : { vendors: [] }))
-      .then((data) => {
+    fetchOwnedVendor()
+      .then((found) => {
         if (!cancelled) {
-          setVendor(Array.isArray(data.vendors) ? data.vendors[0] ?? null : null);
+          setVendor(found);
         }
       })
       .catch(() => {})
@@ -335,16 +450,12 @@ export function VendorListingPreview() {
   }, []);
 
   if (loading) {
-    return (
-      <section className="card" style={{ padding: "32px", textAlign: "center" }}>
-        <p className="muted">Loading listing...</p>
-      </section>
-    );
+    return <LoadingSkeleton label="Loading listing…" rows={5} compact />;
   }
 
   if (!vendor) {
     return (
-      <section className="card">
+      <section className="adm-panel vnd-empty">
         <Heading title="No vendor profile yet" />
         <Link className="btn btn-primary" href="/vendor/apply">
           {t("vendorApplyTitle", locale)}
@@ -359,32 +470,60 @@ export function VendorListingPreview() {
       : vendor.priceRange || "Price on request";
 
   return (
-    <div className="page-stack">
+    <div className="adm-bento vnd-stack vendor-content-page vendor-listing-preview-page">
       <Heading
         title={t("vendorPreviewTitle", locale)}
-        description="This is how your published listing appears to customers."
+        description="See how customers experience your profile before publishing changes."
+        actions={
+          <Link className="adm-action-btn" href={`/vendors/${vendor.id}`}>
+            <ExternalLink size={14} aria-hidden="true" />
+            Open Public Page
+          </Link>
+        }
       />
-      <article className="card vendor-preview-card">
-        <p className="eyebrow">
-          {categoryLabel(vendor.category, locale)} · {vendor.area || "Addis Ababa"}
-        </p>
-        <h2>{vendor.name}</h2>
-        <p>{vendor.description}</p>
+
+      <VendorListingSubnav active="preview" applicationStatus={vendor.applicationStatus} />
+
+      <div className="vnd-preview-banner">
+        <span>Preview mode — showing your saved listing details.</span>
+        <Link className="vnd-inline-link" href="/vendor/profile">
+          Edit listing
+        </Link>
+      </div>
+
+      <article className="adm-panel vnd-stack">
+        <div className="vnd-preview-hero">
+          <div style={{ display: "grid", gap: "6px", maxWidth: "640px" }}>
+            <span className="adm-pill adm-pill-accent" style={{ width: "fit-content" }}>
+              {categoryLabel(vendor.category, locale)} · {vendor.area || "Addis Ababa"}
+            </span>
+            <h2 style={{ margin: 0, fontSize: "24px" }}>{vendor.name}</h2>
+            <p className="vnd-muted" style={{ margin: 0, fontSize: "14px", lineHeight: 1.55 }}>
+              {vendor.description}
+            </p>
+          </div>
+          <div className="vnd-preview-price">
+            <span>{t("startingAt", locale)}</span>
+            <strong className="adm-mono">{priceDisplay}</strong>
+          </div>
+        </div>
+
         <div className="tag-list">
           {(vendor.services?.length ? vendor.services : [vendor.category]).map((service) => (
-            <span className="tag" key={service}>
+            <span className="adm-pill adm-pill-neutral" key={service}>
               {service}
             </span>
           ))}
         </div>
-        <p>
-          {t("startingAt", locale)} <strong>{priceDisplay}</strong>
-        </p>
+
         {(vendor.phone || vendor.email) && (
-          <p>{[vendor.phone, vendor.email].filter(Boolean).join(" · ")}</p>
+          <p className="vnd-muted" style={{ margin: 0 }}>
+            {[vendor.phone, vendor.email].filter(Boolean).join(" · ")}
+          </p>
         )}
+
         {vendor.media?.length ? (
-          <div className="vendor-gallery">
+          <div className="vnd-preview-gallery">
             {vendor.media.map((image, index) => (
               <img
                 src={image}
@@ -394,22 +533,24 @@ export function VendorListingPreview() {
             ))}
           </div>
         ) : null}
+
         {vendor.videos?.length ? (
-          <ul>
+          <ul style={{ margin: 0, paddingLeft: "18px" }}>
             {vendor.videos.map((video, index) => (
               <li key={`${video}-${index}`}>
-                <a href={video} target="_blank" rel="noreferrer">
+                <a className="vnd-inline-link" href={video} target="_blank" rel="noreferrer">
                   {t("videoLink", locale)} {formatNumber(index + 1, locale)}
                 </a>
               </li>
             ))}
           </ul>
         ) : null}
-        <div className="form-actions">
-          <Link className="btn btn-secondary" href="/vendor/profile">
+
+        <div className="vnd-header-actions">
+          <Link className="btn btn-primary" href="/vendor/profile">
             {t("vendorListingEditorTitle", locale)}
           </Link>
-          <Link className="btn btn-primary" href="/vendor">
+          <Link className="btn btn-secondary" href="/vendor">
             {t("vendorProfileBack", locale)}
           </Link>
         </div>

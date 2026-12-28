@@ -1,3 +1,4 @@
+import { Photos } from "@/features/Photos";
 import { useEffect, useState } from "react";
 import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -110,10 +111,32 @@ export default function HallEdit() {
             />
           ))}
         </View>
-        <Field label={`${t("hallNotes")} (${t("optional")})`} value={notes} onChangeText={setNotes} multiline maxLength={500} />
+        <Field
+          label={`${t("hallNotes")} (${t("optional")})`}
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          maxLength={500}
+        />
         {error ? <Notice tone="danger">{error}</Notice> : null}
         <View style={styles.actions}>
-          <Button title={save.isPending ? t("saving") : t("save")} loading={save.isPending} onPress={submit} />
+          <Button
+            title={save.isPending ? t("saving") : t("save")}
+            loading={save.isPending}
+            onPress={submit}
+          />
+          {hallId ? (
+            <Photos
+              path={
+                "/api/venues/" +
+                encodeURIComponent(venueId) +
+                "/halls/" +
+                encodeURIComponent(hallId) +
+                "/photos"
+              }
+              urls={existing?.photos ?? []}
+            />
+          ) : null}
           {hallId ? (
             <Button
               title={t("deleteHall")}

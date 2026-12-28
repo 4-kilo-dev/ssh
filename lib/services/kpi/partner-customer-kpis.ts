@@ -9,6 +9,7 @@ import {
   halls,
   inquiryConversations,
   inquiryMessages,
+  partnerCreditWallets,
   paymentTransactions,
   slotClaims,
   subscriptions,
@@ -18,8 +19,12 @@ import {
   venuePayouts,
   venues,
 } from "../../db/schema";
+import { getEffectivePartnerSubscription } from "../subscription-guard";
 import { checkVenueAccess } from "../venue-staff-service";
 import { listVendors, listVendorsByOwner } from "../vendor-service";
+import { countPendingVenueRequests, pendingVenueConversations } from "../../venue-request-stage";
+import { addDays, addisTime, todayInAddis } from "../venue-calendar-service";
+import { buildBookingTrend } from "./trend-builder";
 
 export async function getVenueKpisForManager(venueId: string, callerId: string) {
   const access = await checkVenueAccess(venueId, callerId, "receptionist", true);
@@ -47,6 +52,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     subRows,
     payoutRows,
     ledgerRows,
+    walletRows,
+    effectiveSub,
   ] = await Promise.all([
     db.select().from(halls).where(eq(halls.venueId, venueId)),
     db.select().from(bookings).where(eq(bookings.venueId, venueId)),
@@ -55,6 +62,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       .select({
         id: inquiryConversations.id,
         customerId: inquiryConversations.customerId,
+        bookingDecision: inquiryConversations.bookingDecision,
       })
       .from(inquiryConversations)
       .where(eq(inquiryConversations.venueId, venueId)),
@@ -69,6 +77,19 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     canViewFinancials
       ? db.select().from(commissionLedger).where(eq(commissionLedger.venueId, venueId))
       : Promise.resolve([]),
+    canViewFinancials
+      ? db
+          .select()
+          .from(partnerCreditWallets)
+          .where(
+            and(
+              eq(partnerCreditWallets.partnerType, "venue"),
+              eq(partnerCreditWallets.partnerId, venueId)
+            )
+          )
+          .limit(1)
+      : Promise.resolve([]),
+    getEffectivePartnerSubscription("venue", venueId),
   ]);
 
   const hallIds = venueHalls.map((h) => h.id);
@@ -84,8 +105,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
           .where(and(inArray(slotClaims.hallId, hallIds), eq(slotClaims.status, "active")))
       : [];
 
-  // 30-day hall utilization
-  const startWindowMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  // 30-day hall utilization, counted in Addis Ababa calendar days
+  const startWindowMs = addisTime(todayInAddis(now), 0).getTime();
   const endWindowMs = startWindowMs + 30 * 24 * 3600 * 1000;
   const hallDaysMap = new Map<string, Set<string>>();
   for (const h of venueHalls) {
@@ -97,11 +118,10 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     if (cEnd <= cStart) continue;
     const set = hallDaysMap.get(claim.hallId);
     if (!set) continue;
-    let cursor = new Date(cStart);
-    cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-    while (cursor.getTime() < cEnd) {
-      set.add(cursor.toISOString().slice(0, 10));
-      cursor = new Date(cursor.getTime() + 24 * 3600 * 1000);
+    let day = todayInAddis(new Date(cStart));
+    while (addisTime(day, 0).getTime() < cEnd) {
+      set.add(day);
+      day = addDays(day, 1);
     }
   }
 
@@ -127,8 +147,9 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   let eveningCount = 0;
   let fullDayCount = 0;
   for (const b of activeBookings) {
-    const startH = b.startTime.getUTCHours();
-    const endH = b.endTime.getUTCHours();
+    // Day parts are Addis Ababa local hours (UTC+3, no DST).
+    const startH = (b.startTime.getUTCHours() + 3) % 24;
+    const endH = (b.endTime.getUTCHours() + 3) % 24;
     if (endH <= 14 && startH < 13) morningCount += 1;
     else if (startH >= 14) eveningCount += 1;
     else fullDayCount += 1;
@@ -140,7 +161,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   const upcomingEvents30dCount = activeBookings.filter(
     (b) => b.startTime.getTime() >= now.getTime() && b.startTime.getTime() <= thirtyDaysOut.getTime()
   ).length;
-  const pendingRequestsCount = venueBookings.filter((b) => b.status === "requested").length;
+  const pendingRequestsCount = countPendingVenueRequests(venueConvs, venueBookings);
   const expiringHoldsCount = venueBookings.filter(
     (b) =>
       b.status === "requested" &&
@@ -157,6 +178,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       .select({
         conversationId: inquiryMessages.conversationId,
         senderId: inquiryMessages.senderId,
+        isAutoReply: inquiryMessages.isAutoReply,
         readAt: inquiryMessages.readAt,
         createdAt: inquiryMessages.createdAt,
       })
@@ -180,7 +202,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
         unreadInquiriesCount += 1;
       }
       const firstCust = list.find((m) => m.senderId === conv.customerId);
-      const firstMgr = list.find((m) => m.senderId !== conv.customerId);
+      const firstMgr = list.find((m) => m.senderId !== conv.customerId && !m.isAutoReply);
       if (firstCust && firstMgr && firstMgr.createdAt.getTime() >= firstCust.createdAt.getTime()) {
         responseHours.push((firstMgr.createdAt.getTime() - firstCust.createdAt.getTime()) / 3600000);
       }
@@ -208,6 +230,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   if (!venue.description || !venue.description.trim()) missingItems.push("Venue description");
   if (!Array.isArray(venue.photos) || venue.photos.length === 0) missingItems.push("Photos");
   if (venueHalls.length === 0) missingItems.push("At least 1 hall");
+  const hallsMissingPhotos = venueHalls.filter((hall) => !hall.photos?.some((photo) => photo.trim())).map((hall) => hall.name);
+  if (hallsMissingPhotos.length) missingItems.push(`Hall photos: ${hallsMissingPhotos.join(", ")}`);
   if (venuePackagesList.filter((p) => p.isActive).length === 0) missingItems.push("Active package");
   if (
     venue.startingPriceEtb <= 0 &&
@@ -215,7 +239,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
   ) {
     missingItems.push("Base pricing");
   }
-  const completenessPct = Math.round(((5 - missingItems.length) / 5) * 100);
+  const completenessPct = Math.round(((6 - missingItems.length) / 6) * 100);
 
   let financials = null;
   if (canViewFinancials) {
@@ -223,7 +247,7 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     const confirmedGrossEtb = confirmed.reduce((s, b) => s + b.subtotalEtb, 0);
     const depositsCollectedEtb = activeBookings.reduce((s, b) => s + b.amountPaidEtb, 0);
     const remainingBalanceDueEtb = activeBookings.reduce(
-      (s, b) => s + Math.max(0, b.subtotalEtb - b.amountPaidEtb),
+      (s, b) => s + Math.max(0, Math.max(b.subtotalEtb, b.agreedTotalEtb) - b.amountPaidEtb),
       0
     );
     const netPayoutsDisbursedEtb = payoutRows
@@ -262,6 +286,8 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       unbilledOrOpenCommissionEtb,
       avgRevenuePerEventEtb,
       topPackageName,
+      creditBalanceEtb: walletRows[0]?.balanceEtb ?? 0,
+      isCreditListed: walletRows[0]?.isCreditListed ?? true,
     };
   }
 
@@ -276,6 +302,10 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
       upcomingEvents7dCount,
       upcomingEvents30dCount,
       pendingRequestsCount,
+      pendingInquiryIds: pendingVenueConversations(venueConvs, venueBookings).map((c) => c.id),
+      pendingInquiryBookings: Object.fromEntries(venueBookings
+        .filter((b) => b.inquiryConversationId && b.status === "requested")
+        .map((b) => [b.inquiryConversationId!, { status: b.status, holdStage: b.holdStage }])),
       expiringHoldsCount,
     },
     funnel: {
@@ -287,10 +317,14 @@ export async function getVenueKpisForManager(venueId: string, callerId: string) 
     readiness: {
       completenessPct,
       missingItems,
+      hallsMissingPhotos,
+      listingStatus: venue.listingStatus,
       verified: venue.verified,
       boostStatus: venue.boostStatus,
-      subscriptionStatus: subRows[0]?.status ?? "onboarding_grace",
+      subscriptionStatus: effectiveSub.effectiveStatus === "none" ? (subRows[0]?.status ?? "onboarding_grace") : effectiveSub.effectiveStatus,
+      subscriptionLocked: effectiveSub.isLocked,
     },
+    bookingTrend: buildBookingTrend(venueBookings, now, { includeValue: canViewFinancials }),
   };
 }
 
@@ -321,8 +355,8 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
   }
 
   const now = new Date();
-  const todayIso = now.toISOString().slice(0, 10);
-  const [allRanked, categoryRanked, subRows, statementRows, paymentRows, inquiryRows] = await Promise.all([
+  const todayIso = todayInAddis(now);
+  const [allRanked, categoryRanked, subRows, statementRows, paymentRows, inquiryRows, walletRows, effectiveSub] = await Promise.all([
     listVendors({ limit: 500 }),
     listVendors({ category: vendor.category, limit: 500 }),
     db
@@ -347,6 +381,17 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
       .select()
       .from(vendorInquiries)
       .where(eq(vendorInquiries.vendorId, vendor.id)),
+    db
+      .select()
+      .from(partnerCreditWallets)
+      .where(
+        and(
+          eq(partnerCreditWallets.partnerType, "vendor"),
+          eq(partnerCreditWallets.partnerId, vendor.id)
+        )
+      )
+      .limit(1),
+    getEffectivePartnerSubscription("vendor", vendor.id),
   ]);
 
   const newInquiriesCount = inquiryRows.filter((i) => i.status === "new").length;
@@ -358,6 +403,11 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
   ).length;
   const inquiryConversionRatePct =
     inquiryRows.length > 0 ? Math.round((confirmedInquiriesCount / inquiryRows.length) * 100) : 0;
+  const outstandingCustomerBalanceEtb = inquiryRows.reduce(
+    (sum, inquiry) =>
+      sum + Math.max(0, Math.max(inquiry.agreedTotalEtb, inquiry.quotedTotalEtb ?? 0) - inquiry.amountPaidEtb),
+    0
+  );
 
   const overallIdx = allRanked.findIndex((v) => v.id === vendor!.id);
   const categoryIdx = categoryRanked.findIndex((v) => v.id === vendor!.id);
@@ -398,9 +448,12 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
         boostDaysRemaining,
       },
       billing: {
-        subscriptionStatus: sub?.status ?? "onboarding_grace",
+        subscriptionStatus: effectiveSub.effectiveStatus === "none" ? (sub?.status ?? "onboarding_grace") : effectiveSub.effectiveStatus,
+        subscriptionLocked: effectiveSub.isLocked,
         renewalDaysRemaining,
-        annualFeeEtb: sub?.annualFeeEtb ?? 0,
+        annualFeeEtb: effectiveSub.annualFeeEtb,
+        creditBalanceEtb: walletRows[0]?.balanceEtb ?? 0,
+        isCreditListed: walletRows[0]?.isCreditListed ?? true,
         openStatementsCount: openStatements.length,
         openStatementsEtb: openStatements.reduce(
           (s, st) => s + Math.max(0, st.totalAmountEtb - st.paidAmountEtb),
@@ -421,7 +474,17 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
         declinedCount: declinedInquiriesCount,
         upcomingConfirmedCount,
         conversionRatePct: inquiryConversionRatePct,
+        outstandingCustomerBalanceEtb,
       },
+      inquiryTrend: buildBookingTrend(
+        inquiryRows.map((i) => ({
+          status: i.status === "confirmed" ? "confirmed" : i.status,
+          subtotalEtb:
+            i.status === "confirmed" ? i.agreedTotalEtb || i.quotedTotalEtb || 0 : 0,
+          createdAt: i.createdAt,
+        })),
+        now
+      ),
     },
   };
 }
@@ -429,7 +492,7 @@ export async function getVendorKpisForOwner(callerId: string, requestedVendorId?
 export async function getCustomerEventKpis(callerId: string) {
   const db = getDb();
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfToday = addisTime(todayInAddis(now), 0);
   const twentyFourHoursOut = new Date(now.getTime() + 24 * 3600 * 1000);
 
   const [myBookings, myPayments, myConvs, myVendorInquiries] = await Promise.all([
@@ -493,7 +556,7 @@ export async function getCustomerEventKpis(callerId: string) {
   const totalCommittedSpendEtb = activeBookings.reduce((s, b) => s + b.subtotalEtb, 0);
   const totalDepositsPaidEtb = activeBookings.reduce((s, b) => s + b.amountPaidEtb, 0);
   const remainingBalanceDueEtb = activeBookings.reduce(
-    (s, b) => s + Math.max(0, b.subtotalEtb - b.amountPaidEtb),
+    (s, b) => s + Math.max(0, Math.max(b.subtotalEtb, b.agreedTotalEtb) - b.amountPaidEtb),
     0
   );
   const pendingVerification = myPayments.filter((p) => p.status === "pending_verification");

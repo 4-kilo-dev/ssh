@@ -1,8 +1,21 @@
 "use client";
 
-import React from "react";
-import { CalendarCheck, CheckCircle2, Clock, Unlock, Users, XCircle } from "lucide-react";
-import type { ActiveSlotBlock, BookingItem, Hall, TimelineSlot } from "./types";
+import React, { useMemo, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, LayoutList } from "lucide-react";
+import { ManagerAvailabilityMonth } from "./ManagerAvailabilityMonth";
+import { shiftAddisDate, toAddisDateKey, todayInAddis } from "./manager-dates";
+import type {
+  ActiveSlotBlock,
+  BookingItem,
+  CalendarClaimItem,
+  Hall,
+  MonthAvailabilityDay,
+  TimelineSlot,
+} from "./types";
+import { CalendarAllHallsSheet } from "./calendar/CalendarAllHallsSheet";
+import { CalendarBookingsList } from "./calendar/CalendarBookingsList";
+import { CalendarDayInspector } from "./calendar/CalendarDayInspector";
+import { formatMonthHeading, shiftMonth, type SheetRange } from "./calendar/calendar-helpers";
 
 interface ManagerCalendarTabProps {
   halls: Hall[];
@@ -10,6 +23,10 @@ interface ManagerCalendarTabProps {
   setSelectedHall: (hall: Hall | null) => void;
   scheduleDate: string;
   setScheduleDate: (val: string) => void;
+  monthCursor: string;
+  setMonthCursor: (val: string) => void;
+  monthAvailability: MonthAvailabilityDay[];
+  monthAvailabilityLoading: boolean;
   timelineSlots: TimelineSlot[];
   activeBlocks: ActiveSlotBlock[];
   blockStartHour: string;
@@ -20,12 +37,20 @@ interface ManagerCalendarTabProps {
   setBlockReason: (val: string) => void;
   blockSubmitting: boolean;
   onCreateBlock: (e: React.FormEvent) => void;
-  onReleaseBlock: (blockId: string) => void;
+  onQuickHold?: (params: {
+    hallId: string;
+    date: string;
+    startHour: string;
+    endHour: string;
+    reason: string;
+  }) => Promise<boolean>;
+  onReleaseBlock: (blockId: string, hallId?: string) => void;
   bookings: BookingItem[];
   bookingsLoading: boolean;
   onRefreshBookings: () => void;
   onConfirmBooking: (id: string) => void;
-  onCancelBooking: (id: string) => void;
+  onCancelBooking: (id: string, reason?: string) => void;
+  canEdit?: boolean;
 }
 
 export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
@@ -35,399 +60,275 @@ export function ManagerCalendarTab(props: ManagerCalendarTabProps) {
     setSelectedHall,
     scheduleDate,
     setScheduleDate,
-    timelineSlots,
+    monthCursor,
+    setMonthCursor,
+    monthAvailability,
+    monthAvailabilityLoading,
     activeBlocks,
-    blockStartHour,
-    setBlockStartHour,
-    blockEndHour,
-    setBlockEndHour,
-    blockReason,
-    setBlockReason,
     blockSubmitting,
-    onCreateBlock,
+    onQuickHold,
     onReleaseBlock,
     bookings,
     bookingsLoading,
     onRefreshBookings,
     onConfirmBooking,
     onCancelBooking,
+    canEdit = true,
   } = props;
 
+  const todayKey = todayInAddis();
+  const [viewMode, setViewMode] = useState<"sheet" | "month">("sheet");
+  const [sheetRange, setSheetRange] = useState<SheetRange>("14d");
+
   const activeHall = selectedHall || halls[0] || null;
+  const monthLabel = formatMonthHeading(monthCursor);
+
+  const selectScheduleDate = (value: string) => {
+    setScheduleDate(value);
+    const nextMonth = `${value.slice(0, 7)}-01`;
+    if (nextMonth !== monthCursor) setMonthCursor(nextMonth);
+  };
+
+  const handleJumpToday = () => {
+    selectScheduleDate(todayKey);
+  };
+
+  const visibleSheetDays = useMemo(() => {
+    if (sheetRange === "month") return monthAvailability;
+    if (sheetRange === "busy") {
+      return monthAvailability.filter(
+        (day) =>
+          (day.claims && day.claims.length > 0) ||
+          day.halls.some((h) => !h.free.morning || !h.free.evening)
+      );
+    }
+    const todayIdx = monthAvailability.findIndex((d) => d.date >= todayKey);
+    const startIdx = todayIdx >= 0 ? todayIdx : 0;
+    return monthAvailability.slice(startIdx, startIdx + 14);
+  }, [monthAvailability, sheetRange, todayKey]);
+
+  const selectedDayEntry = useMemo(
+    () => monthAvailability.find((d) => d.date === scheduleDate) || null,
+    [monthAvailability, scheduleDate]
+  );
+
+  const selectedDateBookings = useMemo(
+    () =>
+      bookings.filter(
+        (b) => b.status !== "cancelled" && toAddisDateKey(b.startTime) === scheduleDate
+      ),
+    [bookings, scheduleDate]
+  );
+
+  const selectedDayHolds = useMemo(() => {
+    if (selectedDayEntry?.claims) {
+      return selectedDayEntry.claims
+        .filter((c: CalendarClaimItem) => c.type === "block")
+        .map((c) => ({
+          id: c.id,
+          hallId: c.hallId,
+          hallName: halls.find((h) => h.id === c.hallId)?.name || "Hall",
+          startTime: c.startTime,
+          endTime: c.endTime,
+          reason: c.reason,
+        }));
+    }
+    return activeBlocks
+      .filter((b) => toAddisDateKey(b.startTime) === scheduleDate)
+      .map((b) => ({
+        id: b.id,
+        hallId: activeHall?.id || "",
+        hallName: activeHall?.name || "Hall",
+        startTime: b.startTime,
+        endTime: b.endTime,
+        reason: b.reason,
+      }));
+  }, [selectedDayEntry, activeBlocks, scheduleDate, halls, activeHall]);
+
+  const otherUpcomingHolds = useMemo(
+    () =>
+      activeBlocks.filter(
+        (b) =>
+          toAddisDateKey(b.startTime) !== scheduleDate &&
+          toAddisDateKey(b.startTime) >= shiftAddisDate(todayKey, -1)
+      ),
+    [activeBlocks, scheduleDate, todayKey]
+  );
 
   return (
-    <div style={{ display: "grid", gap: "22px" }}>
-      {/* Interactive Hall Schedule & SlotBlocks Card */}
-      <div className="card" style={{ padding: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "12px" }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: "18px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <Clock size={19} style={{ color: "var(--teal)" }} />
-              Hall Availability Timeline &amp; Off-Platform Holds
-            </h3>
-            <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-              Select any hall and date to inspect hourly availability or lock slots for phone/walk-in events.
-            </p>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            {halls.length > 0 && (
-              <select
-                aria-label="Select hall schedule"
-                className="field"
-                style={{ width: "auto", minWidth: "200px" }}
-                value={activeHall?.id || ""}
-                onChange={(e) => {
-                  const found = halls.find((h) => h.id === e.target.value) || null;
-                  setSelectedHall(found);
-                }}
+    <div className="mgr-cal-stack">
+      <div className="card" style={{ padding: "18px 20px", display: "grid", gap: "14px" }}>
+        <div className="mgr-cal-toolbar">
+          <div className="mgr-cal-toolbar-group">
+            <div className="mgr-seg" role="tablist" aria-label="Calendar view mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "sheet"}
+                className={`mgr-seg-btn ${viewMode === "sheet" ? "active" : ""}`}
+                onClick={() => setViewMode("sheet")}
               >
-                {halls.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name} ({h.capacity} cap)
-                  </option>
-                ))}
-              </select>
-            )}
-            <input
-              type="date"
-              aria-label="Schedule date"
-              className="field"
-              style={{ width: "auto" }}
-              value={scheduleDate}
-              onChange={(e) => setScheduleDate(e.target.value)}
-            />
-          </div>
-        </div>
+                <LayoutList size={14} aria-hidden="true" />
+                All-Halls Sheet
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "month"}
+                className={`mgr-seg-btn ${viewMode === "month" ? "active" : ""}`}
+                onClick={() => setViewMode("month")}
+              >
+                <CalendarDays size={14} aria-hidden="true" />
+                Month Calendar
+              </button>
+            </div>
 
-        {!activeHall ? (
-          <div style={{ padding: "24px", textAlign: "center", background: "var(--paper)", borderRadius: "10px", border: "1px dashed var(--line)", color: "var(--muted)", fontSize: "13px" }}>
-            Add a hall in the Halls &amp; Spaces tab to view schedules and place manual holds.
-          </div>
-        ) : (
-          <div className="manager-overview-grid">
-            {/* Left: Hourly Timeline */}
-            <div>
-              <label className="label" style={{ marginTop: 0, marginBottom: "8px" }}>
-                Hourly Availability ({activeHall.name} • {scheduleDate})
-              </label>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(128px, 1fr))", gap: "8px" }}>
-                {timelineSlots.map((slot) => (
-                  <div
-                    key={slot.hour}
-                    style={{
-                      padding: "8px 10px",
-                      borderRadius: "6px",
-                      border: "1px solid",
-                      borderColor: slot.status === "held" ? "#f0c2c2" : "#cce3d8",
-                      background: slot.status === "held" ? "#fff5f5" : "#f0f8f4",
-                      fontSize: "12px",
-                    }}
+            {viewMode === "sheet" && (
+              <div className="mgr-filter-pills" role="group" aria-label="Date range filter">
+                {(
+                  [
+                    ["14d", "14 Days"],
+                    ["month", "Full Month"],
+                    ["busy", "Busy Only"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`mgr-filter-pill ${sheetRange === key ? "active" : ""}`}
+                    onClick={() => setSheetRange(key)}
                   >
-                    <div style={{ fontWeight: 700, color: "var(--ink)" }}>{slot.timeLabel}</div>
-                    <div style={{ marginTop: "4px", display: "flex", alignItems: "center", gap: "4px" }}>
-                      <span
-                        style={{
-                          display: "inline-block",
-                          width: "8px",
-                          height: "8px",
-                          borderRadius: "50%",
-                          background: slot.status === "held" ? "#c53030" : "var(--teal)",
-                        }}
-                      />
-                      <span style={{ fontWeight: 600, color: slot.status === "held" ? "#c53030" : "var(--teal)" }}>
-                        {slot.status === "held" ? "HELD" : "FREE"}
-                      </span>
-                    </div>
-                    {slot.reason && (
-                      <div style={{ fontSize: "10px", color: "var(--muted)", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {slot.reason}
-                      </div>
-                    )}
-                  </div>
+                    {label}
+                  </button>
                 ))}
               </div>
-            </div>
+            )}
+          </div>
 
-            {/* Right: Active Blocks & Manual Block Form */}
-            <div style={{ display: "grid", gap: "14px" }}>
-              {activeBlocks.length > 0 && (
-                <div>
-                  <label className="label" style={{ marginTop: 0, marginBottom: "6px" }}>
-                    Active Blocks on {activeHall.name}
-                  </label>
-                  <div style={{ display: "grid", gap: "8px" }}>
-                    {activeBlocks.map((b) => (
-                      <div
-                        key={b.id}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          padding: "8px 12px",
-                          background: "var(--paper)",
-                          borderRadius: "6px",
-                          border: "1px solid var(--line)",
-                          fontSize: "12px",
-                        }}
-                      >
-                        <div>
-                          <strong>
-                            {new Date(b.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} -{" "}
-                            {new Date(b.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          </strong>
-                          <span style={{ color: "var(--muted)", marginLeft: "8px" }}>{b.reason}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onReleaseBlock(b.id)}
-                          className="btn btn-secondary"
-                          style={{ padding: "4px 8px", fontSize: "11px" }}
-                        >
-                          <Unlock size={12} aria-hidden="true" /> Release Slot
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={onCreateBlock} style={{ background: "var(--paper)", padding: "16px", borderRadius: "8px", border: "1px solid var(--line)", display: "grid", gap: "10px" }}>
-                <h5 style={{ margin: 0, fontSize: "13px", fontWeight: 700 }}>
-                  Place Off-Platform Hold / Manual Block
-                </h5>
-                <div className="form-grid-2col">
-                  <div>
-                    <label className="label" htmlFor="cal-block-start" style={{ fontSize: "11px" }}>Start Hour</label>
-                    <select id="cal-block-start" className="field" value={blockStartHour} onChange={(e) => setBlockStartHour(e.target.value)}>
-                      {Array.from({ length: 14 }, (_, i) => i + 8).map((h) => {
-                        const val = `${String(h).padStart(2, "0")}:00`;
-                        return <option key={val} value={val}>{val}</option>;
-                      })}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="cal-block-end" style={{ fontSize: "11px" }}>End Hour</label>
-                    <select id="cal-block-end" className="field" value={blockEndHour} onChange={(e) => setBlockEndHour(e.target.value)}>
-                      {Array.from({ length: 14 }, (_, i) => i + 9).map((h) => {
-                        const val = `${String(h).padStart(2, "0")}:00`;
-                        return <option key={val} value={val}>{val}</option>;
-                      })}
-                    </select>
-                  </div>
-                  <div className="form-grid-full">
-                    <label className="label" htmlFor="cal-block-reason" style={{ fontSize: "11px" }}>Reason</label>
-                    <input
-                      id="cal-block-reason"
-                      className="field"
-                      value={blockReason}
-                      onChange={(e) => setBlockReason(e.target.value)}
-                      placeholder="e.g. Phone booking, private event"
-                    />
-                  </div>
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={blockSubmitting}
-                    onClick={() => {
-                      if (!selectedHall && activeHall) setSelectedHall(activeHall);
-                    }}
-                    style={{ padding: "8px 14px", fontSize: "12px" }}
-                  >
-                    {blockSubmitting ? "Locking..." : "Lock Slot"}
-                  </button>
-                </div>
-              </form>
+          <div className="mgr-cal-toolbar-group">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ fontSize: "12px", padding: "6px 12px" }}
+              onClick={handleJumpToday}
+            >
+              Today
+            </button>
+            <div className="mgr-month-nav">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: "6px 8px" }}
+                aria-label="Previous month"
+                onClick={() => setMonthCursor(shiftMonth(monthCursor, -1))}
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <div className="mgr-month-label">
+                <strong>{monthLabel.gregorian}</strong>
+                <small>{monthLabel.ethiopian}</small>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: "6px 8px" }}
+                aria-label="Next month"
+                onClick={() => setMonthCursor(shiftMonth(monthCursor, 1))}
+              >
+                <ChevronRight size={15} />
+              </button>
             </div>
           </div>
-        )}
-      </div>
-
-      {/* Booking Lifecycle & Re-verification Card */}
-      <div className="card" style={{ padding: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <CalendarCheck size={20} style={{ color: "var(--teal)" }} />
-            <div>
-              <h3 style={{ margin: 0, fontSize: "17px" }}>Booking Requests &amp; Lifecycle ({bookings.length})</h3>
-              <p style={{ margin: "2px 0 0", fontSize: "13px", color: "var(--muted)" }}>
-                Re-verify availability and transition customer booking requests between Requested, Confirmed, and Cancelled.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onRefreshBookings}
-            className="btn btn-secondary"
-            disabled={bookingsLoading}
-            style={{ fontSize: "12px", padding: "6px 12px" }}
-          >
-            {bookingsLoading ? "Refreshing..." : "Refresh Bookings"}
-          </button>
         </div>
 
-        {bookings.length === 0 ? (
-          <div
-            style={{
-              padding: "30px",
-              textAlign: "center",
-              background: "var(--paper)",
-              borderRadius: "8px",
-              border: "1px dashed var(--line)",
-              color: "var(--muted)",
-              fontSize: "13px",
-            }}
-          >
-            <CalendarCheck size={28} style={{ margin: "0 auto 8px", opacity: 0.5 }} />
-            <p style={{ margin: 0 }}>No booking requests yet for this venue.</p>
+        {halls.length === 0 ? (
+          <div className="mgr-hall-empty">
+            <span>Add a hall inside Venue &amp; Spaces to start tracking dates and placing holds.</span>
           </div>
         ) : (
-          <div className="manager-cards-grid">
-            {bookings.map((b) => {
-              const bHalls = b.halls.map((bh) => {
-                const found = halls.find((h) => h.id === bh.hallId);
-                return found ? found.name : bh.hallId.slice(0, 8);
-              });
-              const isRequested = b.status === "requested";
-              const isConfirmed = b.status === "confirmed";
-              const isCancelled = b.status === "cancelled";
-
-              return (
-                <div
-                  key={b.id}
-                  style={{
-                    padding: "16px",
-                    borderRadius: "10px",
-                    border: "1px solid var(--line)",
-                    background: "var(--paper)",
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "space-between",
-                    gap: "12px",
+          <div className="mgr-cal-layout">
+            <div>
+              {viewMode === "sheet" ? (
+                <CalendarAllHallsSheet
+                  halls={halls}
+                  activeHall={activeHall}
+                  visibleSheetDays={visibleSheetDays}
+                  sheetRange={sheetRange}
+                  monthAvailabilityLoading={monthAvailabilityLoading}
+                  todayKey={todayKey}
+                  scheduleDate={scheduleDate}
+                  onSelectDate={selectScheduleDate}
+                  onSelectHallAndDate={(hall, date) => {
+                    setSelectedHall(hall);
+                    selectScheduleDate(date);
                   }}
-                >
-                  <div style={{ display: "grid", gap: "10px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span style={{ fontSize: "12px", fontWeight: 700 }}>Booking #{b.id.slice(0, 8)}</span>
-                        <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                          • {new Date(b.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                      {isRequested && (
-                        <span className="pill" style={{ background: "var(--warning-bg)", color: "var(--warning)", border: "1px solid var(--warning)", fontWeight: 700, fontSize: "11px" }}>
-                          Requested
-                        </span>
-                      )}
-                      {isConfirmed && (
-                        <span className="pill" style={{ background: "var(--success-bg)", color: "var(--success)", border: "1px solid var(--success)", fontWeight: 700, fontSize: "11px" }}>
-                          Confirmed
-                        </span>
-                      )}
-                      {isCancelled && (
-                        <span className="pill" style={{ background: "var(--surface)", color: "var(--muted)", border: "1px solid var(--line)", fontSize: "11px" }}>
-                          Cancelled
-                        </span>
-                      )}
-                    </div>
-
-                    <div style={{ display: "grid", gap: "8px", fontSize: "13px" }}>
-                      <div>
-                        <span style={{ color: "var(--muted)", fontSize: "11px", display: "block" }}>Date &amp; Time</span>
-                        <strong>
-                          {new Date(b.startTime).toLocaleDateString()} •{" "}
-                          {new Date(b.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} -{" "}
-                          {new Date(b.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span style={{ color: "var(--muted)", fontSize: "11px", display: "block" }}>Halls Booked</span>
-                        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginTop: "2px" }}>
-                          {bHalls.map((hName, idx) => (
-                            <span
-                              key={idx}
-                              style={{
-                                background: "var(--teal-soft)",
-                                color: "var(--teal-dark)",
-                                padding: "2px 8px",
-                                borderRadius: "4px",
-                                fontSize: "11px",
-                                fontWeight: 600,
-                              }}
-                            >
-                              {hName}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <span style={{ color: "var(--muted)", fontSize: "11px", display: "block" }}>Guest Count &amp; Pricing</span>
-                        <span>{b.guestCount > 0 ? `${b.guestCount} guests` : "Not specified"}</span>
-                        {b.packageName && (
-                          <span style={{ color: "var(--teal-dark)", fontWeight: 600, marginLeft: "6px" }}>
-                            • {b.packageName}
-                          </span>
-                        )}
-                        {(b.subtotalEtb ?? 0) > 0 && (
-                          <div style={{ fontSize: "12px", fontWeight: 700, marginTop: "2px" }}>
-                            Total: ETB {Number(b.subtotalEtb).toLocaleString()} (Deposit: ETB {Number(b.depositRequiredEtb ?? 0).toLocaleString()})
-                          </div>
-                        )}
-                        {b.notes && <div style={{ color: "var(--muted)", fontSize: "12px", marginTop: "2px" }}>{b.notes}</div>}
-                      </div>
-                    </div>
-
-                    {isCancelled && b.cancellationReason && (
-                      <div style={{ fontSize: "12px", color: "var(--danger)", background: "var(--danger-bg)", padding: "6px 10px", borderRadius: "4px" }}>
-                        Cancellation Reason: {b.cancellationReason}
-                      </div>
-                    )}
+                />
+              ) : (
+                <div style={{ display: "grid", gap: "12px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <label htmlFor="cal-month-hall" style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted)" }}>
+                      Hall:
+                    </label>
+                    <select
+                      id="cal-month-hall"
+                      className="field"
+                      style={{ width: "auto", minWidth: "220px" }}
+                      value={activeHall?.id || ""}
+                      onChange={(e) => {
+                        const found = halls.find((h) => h.id === e.target.value) || null;
+                        setSelectedHall(found);
+                      }}
+                    >
+                      {halls.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name} ({h.capacity} guests)
+                        </option>
+                      ))}
+                    </select>
                   </div>
-
-                  <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
-                    {isRequested && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onConfirmBooking(b.id)}
-                          className="btn btn-primary"
-                          style={{ padding: "6px 12px", fontSize: "12px" }}
-                        >
-                          <CheckCircle2 size={13} aria-hidden="true" />
-                          Re-verify &amp; Confirm
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onCancelBooking(b.id)}
-                          className="btn btn-outline"
-                          style={{ padding: "6px 12px", fontSize: "12px", color: "var(--danger)" }}
-                        >
-                          <XCircle size={13} aria-hidden="true" />
-                          Decline Request
-                        </button>
-                      </>
-                    )}
-                    {isConfirmed && (
-                      <button
-                        type="button"
-                        onClick={() => onCancelBooking(b.id)}
-                        className="btn btn-outline"
-                        style={{ padding: "6px 12px", fontSize: "12px", color: "var(--danger)" }}
-                      >
-                        <XCircle size={13} aria-hidden="true" />
-                        Cancel Booking
-                      </button>
-                    )}
-                  </div>
+                  <ManagerAvailabilityMonth
+                    halls={halls}
+                    selectedHall={activeHall}
+                    selectedDate={scheduleDate}
+                    setSelectedDate={selectScheduleDate}
+                    monthCursor={monthCursor}
+                    setMonthCursor={setMonthCursor}
+                    days={monthAvailability}
+                    loading={monthAvailabilityLoading}
+                  />
                 </div>
-              );
-            })}
+              )}
+            </div>
+
+            <CalendarDayInspector
+              halls={halls}
+              activeHall={activeHall}
+              setSelectedHall={setSelectedHall}
+              scheduleDate={scheduleDate}
+              todayKey={todayKey}
+              canEdit={canEdit}
+              blockSubmitting={blockSubmitting}
+              selectedDateBookings={selectedDateBookings}
+              selectedDayHolds={selectedDayHolds}
+              otherUpcomingHolds={otherUpcomingHolds}
+              onJumpToday={handleJumpToday}
+              onQuickHold={onQuickHold}
+              onReleaseBlock={onReleaseBlock}
+            />
           </div>
         )}
       </div>
+
+      <CalendarBookingsList
+        halls={halls}
+        bookings={bookings}
+        bookingsLoading={bookingsLoading}
+        todayKey={todayKey}
+        canEdit={canEdit}
+        onRefreshBookings={onRefreshBookings}
+        onConfirmBooking={onConfirmBooking}
+        onCancelBooking={onCancelBooking}
+      />
     </div>
   );
 }

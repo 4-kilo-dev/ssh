@@ -9,49 +9,76 @@ import {
   type SettlementMode,
 } from "../../db/schema";
 import { logAuditEvent } from "../audit-service";
+import { publishDataChanged } from "../../realtime/notify";
+import { CATALOG_CACHE_TAGS, revalidateCatalogTag, withCatalogCache } from "@/lib/cache-tags";
 import {
   ALLOWED_COMMISSION_BASIS,
   ALLOWED_COMMISSION_TYPES,
   ALLOWED_SETTLEMENT_MODES,
+  validateBoundedInt,
   validateNonNegativeInt,
   validatePositiveInt,
 } from "./helpers";
 
 export async function getPlatformSettings(): Promise<PlatformSettings> {
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(platformSettings)
-    .where(eq(platformSettings.id, "default"))
-    .limit(1);
+  const row = await withCatalogCache(
+    async () => {
+      const db = getDb();
+      const [existing] = await db
+        .select()
+        .from(platformSettings)
+        .where(eq(platformSettings.id, "default"))
+        .limit(1);
 
-  if (existing) {
-    return existing;
-  }
+      if (existing) {
+        return existing;
+      }
 
-  await db
-    .insert(platformSettings)
-    .values({ id: "default" })
-    .onConflictDoNothing();
+      await db
+        .insert(platformSettings)
+        .values({ id: "default" })
+        .onConflictDoNothing();
 
-  const [created] = await db
-    .select()
-    .from(platformSettings)
-    .where(eq(platformSettings.id, "default"))
-    .limit(1);
+      const [created] = await db
+        .select()
+        .from(platformSettings)
+        .where(eq(platformSettings.id, "default"))
+        .limit(1);
 
-  if (!created) {
-    throw new Error("Failed to initialize default platform settings");
-  }
-  return created;
+      if (!created) {
+        throw new Error("Failed to initialize default platform settings");
+      }
+      return created;
+    },
+    ["platform-settings-default"],
+    [CATALOG_CACHE_TAGS.platformSettings],
+    120
+  );
+
+  return {
+    ...row,
+    updatedAt: new Date(row.updatedAt),
+  };
 }
 
 export interface PublicSettlementConfig {
   defaultSettlementMode: SettlementMode;
+  defaultCommissionType: CommissionType;
+  defaultCommissionValue: number;
   annualVenueSubscriptionEtb: number;
   annualVendorSubscriptionEtb: number;
   premiumBoostPriceEtb: number;
   premiumBoostDurationDays: number;
+  initialVenueCreditEtb: number;
+  initialVendorCreditEtb: number;
+  relistingFloorEtb: number;
+  lowCreditThresholdEtb: number;
+  minCreditTopupEtb: number;
+  venueMinPriceFloorPct: number;
+  vendorMinPriceFloorPct: number;
+  checkoutHoldMinutes: number;
+  paymentVerificationSlaHours: number;
+  onboardingGraceDays: number;
   platformTelebirrMerchantCode: string;
   platformTelebirrPhone: string;
   platformCbeAccountNumber: string;
@@ -62,10 +89,22 @@ export async function getPublicSettlementConfig(): Promise<PublicSettlementConfi
   const s = await getPlatformSettings();
   return {
     defaultSettlementMode: s.defaultSettlementMode,
+    defaultCommissionType: s.defaultCommissionType,
+    defaultCommissionValue: s.defaultCommissionValue,
     annualVenueSubscriptionEtb: s.annualVenueSubscriptionEtb,
     annualVendorSubscriptionEtb: s.annualVendorSubscriptionEtb,
     premiumBoostPriceEtb: s.premiumBoostPriceEtb,
     premiumBoostDurationDays: s.premiumBoostDurationDays,
+    initialVenueCreditEtb: s.initialVenueCreditEtb,
+    initialVendorCreditEtb: s.initialVendorCreditEtb,
+    relistingFloorEtb: s.relistingFloorEtb,
+    lowCreditThresholdEtb: s.lowCreditThresholdEtb,
+    minCreditTopupEtb: s.minCreditTopupEtb,
+    venueMinPriceFloorPct: s.venueMinPriceFloorPct,
+    vendorMinPriceFloorPct: s.vendorMinPriceFloorPct,
+    checkoutHoldMinutes: s.checkoutHoldMinutes,
+    paymentVerificationSlaHours: s.paymentVerificationSlaHours,
+    onboardingGraceDays: s.onboardingGraceDays,
     platformTelebirrMerchantCode: s.platformTelebirrMerchantCode,
     platformTelebirrPhone: s.platformTelebirrPhone,
     platformCbeAccountNumber: s.platformCbeAccountNumber,
@@ -82,6 +121,16 @@ export interface UpdatePlatformSettingsInput {
   annualVendorSubscriptionEtb?: number;
   premiumBoostPriceEtb?: number;
   premiumBoostDurationDays?: number;
+  initialVenueCreditEtb?: number;
+  initialVendorCreditEtb?: number;
+  relistingFloorEtb?: number;
+  lowCreditThresholdEtb?: number;
+  minCreditTopupEtb?: number;
+  venueMinPriceFloorPct?: number;
+  vendorMinPriceFloorPct?: number;
+  checkoutHoldMinutes?: number;
+  paymentVerificationSlaHours?: number;
+  onboardingGraceDays?: number;
   platformTelebirrMerchantCode?: string;
   platformTelebirrPhone?: string;
   platformCbeAccountNumber?: string;
@@ -167,6 +216,78 @@ export async function updatePlatformSettings(
     );
   }
 
+  if (updates.initialVenueCreditEtb !== undefined) {
+    patch.initialVenueCreditEtb = validateNonNegativeInt(
+      updates.initialVenueCreditEtb,
+      "initialVenueCreditEtb"
+    );
+  }
+  if (updates.initialVendorCreditEtb !== undefined) {
+    patch.initialVendorCreditEtb = validateNonNegativeInt(
+      updates.initialVendorCreditEtb,
+      "initialVendorCreditEtb"
+    );
+  }
+  if (updates.relistingFloorEtb !== undefined) {
+    const val = validatePositiveInt(updates.relistingFloorEtb, "relistingFloorEtb");
+    if (val <= 2000) {
+      throw new Error("relistingFloorEtb must be strictly above 2000 ETB");
+    }
+    patch.relistingFloorEtb = val;
+  }
+  if (updates.lowCreditThresholdEtb !== undefined) {
+    patch.lowCreditThresholdEtb = validateNonNegativeInt(
+      updates.lowCreditThresholdEtb,
+      "lowCreditThresholdEtb"
+    );
+  }
+  if (updates.minCreditTopupEtb !== undefined) {
+    patch.minCreditTopupEtb = validatePositiveInt(
+      updates.minCreditTopupEtb,
+      "minCreditTopupEtb"
+    );
+  }
+  if (updates.venueMinPriceFloorPct !== undefined) {
+    patch.venueMinPriceFloorPct = validateBoundedInt(
+      updates.venueMinPriceFloorPct,
+      "venueMinPriceFloorPct",
+      1,
+      100
+    );
+  }
+  if (updates.vendorMinPriceFloorPct !== undefined) {
+    patch.vendorMinPriceFloorPct = validateBoundedInt(
+      updates.vendorMinPriceFloorPct,
+      "vendorMinPriceFloorPct",
+      1,
+      100
+    );
+  }
+  if (updates.checkoutHoldMinutes !== undefined) {
+    patch.checkoutHoldMinutes = validateBoundedInt(
+      updates.checkoutHoldMinutes,
+      "checkoutHoldMinutes",
+      1,
+      60
+    );
+  }
+  if (updates.paymentVerificationSlaHours !== undefined) {
+    patch.paymentVerificationSlaHours = validateBoundedInt(
+      updates.paymentVerificationSlaHours,
+      "paymentVerificationSlaHours",
+      1,
+      168
+    );
+  }
+  if (updates.onboardingGraceDays !== undefined) {
+    patch.onboardingGraceDays = validateBoundedInt(
+      updates.onboardingGraceDays,
+      "onboardingGraceDays",
+      0,
+      730
+    );
+  }
+
   if (typeof updates.platformTelebirrMerchantCode === "string") {
     const val = updates.platformTelebirrMerchantCode.trim();
     if (!val) throw new Error("platformTelebirrMerchantCode cannot be empty");
@@ -194,6 +315,8 @@ export async function updatePlatformSettings(
     .where(eq(platformSettings.id, "default"))
     .returning();
 
+  revalidateCatalogTag(CATALOG_CACHE_TAGS.platformSettings);
+
   await logAuditEvent({
     actorId: callerId,
     action: "platform.settings_updated",
@@ -201,6 +324,12 @@ export async function updatePlatformSettings(
     targetId: "default",
     metadata: { fields: Object.keys(updates) },
   });
+
+  publishDataChanged({
+    domains: ["admin", "venues", "vendors"],
+    includeAdmins: true,
+    includePublic: true,
+  }).catch(() => {});
 
   return updated;
 }
