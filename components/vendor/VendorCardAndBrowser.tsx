@@ -105,6 +105,7 @@ export function CustomerVendorBrowser() {
   const [service, setService] = useState("");
   const [minimum, setMinimum] = useState("");
   const [maximum, setMaximum] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const areas = Array.from(new Set(vendors.map((vendor) => vendor.area))).sort();
   const services = Array.from(new Set(vendors.flatMap((vendor) => vendor.services))).sort();
   const filtered = vendors.filter((vendor) => {
@@ -133,6 +134,53 @@ export function CustomerVendorBrowser() {
     setMaximum("");
   }
 
+  const filterContent = (withClear = true) => (
+    <>
+      <h2 className="v2-filters-title">
+        <SlidersHorizontal size={18} aria-hidden="true" />
+        {t("filters", locale)}
+      </h2>
+      <div className="v2-filters">
+        <div className="v2-group">
+          <label className="label" htmlFor="vendor-search-filter">{t("search", locale)}</label>
+          <div className="v2-search">
+            <Search size={16} aria-hidden="true" />
+            <input id="vendor-search-filter" className="field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("vendorSearchPlaceholder", locale)} />
+          </div>
+        </div>
+        <fieldset className="v2-group">
+          <legend className="v2-legend">{t("filterByCategory", locale)}</legend>
+          <select id="vendor-category" className="field" value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="">{t("allCategories", locale)}</option>
+            {categories.map((value) => <option key={value} value={value}>{localCategory(value, locale)}</option>)}
+          </select>
+        </fieldset>
+        <fieldset className="v2-group">
+          <legend className="v2-legend">{t("allAreas", locale)}</legend>
+          <select id="vendor-area" className="field" value={area} onChange={(event) => setArea(event.target.value)}>
+            <option value="">{t("allAreas", locale)}</option>
+            {areas.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </fieldset>
+        <fieldset className="v2-group">
+          <legend className="v2-legend">{t("services", locale)}</legend>
+          <select id="vendor-service" className="field" value={service} onChange={(event) => setService(event.target.value)}>
+            <option value="">{t("services", locale)}</option>
+            {services.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </fieldset>
+        <fieldset className="v2-group">
+          <legend className="v2-legend">{t("priceRange", locale)}</legend>
+          <div className="v2-price-pair">
+            <label htmlFor="vendor-min-price">{t("minPrice", locale)}<input id="vendor-min-price" className="field" type="number" min="0" value={minimum} onChange={(event) => setMinimum(event.target.value)} placeholder={t("minPrice", locale)} /></label>
+            <label htmlFor="vendor-max-price">{t("maxPrice", locale)}<input id="vendor-max-price" className="field" type="number" min="0" value={maximum} onChange={(event) => setMaximum(event.target.value)} placeholder={t("maxPrice", locale)} /></label>
+          </div>
+        </fieldset>
+      </div>
+      {withClear && <button className="btn btn-secondary full-width v2-clear" type="button" onClick={clearFilters}><X size={15} aria-hidden="true" />{t("clearFilters", locale)}</button>}
+    </>
+  );
+
   return (
     <div className="page-stack">
       <div className="venue-discovery-intro">
@@ -157,110 +205,12 @@ export function CustomerVendorBrowser() {
         <Heading title={t("vendors", locale)} description={t("vendorDirectory", locale)} />
       </div>
       <div className="discovery-layout vendor-discovery-layout">
-        <aside className="card" aria-label={t("ariaFilters", locale)}>
-          <h2 className="v2-filters-title">
-            <SlidersHorizontal size={18} aria-hidden="true" />
-            {t("filters", locale)}
-          </h2>
-          <div className="v2-filters">
-            <div className="v2-group">
-              <label className="label" htmlFor="vendor-search">
-                {t("search", locale)}
-              </label>
-              <div className="v2-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  id="vendor-search"
-                  className="field"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t("vendorSearchPlaceholder", locale)}
-                />
-              </div>
-            </div>
-            <fieldset className="v2-group">
-              <legend className="v2-legend">{t("filterByCategory", locale)}</legend>
-              <select
-                id="vendor-category"
-                className="field"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-              >
-                <option value="">{t("allCategories", locale)}</option>
-                {categories.map((value) => (
-                  <option key={value} value={value}>
-                    {localCategory(value, locale)}
-                  </option>
-                ))}
-              </select>
-            </fieldset>
-            <fieldset className="v2-group">
-              <legend className="v2-legend">{t("allAreas", locale)}</legend>
-              <select
-                id="vendor-area"
-                className="field"
-                value={area}
-                onChange={(event) => setArea(event.target.value)}
-              >
-                <option value="">{t("allAreas", locale)}</option>
-                {areas.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </fieldset>
-            <fieldset className="v2-group">
-              <legend className="v2-legend">{t("services", locale)}</legend>
-              <select
-                id="vendor-service"
-                className="field"
-                value={service}
-                onChange={(event) => setService(event.target.value)}
-              >
-                <option value="">{t("services", locale)}</option>
-                {services.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </fieldset>
-            <fieldset className="v2-group">
-              <legend className="v2-legend">{t("priceRange", locale)}</legend>
-              <div className="v2-price-pair">
-                <label htmlFor="vendor-min-price">
-                  {t("minPrice", locale)}
-                  <input
-                    id="vendor-min-price"
-                    className="field"
-                    type="number"
-                    min="0"
-                    value={minimum}
-                    onChange={(event) => setMinimum(event.target.value)}
-                    placeholder={t("minPrice", locale)}
-                  />
-                </label>
-                <label htmlFor="vendor-max-price">
-                  {t("maxPrice", locale)}
-                  <input
-                    id="vendor-max-price"
-                    className="field"
-                    type="number"
-                    min="0"
-                    value={maximum}
-                    onChange={(event) => setMaximum(event.target.value)}
-                    placeholder={t("maxPrice", locale)}
-                  />
-                </label>
-              </div>
-            </fieldset>
-          </div>
-          <button className="btn btn-secondary full-width v2-clear" type="button" onClick={clearFilters}>
-            <X size={15} aria-hidden="true" />
-            {t("clearFilters", locale)}
+        <div className="mobile-filter-bar vendor-filter-bar">
+          <button className="btn btn-secondary" type="button" onClick={() => setMobileFiltersOpen(true)} aria-haspopup="dialog" aria-expanded={mobileFiltersOpen}>
+            <SlidersHorizontal size={17} aria-hidden="true" /> {t("filters", locale)}{hasFilter ? " · Active" : ""}
           </button>
-        </aside>
+          <span className="small-note">{formatNumber(filtered.length, locale)} {t("vendors", locale)}</span>
+        </div>
         <section className="results-section" aria-label={t("vendors", locale)}>
           <div className="results-toolbar">
             <div>
@@ -269,6 +219,9 @@ export function CustomerVendorBrowser() {
                 {formatNumber(filtered.length, locale)} {t("vendors", locale)}
               </h2>
             </div>
+            <button className="btn btn-secondary desktop-vendor-filter-button" type="button" onClick={() => setMobileFiltersOpen(true)} aria-haspopup="dialog" aria-expanded={mobileFiltersOpen}>
+              <SlidersHorizontal size={17} aria-hidden="true" /> {t("filters", locale)}
+            </button>
           </div>
           <ListState
             locale={locale}
@@ -285,6 +238,15 @@ export function CustomerVendorBrowser() {
           </ListState>
         </section>
       </div>
+      {mobileFiltersOpen && <div className="mobile-filter-drawer vendor-filter-drawer" role="dialog" aria-modal="true" aria-label={t("filters", locale)}>
+        <button className="mobile-filter-backdrop" type="button" aria-label={t("cancel", locale)} onClick={() => setMobileFiltersOpen(false)} />
+        <section className="mobile-filter-sheet">
+          <span className="mobile-filter-sheet-handle" aria-hidden="true" />
+          <header className="mobile-filter-sheet-head"><h2>{t("filters", locale)}</h2><button className="icon-link" type="button" aria-label={t("cancel", locale)} onClick={() => setMobileFiltersOpen(false)}><X size={20} aria-hidden="true" /></button></header>
+          <div className="mobile-filter-sheet-body">{filterContent(false)}</div>
+          <footer className="mobile-filter-sheet-foot"><button className="btn btn-secondary" type="button" onClick={clearFilters}><X size={15} aria-hidden="true" /> {t("clearFilters", locale)}</button><button className="btn btn-primary" type="button" onClick={() => setMobileFiltersOpen(false)}>Show {formatNumber(filtered.length, locale)} {t("vendors", locale)}</button></footer>
+        </section>
+      </div>}
     </div>
   );
 }
