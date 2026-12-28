@@ -15,6 +15,7 @@
  * manager: they are only included when `includeClaims` is true.
  */
 
+import { MAX_CALENDAR_DAYS } from "../calendar-limits";
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { slotClaims, type HallSetting } from "../db/schema";
@@ -28,7 +29,7 @@ export const DAY_PARTS = [
 
 export type DayPartKey = (typeof DAY_PARTS)[number]["key"];
 
-export const MAX_CALENDAR_DAYS = 62;
+export { MAX_CALENDAR_DAYS };
 
 const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -201,4 +202,25 @@ export async function getVenueCalendar(
     })),
     days,
   };
+}
+
+/**
+ * Venues that cannot host anything in the range: no hall has any free day part
+ * on any day. Backs the public date filter so it reflects real bookings.
+ */
+export async function listFullyBookedVenueIds(
+  venueIds: string[],
+  from: string,
+  to: string
+): Promise<string[]> {
+  const calendars = await Promise.all(
+    venueIds.map((id) => getVenueCalendar(id, from, to, { includeClaims: false }))
+  );
+  return calendars
+    .filter((calendar) =>
+      calendar.days.every((day) =>
+        day.halls.every((hall) => Object.values(hall.free).every((free) => !free))
+      )
+    )
+    .map((calendar) => calendar.venueId);
 }

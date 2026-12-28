@@ -7,6 +7,7 @@ export default defineConfig({
     testTimeout: 15000,
     globals: true,
     fileParallelism: false,
+    exclude: ["**/node_modules/**", "**/dist/**", "tests/playwright/**"],
   },
   resolve: {
     alias: {

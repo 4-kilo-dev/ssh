@@ -1,5 +1,6 @@
 "use client";
 
+import { todayInAddis } from "@/components/manager/manager-dates";
 import React, { useEffect } from "react";
 import { ShieldCheck, X } from "lucide-react";
 import {
@@ -300,6 +301,7 @@ export function LandingFilterModal({
                     <span>From</span>
                     <input
                       type="date"
+                      min={todayInAddis()}
                       value={filters.dateFrom}
                       onChange={(e) => onUpdateVenueFilter("dateFrom", e.target.value)}
                     />
@@ -308,6 +310,7 @@ export function LandingFilterModal({
                     <span>To (optional)</span>
                     <input
                       type="date"
+                      min={filters.dateFrom || todayInAddis()}
                       value={filters.dateTo}
                       onChange={(e) => onUpdateVenueFilter("dateTo", e.target.value)}
                     />
@@ -382,6 +385,13 @@ export function LandingFilterModal({
                     />
                   </label>
                 </div>
+                {filters.minimum.trim() !== "" &&
+                  filters.maximum.trim() !== "" &&
+                  Number(filters.minimum) > Number(filters.maximum) && (
+                    <p className="field-error-text" role="alert">
+                      Minimum budget cannot be greater than maximum budget — adjust the range.
+                    </p>
+                  )}
               </section>
 
               <section className="ab-filter-section">

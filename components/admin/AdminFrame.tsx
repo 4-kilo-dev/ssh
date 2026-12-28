@@ -361,7 +361,7 @@ export function AdminFrame({
               <span>Vendors</span>
             </Link>
             <Link
-              href="/venues"
+              href="/?browse=1"
               target="_blank"
               className="admin-frame-nav-link"
               onClick={() => setMobileSidebarOpen(false)}
@@ -472,7 +472,7 @@ export function AdminFrame({
           </Link>
 
           <Link
-            href="/venues"
+            href="/?browse=1"
             target="_blank"
             className="btn btn-secondary admin-topbar-ext-link"
             style={{

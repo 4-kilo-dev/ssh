@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/auth/http-error";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, or } from "drizzle-orm";
 import { authenticateSession } from "@/lib/auth/require-auth";
 import { getDb } from "@/lib/db/client";
 import { bookings, paymentTransactions } from "@/lib/db/schema";
@@ -8,6 +8,7 @@ import { resolvePartnerMonetizationConfig } from "@/lib/services/credit-service"
 import {
   decideInquiryBooking,
   getConversationById,
+  isContactUnlockingBooking,
   listConversationMessagesAuthorized,
   markConversationRead,
 } from "@/lib/services/inquiry-service";
@@ -60,11 +61,16 @@ export async function GET(
         .where(
           and(
             eq(bookings.venueId, conversation.venueId),
-            eq(bookings.customerId, conversation.customerId)
+            eq(bookings.customerId, conversation.customerId),
+            // This thread's bookings plus upcoming confirmed ones (inherited
+            // contact); filtering in SQL avoids dropping rows to a LIMIT.
+            or(
+              eq(bookings.inquiryConversationId, id),
+              and(eq(bookings.status, "confirmed"), gte(bookings.endTime, new Date()))
+            )
           )
         )
-        .orderBy(desc(bookings.createdAt))
-        .limit(10),
+        .orderBy(desc(bookings.createdAt)),
       listPartnerReceivingAccounts("venue", conversation.venueId, false),
       resolvePartnerMonetizationConfig("venue", conversation.venueId),
       listPartnerFaqs("venue", conversation.venueId),
@@ -84,9 +90,7 @@ export async function GET(
       : [];
 
     const nowMs = Date.now();
-    const hasConfirmedBooking = scopedBookings.some(
-      (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= nowMs
-    );
+    const hasConfirmedBooking = scopedBookings.some((b) => isContactUnlockingBooking(b, nowMs));
     const eventCompleted =
       !hasConfirmedBooking &&
       scopedBookings.some(
@@ -96,12 +100,7 @@ export async function GET(
       !hasConfirmedBooking &&
       !eventCompleted &&
       conversation.bookingDecision !== "declined" &&
-      linkedBookings.some(
-        (b) =>
-          b.inquiryConversationId !== id &&
-          b.status === "confirmed" &&
-          new Date(b.endTime).getTime() >= nowMs
-      );
+      linkedBookings.some((b) => b.inquiryConversationId !== id && isContactUnlockingBooking(b, nowMs));
     const isStaffOrAdmin =
       auth.account.role === "super_admin" ||
       auth.account.role === "ops_admin" ||

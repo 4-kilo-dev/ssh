@@ -26,6 +26,7 @@ import {
   formatGuestRangeHint,
   validateGuestCountForSelection,
 } from "@/lib/booking-package-rules";
+import { fetchVenueAvailabilityDays } from "@/lib/venue-availability-client";
 import { type PublicAvailabilityDay, readHallFree } from "./VenueDetails";
 
 interface ServerHall {
@@ -48,6 +49,8 @@ interface ServerPackage {
   maxGuests?: number | null;
 }
 
+const AVAILABILITY_LOOKAHEAD_DAYS = 365;
+
 type SlotKey = "full_day" | "morning" | "evening";
 
 const SLOT_OPTIONS: ReadonlyArray<{
@@ -65,8 +68,8 @@ const SLOT_OPTIONS: ReadonlyArray<{
   {
     key: "morning",
     label: "Morning",
-    window: "08:00 – 13:00",
-    fullLabel: "Morning (08:00 – 13:00)",
+    window: "08:00 – 14:00",
+    fullLabel: "Morning (08:00 – 14:00)",
   },
   {
     key: "evening",
@@ -125,13 +128,15 @@ export function BookingRequestForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const submission = useRef<{ fingerprint: string; id: string } | null>(null);
   const submitting = useRef(false);
+  const didInitCustomerName = useRef(false);
   const todayKey = new Date().toISOString().slice(0, 10);
 
   useEffect(() => {
-    if (account?.name && !customerName) {
-      setCustomerName(account.name);
+    if (account?.name && !didInitCustomerName.current) {
+      didInitCustomerName.current = true;
+      setCustomerName((prev) => prev || account.name);
     }
-  }, [account?.name, customerName]);
+  }, [account?.name]);
 
   useEffect(() => {
     if (!selectedVenueId && venues.length > 0) {
@@ -147,15 +152,16 @@ export function BookingRequestForm() {
     let cancelled = false;
     setVenueLoading(true);
     const fromDate = new Date().toISOString().slice(0, 10);
-    const toDateObj = new Date();
-    toDateObj.setDate(toDateObj.getDate() + 90);
-    const toDate = toDateObj.toISOString().slice(0, 10);
 
     Promise.all([
       fetch(`/api/venues/${encodeURIComponent(selectedVenueId)}`),
-      fetch(`/api/venues/${encodeURIComponent(selectedVenueId)}/availability?from=${fromDate}&to=${toDate}`),
+      fetchVenueAvailabilityDays<PublicAvailabilityDay>(
+        selectedVenueId,
+        fromDate,
+        AVAILABILITY_LOOKAHEAD_DAYS
+      ).catch(() => null),
     ])
-      .then(async ([vRes, aRes]) => {
+      .then(async ([vRes, availability]) => {
         if (cancelled) return;
         if (vRes.ok) {
           const data = await vRes.json();
@@ -186,9 +192,8 @@ export function BookingRequestForm() {
               : null) || compatiblePkgs[0] || null;
           setPackageName(initialPkg ? initialPkg.name : "Standard Hall Reservation");
         }
-        if (aRes.ok) {
-          const aData = await aRes.json();
-          const days: PublicAvailabilityDay[] = Array.isArray(aData.days) ? aData.days : [];
+        if (availability) {
+          const days = availability;
           setAvailabilityDays(days);
           setHeldDates(
             days
@@ -309,6 +314,11 @@ export function BookingRequestForm() {
     pkg: chosenPackage,
     fallbackMaxCapacity: venue.capacity || 1000,
   });
+  const hallCap = chosenHall?.capacity ?? venue.capacity ?? 1000;
+  const effectiveMaxGuests =
+    typeof chosenPackage.maxGuests === "number" && chosenPackage.maxGuests > 0
+      ? Math.min(hallCap, chosenPackage.maxGuests)
+      : hallCap;
   const hasInvalidGuestCount = Boolean(guestValidation && !guestValidation.valid);
   const basePackagePrice =
     chosenPackage.priceEtb > 0
@@ -317,7 +327,7 @@ export function BookingRequestForm() {
   const estimatedTotal = hasInvalidGuestCount
     ? 0
     : chosenPackage.pricingModel === "per_guest"
-      ? basePackagePrice * Math.max(1, guestCountNum)
+      ? basePackagePrice * guestCountNum
       : basePackagePrice;
   const depositType = venue.depositType ?? "percentage";
   const depositValue = venue.depositValue ?? 25;
@@ -627,7 +637,7 @@ export function BookingRequestForm() {
                         ? chosenPackage.minGuests
                         : 1
                     }
-                    max={guestValidation?.maxAllowed ?? chosenHall?.capacity ?? venue.capacity ?? 1000}
+                    max={effectiveMaxGuests}
                     placeholder={`Up to ${chosenHall?.capacity || venue.capacity || 1000}`}
                     value={guests}
                     onChange={(e) => {

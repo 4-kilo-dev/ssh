@@ -191,10 +191,24 @@ export function CalendarBookingsList({
                   </div>
                   <span
                     className={`mgr-pill ${
-                      isConfirmed ? "is-published" : isRequested ? "is-draft" : "is-teal"
+                      isConfirmed
+                        ? b.paymentIssueFlag === "balance_payment_rejected" || b.holdStage === "confirmed_unpaid"
+                          ? "is-draft"
+                          : "is-published"
+                        : isRequested
+                          ? "is-draft"
+                          : "is-teal"
                     }`}
                   >
-                    {isConfirmed ? "Confirmed" : isRequested ? "Requested" : "Cancelled"}
+                    {isConfirmed
+                      ? b.holdStage === "confirmed_unpaid"
+                        ? "Confirmed · Deposit pending"
+                        : "Confirmed"
+                      : isRequested
+                        ? "Requested"
+                        : b.cancelledLate
+                          ? "Late cancellation"
+                          : "Cancelled"}
                   </span>
                 </div>
 
@@ -231,7 +245,7 @@ export function CalendarBookingsList({
                   </div>
                 )}
 
-                {isCancelled && b.cancellationReason && (
+                {b.paymentIssueFlag === "balance_payment_rejected" && (
                   <div
                     style={{
                       fontSize: "12px",
@@ -241,7 +255,26 @@ export function CalendarBookingsList({
                       borderRadius: "6px",
                     }}
                   >
-                    Reason: {b.cancellationReason}
+                    Balance payment rejected — action needed for reconciliation.
+                  </div>
+                )}
+
+                {isCancelled && (b.cancellationReason || b.cancelledLate) && (
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      color: "var(--danger)",
+                      background: "var(--danger-bg)",
+                      padding: "6px 10px",
+                      borderRadius: "6px",
+                    }}
+                  >
+                    {b.cancelledLate ? "Late cancellation" : ""}
+                    {b.cancelledLate && (b.depositRetainedEtb ?? 0) > 0
+                      ? ` · Deposit retained: ${formatEtbAmount(b.depositRetainedEtb ?? 0)}`
+                      : ""}
+                    {b.cancelledLate && b.cancellationReason ? " · " : ""}
+                    {b.cancellationReason ? `Reason: ${b.cancellationReason}` : ""}
                   </div>
                 )}
 

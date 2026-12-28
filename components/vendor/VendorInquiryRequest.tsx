@@ -1,7 +1,7 @@
 "use client";
 
 import "@/app/styles/vendor-directory.css";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Check, CheckCircle2, Search, ShieldCheck, X } from "lucide-react";
 import { Link, useNavBase, useRouter } from "@/lib/nav";
@@ -51,12 +51,14 @@ export function InquiryRequest() {
   const [status, setStatus] = useState<FormStatus>("idle");
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const didInitCustomer = useRef(false);
 
   useEffect(() => {
-    if (account?.name && !customer) {
-      setCustomer(account.name);
+    if (account?.name && !didInitCustomer.current) {
+      didInitCustomer.current = true;
+      setCustomer((prev) => prev || account.name);
     }
-  }, [account?.name, customer]);
+  }, [account?.name]);
 
   useEffect(() => {
     if (!isWeb || selected.length !== 1) {
@@ -85,7 +87,10 @@ export function InquiryRequest() {
       .then((res) => (res.ok ? res.json() : { vendors: [] }))
       .then((data) => {
         if (!cancelled) {
-          setVendors(Array.isArray(data.vendors) ? data.vendors : []);
+          const loaded: InquiryVendor[] = Array.isArray(data.vendors) ? data.vendors : [];
+          setVendors(loaded);
+          // Ignore preselected ids (e.g. from the URL) that match no real vendor.
+          setSelected((current) => current.filter((id) => loaded.some((v) => v.id === id)));
         }
       })
       .catch(() => {})
@@ -440,7 +445,8 @@ export function InquiryRequest() {
 export function InquirySent() {
   const { locale } = useDemo();
   const params = useSearchParams();
-  const count = Number(params.get("count") || "1");
+  const rawCount = Number(params.get("count"));
+  const count = Number.isInteger(rawCount) && rawCount > 0 ? rawCount : 1;
 
   return (
     <section className="vinq-sent-card">

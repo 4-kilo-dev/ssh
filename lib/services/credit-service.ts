@@ -10,6 +10,7 @@ export { dispatchCreditAlertNotifications } from "./credits/alerts";
 export {
   ensurePartnerCreditWallet,
   deductCreditForConfirmedDeal,
+  creditBackCommissionForRenegotiation,
   applyCreditTopupInTx,
   adjustOrReverseCreditByAdmin,
 } from "./credits/wallet-ledger";

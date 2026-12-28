@@ -421,12 +421,15 @@ export function useCustomerInquiries(initialSelectedId?: string) {
         if (!slotHallId || !slotDate) {
           throw new Error("Select a hall and date first");
         }
+        if (Number(slotEndHour) <= Number(slotStartHour)) {
+          throw new Error("End hour must be after start hour");
+        }
         bodyPayload = {
           partnerType: "venue",
           venueId: threadData.conversation.venueId,
           hallIds: [slotHallId],
-          startTime: `${slotDate}T${String(slotStartHour).padStart(2, "0")}:00:00Z`,
-          endTime: `${slotDate}T${String(slotEndHour).padStart(2, "0")}:00:00Z`,
+          startTime: `${slotDate}T${String(slotStartHour).padStart(2, "0")}:00:00+03:00`,
+          endTime: `${slotDate}T${String(slotEndHour).padStart(2, "0")}:00:00+03:00`,
           guestCount: Number(slotGuests || 100),
           packageId: slotPackageId || null,
           inquiryConversationId: rawId,

@@ -407,7 +407,7 @@
   .workspace-sidebar { position: static; width: auto; height: auto; max-height: none; min-height: 0; }
   .vendor-dashboard-layout { display: grid; }
   .vendor-dashboard-content,
-  .vendor-dashboard-layout:has(.workspace-sidebar.is-collapsed) .vendor-dashboard-content { margin-left: 0; padding: 0; }
+  .vendor-dashboard-layout:has(.workspace-sidebar.is-collapsed) .vendor-dashboard-content { margin-left: 0; }
   .workspace-sidebar-nav { overflow: visible; }
   .workspace-sidebar.is-collapsed .workspace-sidebar-brand > span:last-child,
   .workspace-sidebar.is-collapsed .admin-nav-section-title,

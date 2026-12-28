@@ -19,6 +19,7 @@ import { notifyAccountViaTelegram } from "@/lib/telegram-bot";
 import { logAuditEvent } from "../../audit-service";
 import {
   applyCreditTopupInTx,
+  creditBackCommissionForRenegotiation,
   deductCreditForConfirmedDeal,
   dispatchCreditAlertNotifications,
 } from "../../credit-service";
@@ -61,7 +62,7 @@ export async function verifyPaymentTransaction(
   if (payment.collector === "platform") {
     if (!isPlatformOpsRole(caller.role)) {
       throw new Error(
-        "Unauthorized: only Yabota operations or super_admin can verify platform-collected payments"
+        "Unauthorized: only Addis Gathering operations or super_admin can verify platform-collected payments"
       );
     }
   } else if (payment.collector === "venue") {
@@ -132,8 +133,14 @@ export async function verifyPaymentTransaction(
     const reasonText =
       input.rejectionReason?.trim() || resolvedOverrideReason || "Rejected during verification";
 
-    const rejected = await db.transaction(async (tx) => {
+    const {
+      row: rejected,
+      confirmedBalanceRejectedBookingId,
+      confirmedBalanceRejectedVenueId,
+    } = await db.transaction(async (tx) => {
       await lockPendingPaymentInTx(tx, payment.id);
+      let flaggedBookingId: string | null = null;
+      let flaggedVenueId: string | null = null;
 
       const [row] = await tx
         .update(paymentTransactions)
@@ -148,7 +155,8 @@ export async function verifyPaymentTransaction(
         .where(eq(paymentTransactions.id, payment.id))
         .returning();
 
-      // Release unpaid venue slot hold if booking is still 'requested' and has no other active/succeeded payment
+      // Release unpaid venue slot hold if booking is still 'requested' and has no other active/succeeded payment.
+      // BREAK 5: If booking is already 'confirmed', keep the deposit-backed slot lock but flag for reconciliation.
       if (payment.bookingId) {
         const [booking] = await tx
           .select()
@@ -190,10 +198,25 @@ export async function verifyPaymentTransaction(
                 .where(inArray(slotClaims.id, attached.map((a) => a.slotClaimId)));
             }
           }
+        } else if (booking && booking.status === "confirmed" && booking.amountPaidEtb > 0) {
+          // confirmed_unpaid bookings (no verified money) have no balance to reconcile.
+          await tx
+            .update(bookings)
+            .set({
+              paymentIssueFlag: "balance_payment_rejected",
+              updatedAt: now,
+            })
+            .where(eq(bookings.id, booking.id));
+          flaggedBookingId = booking.id;
+          flaggedVenueId = booking.venueId;
         }
       }
 
-      return row;
+      return {
+        row,
+        confirmedBalanceRejectedBookingId: flaggedBookingId,
+        confirmedBalanceRejectedVenueId: flaggedVenueId,
+      };
     });
 
     await logAuditEvent({
@@ -209,30 +232,58 @@ export async function verifyPaymentTransaction(
       },
     });
 
+    if (confirmedBalanceRejectedBookingId) {
+      await logAuditEvent({
+        actorId: input.callerId,
+        action: "payment.confirmed_booking_balance_rejected",
+        targetType: "booking",
+        targetId: confirmedBalanceRejectedBookingId,
+        metadata: {
+          bookingId: confirmedBalanceRejectedBookingId,
+          venueId: confirmedBalanceRejectedVenueId,
+          paymentId: payment.id,
+          amountEtb: payment.amountEtb,
+          reason: reasonText,
+        },
+      });
+    }
+
     if (payment.payerAccountId) {
       await createNotification({
         accountId: payment.payerAccountId,
         kind: "payment",
-        title: isOpsOverride
-          ? "Yabota Ops updated your payment status (Rejected)"
-          : "Payment Verification Failed",
-        body: `Ref ${payment.referenceCode} (${payment.amountEtb.toLocaleString()} ETB) was rejected. Reason: ${reasonText}.`,
-        href: "/my-payments",
+        title: confirmedBalanceRejectedBookingId
+          ? "Balance payment rejected — action needed"
+          : isOpsOverride
+            ? "Addis Gathering Ops updated your payment status (Rejected)"
+            : "Payment Verification Failed",
+        body: confirmedBalanceRejectedBookingId
+          ? `Your balance transfer (${payment.amountEtb.toLocaleString()} ETB) was rejected (${reasonText}). Your booking remains held on your deposit — please submit a valid transfer or contact the venue.`
+          : `Ref ${payment.referenceCode} (${payment.amountEtb.toLocaleString()} ETB) was rejected. Reason: ${reasonText}.`,
+        href: confirmedBalanceRejectedBookingId
+          ? `/my-bookings/${confirmedBalanceRejectedBookingId}`
+          : "/my-payments",
       });
       notifyAccountViaTelegram(payment.payerAccountId, {
-        title: "Payment Verification Failed",
+        title: confirmedBalanceRejectedBookingId
+          ? "Balance Payment Rejected"
+          : "Payment Verification Failed",
         body: `Reference ${payment.referenceCode} (${payment.amountEtb.toLocaleString()} ETB) was rejected: ${reasonText}.`,
         actionText: "View Payments",
-        actionUrl: `${getBaseAppUrl()}/my-payments`,
+        actionUrl: `${getBaseAppUrl()}${confirmedBalanceRejectedBookingId ? `/my-bookings/${confirmedBalanceRejectedBookingId}` : "/my-payments"}`,
       }).catch(() => {});
     }
 
-    if (isOpsOverride && partnerOwnerAccountId) {
+    if ((isOpsOverride || confirmedBalanceRejectedBookingId) && partnerOwnerAccountId) {
       await createNotification({
         accountId: partnerOwnerAccountId,
         kind: "payment",
-        title: `Yabota Ops updated ${partnerName} payment status (Rejected)`,
-        body: `Payment ref ${payment.referenceCode} (ETB ${payment.amountEtb.toLocaleString()}) was rejected by Operations. Reason: ${resolvedOverrideReason}.`,
+        title: confirmedBalanceRejectedBookingId
+          ? `Confirmed booking flagged: balance rejected (${partnerName})`
+          : `Addis Gathering Ops updated ${partnerName} payment status (Rejected)`,
+        body: confirmedBalanceRejectedBookingId
+          ? `Booking #${confirmedBalanceRejectedBookingId.slice(0, 8)} was flagged for reconciliation (balance_payment_rejected) after rejecting ref ${payment.referenceCode} (ETB ${payment.amountEtb.toLocaleString()}). Reason: ${reasonText}.`
+          : `Payment ref ${payment.referenceCode} (ETB ${payment.amountEtb.toLocaleString()}) was rejected by Operations. Reason: ${resolvedOverrideReason}.`,
         href:
           payment.partnerType === "venue"
             ? `/manager/venue?venueId=${payment.partnerId}&tab=settlements`
@@ -274,33 +325,49 @@ export async function verifyPaymentTransaction(
       if (!booking) throw new Error("Booking not found");
 
       const newAmountPaid = booking.amountPaidEtb + payment.amountEtb;
-      const newAgreedTotal = Math.max(
-        booking.agreedTotalEtb,
-        payment.agreedTotalEtb ?? 0,
-        booking.subtotalEtb,
-        newAmountPaid
-      );
+      const requestedAgreed =
+        typeof payment.agreedTotalEtb === "number" && payment.agreedTotalEtb > 0
+          ? payment.agreedTotalEtb
+          : Math.max(booking.agreedTotalEtb, booking.subtotalEtb);
+      const newAgreedTotal = Math.max(requestedAgreed, newAmountPaid);
 
-      const ded = await deductCreditForConfirmedDeal(tx, {
-        partnerType: "venue",
-        partnerId: booking.venueId,
-        dealType: "booking",
-        dealId: booking.id,
-        targetTotalEtb: newAgreedTotal,
-        previousCommissionedEtb: booking.commissionedAmountEtb,
-        paymentTransactionId: payment.id,
-        actorId: input.callerId,
-      });
-
-      deductedCreditEtb = ded.deductedEtb;
-      if (ded.alertEvent) {
-        alertInfo = {
+      let nextCommissioned = booking.commissionedAmountEtb;
+      if (newAgreedTotal < booking.commissionedAmountEtb) {
+        const cr = await creditBackCommissionForRenegotiation(tx, {
           partnerType: "venue",
           partnerId: booking.venueId,
-          balanceEtb: ded.wallet.balanceEtb,
-          relistingFloorEtb: ded.relistingFloorEtb,
-          alertEvent: ded.alertEvent,
-        };
+          dealType: "booking",
+          dealId: booking.id,
+          targetTotalEtb: newAgreedTotal,
+          previousCommissionedEtb: booking.commissionedAmountEtb,
+          paymentTransactionId: payment.id,
+          actorId: input.callerId,
+        });
+        deductedCreditEtb = -cr.creditedBackEtb;
+        nextCommissioned = cr.newCommissionedEtb;
+      } else {
+        const ded = await deductCreditForConfirmedDeal(tx, {
+          partnerType: "venue",
+          partnerId: booking.venueId,
+          dealType: "booking",
+          dealId: booking.id,
+          targetTotalEtb: newAgreedTotal,
+          previousCommissionedEtb: booking.commissionedAmountEtb,
+          paymentTransactionId: payment.id,
+          actorId: input.callerId,
+        });
+
+        deductedCreditEtb = ded.deductedEtb;
+        nextCommissioned = ded.newCommissionedEtb;
+        if (ded.alertEvent) {
+          alertInfo = {
+            partnerType: "venue",
+            partnerId: booking.venueId,
+            balanceEtb: ded.wallet.balanceEtb,
+            relistingFloorEtb: ded.relistingFloorEtb,
+            alertEvent: ded.alertEvent,
+          };
+        }
       }
 
       await tx
@@ -308,12 +375,13 @@ export async function verifyPaymentTransaction(
         .set({
           amountPaidEtb: newAmountPaid,
           agreedTotalEtb: newAgreedTotal,
-          commissionedAmountEtb: ded.newCommissionedEtb,
+          commissionedAmountEtb: nextCommissioned,
           settlementModeSnapshot: "direct_to_venue",
           status: "confirmed",
           holdStage: "confirmed",
           checkoutHoldExpiresAt: null,
           verificationEscalatesAt: null,
+          paymentIssueFlag: null,
           updatedAt: now,
         })
         .where(eq(bookings.id, booking.id));
@@ -331,32 +399,49 @@ export async function verifyPaymentTransaction(
       if (!inquiry) throw new Error("Vendor inquiry not found");
 
       const newAmountPaid = inquiry.amountPaidEtb + payment.amountEtb;
-      const newAgreedTotal = Math.max(
-        inquiry.agreedTotalEtb,
-        payment.agreedTotalEtb ?? 0,
-        newAmountPaid
-      );
+      const requestedAgreed =
+        typeof payment.agreedTotalEtb === "number" && payment.agreedTotalEtb > 0
+          ? payment.agreedTotalEtb
+          : inquiry.agreedTotalEtb;
+      const newAgreedTotal = Math.max(requestedAgreed, newAmountPaid);
 
-      const ded = await deductCreditForConfirmedDeal(tx, {
-        partnerType: "vendor",
-        partnerId: inquiry.vendorId,
-        dealType: "vendor_inquiry",
-        dealId: inquiry.id,
-        targetTotalEtb: newAgreedTotal,
-        previousCommissionedEtb: inquiry.commissionedAmountEtb,
-        paymentTransactionId: payment.id,
-        actorId: input.callerId,
-      });
-
-      deductedCreditEtb = ded.deductedEtb;
-      if (ded.alertEvent) {
-        alertInfo = {
+      let nextCommissioned = inquiry.commissionedAmountEtb;
+      if (newAgreedTotal < inquiry.commissionedAmountEtb) {
+        const cr = await creditBackCommissionForRenegotiation(tx, {
           partnerType: "vendor",
           partnerId: inquiry.vendorId,
-          balanceEtb: ded.wallet.balanceEtb,
-          relistingFloorEtb: ded.relistingFloorEtb,
-          alertEvent: ded.alertEvent,
-        };
+          dealType: "vendor_inquiry",
+          dealId: inquiry.id,
+          targetTotalEtb: newAgreedTotal,
+          previousCommissionedEtb: inquiry.commissionedAmountEtb,
+          paymentTransactionId: payment.id,
+          actorId: input.callerId,
+        });
+        deductedCreditEtb = -cr.creditedBackEtb;
+        nextCommissioned = cr.newCommissionedEtb;
+      } else {
+        const ded = await deductCreditForConfirmedDeal(tx, {
+          partnerType: "vendor",
+          partnerId: inquiry.vendorId,
+          dealType: "vendor_inquiry",
+          dealId: inquiry.id,
+          targetTotalEtb: newAgreedTotal,
+          previousCommissionedEtb: inquiry.commissionedAmountEtb,
+          paymentTransactionId: payment.id,
+          actorId: input.callerId,
+        });
+
+        deductedCreditEtb = ded.deductedEtb;
+        nextCommissioned = ded.newCommissionedEtb;
+        if (ded.alertEvent) {
+          alertInfo = {
+            partnerType: "vendor",
+            partnerId: inquiry.vendorId,
+            balanceEtb: ded.wallet.balanceEtb,
+            relistingFloorEtb: ded.relistingFloorEtb,
+            alertEvent: ded.alertEvent,
+          };
+        }
       }
 
       await tx
@@ -365,7 +450,7 @@ export async function verifyPaymentTransaction(
           status: "confirmed",
           amountPaidEtb: newAmountPaid,
           agreedTotalEtb: newAgreedTotal,
-          commissionedAmountEtb: ded.newCommissionedEtb,
+          commissionedAmountEtb: nextCommissioned,
           checkoutHoldExpiresAt: null,
           updatedAt: now,
         })
@@ -548,10 +633,10 @@ export async function verifyPaymentTransaction(
       accountId: outcome.customerId,
       kind: "booking",
       title: isOpsOverride
-        ? "Yabota Ops Verified Payment & Confirmed Booking"
+        ? "Addis Gathering Ops Verified Payment & Confirmed Booking"
         : "Payment Confirmed & Booking Locked",
       body: isOpsOverride
-        ? `Your ETB ${payment.amountEtb.toLocaleString()} payment at ${outcome.confirmedName} was verified by Yabota Ops. Reason: ${resolvedOverrideReason}.`
+        ? `Your ETB ${payment.amountEtb.toLocaleString()} payment at ${outcome.confirmedName} was verified by Addis Gathering Ops. Reason: ${resolvedOverrideReason}.`
         : `Your ETB ${payment.amountEtb.toLocaleString()} payment at ${outcome.confirmedName} was confirmed paid.`,
       href: `/my-bookings/${outcome.bookingIdConfirmed}`,
     });
@@ -559,7 +644,7 @@ export async function verifyPaymentTransaction(
     notifyAccountViaTelegram(outcome.customerId, {
       title: "Deposit Verified & Booking Confirmed",
       body: isOpsOverride
-        ? `Your ETB ${payment.amountEtb.toLocaleString()} payment at ${outcome.confirmedName} was verified by Yabota Ops. Reason: ${resolvedOverrideReason}`
+        ? `Your ETB ${payment.amountEtb.toLocaleString()} payment at ${outcome.confirmedName} was verified by Addis Gathering Ops. Reason: ${resolvedOverrideReason}`
         : `Your ETB ${payment.amountEtb.toLocaleString()} payment at ${outcome.confirmedName} was verified.`,
       actionText: "View Booking",
       actionUrl: `${getBaseAppUrl()}/my-bookings/${outcome.bookingIdConfirmed}`,
@@ -571,10 +656,10 @@ export async function verifyPaymentTransaction(
       accountId: outcome.customerId,
       kind: "payment",
       title: isOpsOverride
-        ? "Yabota Ops Verified Vendor Payment"
+        ? "Addis Gathering Ops Verified Vendor Payment"
         : "Vendor Payment Confirmed",
       body: isOpsOverride
-        ? `Your ETB ${payment.amountEtb.toLocaleString()} payment to ${outcome.confirmedName} was verified by Yabota Ops. Reason: ${resolvedOverrideReason}.`
+        ? `Your ETB ${payment.amountEtb.toLocaleString()} payment to ${outcome.confirmedName} was verified by Addis Gathering Ops. Reason: ${resolvedOverrideReason}.`
         : `${outcome.confirmedName} confirmed receipt of ETB ${payment.amountEtb.toLocaleString()}.`,
       href: `/my-inquiries/${outcome.vendorInquiryIdConfirmed}`,
     });
@@ -599,8 +684,8 @@ export async function verifyPaymentTransaction(
     await createNotification({
       accountId: partnerOwnerAccountId,
       kind: "payment",
-      title: `Yabota Ops verified payment for ${partnerName}`,
-      body: `Ref ${payment.referenceCode} (ETB ${payment.amountEtb.toLocaleString()}) was marked Confirmed Paid by Yabota Ops. Reason: ${resolvedOverrideReason}.`,
+      title: `Addis Gathering Ops verified payment for ${partnerName}`,
+      body: `Ref ${payment.referenceCode} (ETB ${payment.amountEtb.toLocaleString()}) was marked Confirmed Paid by Addis Gathering Ops. Reason: ${resolvedOverrideReason}.`,
       href,
     });
 

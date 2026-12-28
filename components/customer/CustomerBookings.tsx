@@ -80,10 +80,11 @@ export function CustomerBookings() {
     !statusFilter || statusFilter === "Requested"
       ? inquiries.filter((inq) => {
           if (inq.bookingDecision === "declined") return false;
-          const hasConfirmed = bookings.some(
-            (b) => b.inquiryConversationId === inq.id && b.status === "confirmed"
+          // Inquiries that already produced a booking (active or cancelled) belong to that booking record.
+          const hasLinkedBooking = bookings.some(
+            (b) => b.inquiryConversationId === inq.id
           );
-          if (hasConfirmed) return false;
+          if (hasLinkedBooking) return false;
           if (!qLower) return true;
           return `${inq.id} ${inq.venue?.name || ""} ${inq.subject || ""} ${inq.eventDate || ""}`
             .toLowerCase()
@@ -175,7 +176,25 @@ export function CustomerBookings() {
                     {eventDate ? formatDate(eventDate, locale) : "—"} ·{" "}
                     {formatNumber(booking.guestCount ?? 0, locale)} {t("guests", locale)}
                   </p>
-                  <p>{formatETB(Number(booking.subtotalEtb ?? 0), locale)}</p>
+                  <p>{formatETB(Number(booking.agreedTotalEtb || booking.subtotalEtb || 0), locale)}</p>
+                  {booking.holdStage === "confirmed_unpaid" && (
+                    <p style={{ fontSize: "12px", color: "var(--warning)", marginTop: "2px" }}>
+                      Confirmed · Deposit pending
+                    </p>
+                  )}
+                  {booking.paymentIssueFlag === "balance_payment_rejected" && (
+                    <p style={{ fontSize: "12px", color: "var(--danger)", marginTop: "2px" }}>
+                      Balance payment rejected — action needed
+                    </p>
+                  )}
+                  {booking.cancelledLate && (
+                    <p style={{ fontSize: "12px", color: "var(--danger)", marginTop: "2px" }}>
+                      Late cancellation
+                      {Number(booking.depositRetainedEtb ?? 0) > 0
+                        ? ` · Deposit retained: ${formatETB(Number(booking.depositRetainedEtb), locale)}`
+                        : ""}
+                    </p>
+                  )}
                 </div>
                 <div className="inquiry-row-side">
                   <StatusBadge status={displayStatus} locale={locale} />

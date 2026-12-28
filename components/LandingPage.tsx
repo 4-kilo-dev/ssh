@@ -1,5 +1,6 @@
 "use client";
 
+import { useFullyBookedVenueIds } from "@/lib/venue-availability-client";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, SlidersHorizontal, X } from "lucide-react";
@@ -58,10 +59,15 @@ export function LandingPage({
   const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (account?.role === "super_admin" || account?.role === "ops_admin") {
+    const params = new URLSearchParams(searchParamsKey);
+    const explicitBrowse = params.get("browse") === "1" || Boolean(params.get("view"));
+    if (
+      !explicitBrowse &&
+      (account?.role === "super_admin" || account?.role === "ops_admin")
+    ) {
       router.replace("/admin");
     }
-  }, [account?.role, router]);
+  }, [account?.role, router, searchParamsKey]);
 
   useEffect(() => {
     const needVenues = venues.length === 0 && initialVenues.length > 0;
@@ -89,11 +95,16 @@ export function LandingPage({
     clear: clearVenueFilters,
     areas: venueAreas,
     types: venueTypes,
-    results: venueResults,
+    results: matchingVenues,
     activeCount: venueActiveCount,
     sort: venueSort,
     setSort: setVenueSort,
   } = venueController;
+  const fullyBookedVenueIds = useFullyBookedVenueIds(filters.dateFrom, filters.dateTo);
+  const venueResults = useMemo(
+    () => matchingVenues.filter((venue) => !fullyBookedVenueIds.has(venue.id)),
+    [matchingVenues, fullyBookedVenueIds]
+  );
 
   // Sync URL query params (from /venues redirects or shelf links) into landing state
   useEffect(() => {
@@ -687,6 +698,7 @@ export function LandingPage({
         onClearVenueFilters={() => {
           setFilters(emptyFiltersV2);
           setCategory("all");
+          if (searchParamsKey) router.replace("/");
         }}
         onUpdateVendorFilters={(patch) =>
           setVendorFilters((prev) => ({ ...prev, ...patch }))
