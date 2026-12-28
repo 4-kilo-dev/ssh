@@ -7,7 +7,6 @@ import {
   Crown,
   Presentation,
   SlidersHorizontal,
-  Sparkles,
   Trees,
 } from "lucide-react";
 
@@ -29,7 +28,6 @@ const CATEGORIES: {
   { id: "Hotel ballroom", label: "Ballrooms", icon: Crown },
   { id: "Garden venue", label: "Gardens", icon: Trees },
   { id: "Conference space", label: "Conferences", icon: Presentation },
-  { id: "vendors", label: "Vendors", icon: Sparkles },
 ];
 
 interface LandingCategoryBarProps {

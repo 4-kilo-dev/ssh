@@ -12,6 +12,8 @@ import { vendorImage } from "@/lib/images";
 import "../venues-v2/venues-v2.css";
 import { Heading, localCategory, useListLoading } from "./shared";
 
+type VendorSortKey = "recommended" | "priceLow" | "priceHigh" | "name";
+
 export function VendorCard({ vendor }: { vendor: Vendor }) {
   const { locale, savedVendors, toggleSaved } = useDemo();
   const isSaved = savedVendors.includes(vendor.id);
@@ -105,6 +107,7 @@ export function CustomerVendorBrowser() {
   const [service, setService] = useState("");
   const [minimum, setMinimum] = useState("");
   const [maximum, setMaximum] = useState("");
+  const [sort, setSort] = useState<VendorSortKey>("recommended");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const areas = Array.from(new Set(vendors.map((vendor) => vendor.area))).sort();
   const services = Array.from(new Set(vendors.flatMap((vendor) => vendor.services))).sort();
@@ -123,6 +126,22 @@ export function CustomerVendorBrowser() {
       (!service || vendor.services.includes(service)) &&
       matchesPrice
     );
+  }).sort((a, b) => {
+    switch (sort) {
+      case "priceLow":
+        return (a.startingPrice || Infinity) - (b.startingPrice || Infinity);
+      case "priceHigh":
+        return (b.startingPrice || 0) - (a.startingPrice || 0);
+      case "name":
+        return a.name.localeCompare(b.name);
+      case "recommended":
+      default: {
+        const score = (vendor: Vendor) =>
+          ((vendor as Vendor & { boostStatus?: string }).boostStatus === "boosted" ? 2 : 0) +
+          (vendor.verified ? 1 : 0);
+        return score(b) - score(a);
+      }
+    }
   });
   const hasFilter = Boolean(query || category || area || service || minimum || maximum);
   function clearFilters() {
@@ -222,6 +241,15 @@ export function CustomerVendorBrowser() {
             <button className="btn btn-secondary desktop-vendor-filter-button" type="button" onClick={() => setMobileFiltersOpen(true)} aria-haspopup="dialog" aria-expanded={mobileFiltersOpen}>
               <SlidersHorizontal size={17} aria-hidden="true" /> {t("filters", locale)}
             </button>
+            <div className="v2-sort">
+              <label htmlFor="vendor-sort">Sort</label>
+              <select id="vendor-sort" className="field" value={sort} onChange={(event) => setSort(event.target.value as VendorSortKey)}>
+                <option value="recommended">Recommended</option>
+                <option value="priceLow">Price: Low to High</option>
+                <option value="priceHigh">Price: High to Low</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+            </div>
           </div>
           <ListState
             locale={locale}
