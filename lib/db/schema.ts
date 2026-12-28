@@ -246,6 +246,7 @@ export const creditLedgerEntryTypeEnum = pgEnum("credit_ledger_entry_type", [
   "booking_commission_debit",
   "vendor_commission_debit",
   "delta_commission_debit",
+  "renegotiation_credit",
   "admin_reversal",
   "admin_adjustment",
 ]);
@@ -551,7 +552,12 @@ export const bookings = pgTable(
     holdStage: text("hold_stage").notNull().default("requested"),
     holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
     checkoutHoldExpiresAt: timestamp("checkout_hold_expires_at", { withTimezone: true }),
+    checkoutHoldRenewals: integer("checkout_hold_renewals").notNull().default(0),
     verificationEscalatesAt: timestamp("verification_escalates_at", { withTimezone: true }),
+    verificationEscalatedAt: timestamp("verification_escalated_at", { withTimezone: true }),
+    paymentIssueFlag: text("payment_issue_flag"),
+    cancelledLate: boolean("cancelled_late").notNull().default(false),
+    depositRetainedEtb: integer("deposit_retained_etb").notNull().default(0),
     inquiryConversationId: uuid("inquiry_conversation_id").references(
       () => inquiryConversations.id,
       { onDelete: "set null" }

@@ -51,6 +51,18 @@ async function canConciergeActOnVenueInquiries(
   return venue?.managementMode === "concierge_managed";
 }
 
+/**
+ * A booking unlocks venue contact details / relaxed chat moderation only while
+ * it is confirmed, still upcoming, and backed by verified money (not
+ * `confirmed_unpaid`).
+ */
+export function isContactUnlockingBooking(
+  b: { status: string; endTime: Date | string; amountPaidEtb: number },
+  nowMs = Date.now()
+): boolean {
+  return b.status === "confirmed" && b.amountPaidEtb > 0 && new Date(b.endTime).getTime() >= nowMs;
+}
+
 async function hasActiveConfirmedDealForConversation(
   conv: Pick<InquiryConversation, "id" | "customerId" | "venueId" | "bookingDecision">
 ): Promise<boolean> {
@@ -58,25 +70,18 @@ async function hasActiveConfirmedDealForConversation(
     return false;
   }
 
-  const db = getDb();
-  const rows = await db
+  // Includes bookings from prior threads: contact inherited from them is
+  // already visible, so moderation must agree with it.
+  const rows = await getDb()
     .select({
       status: bookings.status,
       endTime: bookings.endTime,
+      amountPaidEtb: bookings.amountPaidEtb,
     })
     .from(bookings)
-    .where(
-      and(
-        eq(bookings.customerId, conv.customerId),
-        eq(bookings.venueId, conv.venueId),
-        eq(bookings.inquiryConversationId, conv.id)
-      )
-    );
+    .where(and(eq(bookings.customerId, conv.customerId), eq(bookings.venueId, conv.venueId)));
 
-  const now = Date.now();
-  return rows.some(
-    (b) => b.status === "confirmed" && new Date(b.endTime).getTime() >= now
-  );
+  return rows.some((b) => isContactUnlockingBooking(b));
 }
 
 export interface CreateConversationInput {

@@ -50,6 +50,12 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  // Read after mount so the server and first client render agree (no hydration mismatch).
+  const [hasRedirectTarget, setHasRedirectTarget] = useState(false);
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("redirect");
+    setHasRedirectTarget(Boolean(raw && toSafeSameOriginPath(raw)));
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   // Prefetch the main destination for snappier transitions.
@@ -126,8 +132,6 @@ export default function LoginPage() {
     );
   }
 
-  const hasRedirectTarget =
-    typeof window !== "undefined" && Boolean(new URLSearchParams(window.location.search).get("redirect"));
 
   return (
     <AuthSplitShell>

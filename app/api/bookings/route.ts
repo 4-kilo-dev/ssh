@@ -27,7 +27,7 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { venueId, hallIds, startTime, endTime, guestCount, packageId, notes } = body;
+    const { venueId, hallIds, startTime, endTime, guestCount, packageId, inquiryConversationId, notes } = body;
 
     if (!venueId || !hallIds || !startTime || !endTime) {
       return NextResponse.json(
@@ -46,14 +46,23 @@ export async function POST(req: Request) {
       );
     }
 
+    const parsedGuestCount =
+      guestCount !== undefined && guestCount !== null && guestCount !== ""
+        ? Number(guestCount)
+        : undefined;
+
     const booking = await createBooking({
       venueId,
       customerId: auth.account.id,
       hallIds,
       startTime: startDate,
       endTime: endDate,
-      guestCount: guestCount ? Number(guestCount) : 0,
+      guestCount: parsedGuestCount,
       packageId: typeof packageId === "string" ? packageId : null,
+      inquiryConversationId:
+        typeof inquiryConversationId === "string" && inquiryConversationId.trim()
+          ? inquiryConversationId.trim()
+          : null,
       notes,
     });
 

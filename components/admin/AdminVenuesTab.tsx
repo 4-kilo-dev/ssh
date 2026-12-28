@@ -105,7 +105,7 @@ export const AdminVenuesTab = React.memo(function AdminVenuesTab({
       {/* Main Directory Panel */}
       <section className="adm-panel adm-reveal" style={{ "--stagger": 1 } as React.CSSProperties}>
         <div className="adm-panel-head">
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px", minWidth: 0, maxWidth: "100%" }}>
             <h2 className="adm-panel-title">
               <Building2 size={16} style={{ color: "var(--adm-accent)" }} />
               <span>All Venues ({filteredVenues.length})</span>

@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   accounts,
   bookingHalls,
   bookings,
+  paymentTransactions,
   slotClaims,
   type BookingHall,
 } from "../../db/schema";
@@ -12,9 +13,12 @@ import { getBaseAppUrl } from "@/lib/server/url";
 import { notifyAccountViaTelegram, notifyVenueStaff } from "@/lib/telegram-bot";
 import { logAuditEvent, logConciergeActionIfPlatformStaff } from "../audit-service";
 import {
+  creditBackCommissionForRenegotiation,
   deductCreditForConfirmedDeal,
   dispatchCreditAlertNotifications,
+  resolvePartnerMonetizationConfig,
 } from "../credit-service";
+import { createNotification } from "../notification-service";
 import { assertPartnerSubscriptionUnlockedForAccount } from "../subscription-guard";
 import { getVenueById } from "../venue-service";
 import { checkVenueAccess } from "../venue-staff-service";
@@ -29,6 +33,8 @@ import {
   type ConfirmBookingInput,
   type CreateBookingInput,
 } from "./types-and-pricing";
+
+export const LATE_CANCEL_WINDOW_HOURS = 48;
 
 /**
  * Creates a new booking in 'requested' status across 1..N halls atomically.
@@ -70,7 +76,12 @@ export async function createBooking(
 
   await assertPartnerPubliclyBookable("venue", venue.id);
 
-  const guests = Math.max(0, Math.trunc(input.guestCount ?? 0));
+  if (input.guestCount !== undefined && input.guestCount !== null) {
+    if (!Number.isFinite(input.guestCount) || !Number.isInteger(input.guestCount) || input.guestCount < 1) {
+      throw new Error("Guest count must be a whole number of at least 1");
+    }
+  }
+  const guests = input.guestCount ?? 0;
   const pricing = await computeVenueBookingPricing({
     venue,
     hallIds: input.hallIds,
@@ -229,42 +240,94 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
   const targetTotalEtb = Math.max(booking.agreedTotalEtb, booking.subtotalEtb);
   const db = getDb();
 
-  const { row, creditResult } = await db.transaction(async (tx) => {
-    const ded = await deductCreditForConfirmedDeal(tx, {
-      partnerType: "venue",
-      partnerId: booking.venueId,
-      dealType: "booking",
-      dealId: booking.id,
-      targetTotalEtb,
-      previousCommissionedEtb: booking.commissionedAmountEtb,
-      actorId: input.callerId,
-    });
+  const { row, hasVerifiedPayment, creditDeductedEtb, alertInfo } = await db.transaction(
+    async (tx) => {
+      const [succeededPayment] = await tx
+        .select({ id: paymentTransactions.id })
+        .from(paymentTransactions)
+        .where(
+          and(
+            eq(paymentTransactions.bookingId, booking.id),
+            eq(paymentTransactions.status, "succeeded")
+          )
+        )
+        .limit(1);
 
-    const [updatedRow] = await tx
-      .update(bookings)
-      .set({
-        status: "confirmed",
-        holdStage: "confirmed",
-        checkoutHoldExpiresAt: null,
-        verificationEscalatesAt: null,
-        settlementModeSnapshot: "direct_to_venue",
-        agreedTotalEtb: targetTotalEtb,
-        commissionedAmountEtb: ded.newCommissionedEtb,
-        updatedAt: new Date(),
-      })
-      .where(eq(bookings.id, input.bookingId))
-      .returning();
+      const verifiedPaymentPresent = booking.amountPaidEtb > 0 || Boolean(succeededPayment);
 
-    return { row: updatedRow, creditResult: ded };
-  });
+      if (!verifiedPaymentPresent) {
+        // BREAK 2: Do NOT charge commission until money actually clears.
+        // Mark holdStage = 'confirmed_unpaid' so callers and UI can distinguish
+        // courtesy/manual confirms from deposit-backed confirmations.
+        const [updatedRow] = await tx
+          .update(bookings)
+          .set({
+            status: "confirmed",
+            holdStage: "confirmed_unpaid",
+            checkoutHoldExpiresAt: null,
+            verificationEscalatesAt: null,
+            settlementModeSnapshot: "direct_to_venue",
+            agreedTotalEtb: targetTotalEtb,
+            updatedAt: new Date(),
+          })
+          .where(eq(bookings.id, input.bookingId))
+          .returning();
 
-  if (creditResult.alertEvent) {
+        return {
+          row: updatedRow,
+          hasVerifiedPayment: false,
+          creditDeductedEtb: 0,
+          alertInfo: null,
+        };
+      }
+
+      const ded = await deductCreditForConfirmedDeal(tx, {
+        partnerType: "venue",
+        partnerId: booking.venueId,
+        dealType: "booking",
+        dealId: booking.id,
+        targetTotalEtb,
+        previousCommissionedEtb: booking.commissionedAmountEtb,
+        actorId: input.callerId,
+      });
+
+      const [updatedRow] = await tx
+        .update(bookings)
+        .set({
+          status: "confirmed",
+          holdStage: "confirmed",
+          checkoutHoldExpiresAt: null,
+          verificationEscalatesAt: null,
+          settlementModeSnapshot: "direct_to_venue",
+          agreedTotalEtb: targetTotalEtb,
+          commissionedAmountEtb: ded.newCommissionedEtb,
+          updatedAt: new Date(),
+        })
+        .where(eq(bookings.id, input.bookingId))
+        .returning();
+
+      return {
+        row: updatedRow,
+        hasVerifiedPayment: true,
+        creditDeductedEtb: ded.deductedEtb,
+        alertInfo: ded.alertEvent
+          ? {
+              newBalanceEtb: ded.wallet.balanceEtb,
+              relistingFloorEtb: ded.relistingFloorEtb,
+              alertEvent: ded.alertEvent,
+            }
+          : null,
+      };
+    }
+  );
+
+  if (alertInfo) {
     await dispatchCreditAlertNotifications({
       partnerType: "venue",
       partnerId: booking.venueId,
-      newBalanceEtb: creditResult.wallet.balanceEtb,
-      relistingFloorEtb: creditResult.relistingFloorEtb,
-      alertEvent: creditResult.alertEvent,
+      newBalanceEtb: alertInfo.newBalanceEtb,
+      relistingFloorEtb: alertInfo.relistingFloorEtb,
+      alertEvent: alertInfo.alertEvent,
     });
   }
 
@@ -276,7 +339,8 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
     metadata: {
       venueId: booking.venueId,
       agreedTotalEtb: targetTotalEtb,
-      creditDeductedEtb: creditResult.deductedEtb,
+      creditDeductedEtb,
+      unpaidConfirmation: !hasVerifiedPayment,
     },
   });
 
@@ -289,8 +353,10 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
   });
 
   notifyAccountViaTelegram(booking.customerId, {
-    title: "Booking Confirmed",
-    body: `Your booking at ${venue.name} has been confirmed.`,
+    title: hasVerifiedPayment ? "Booking Confirmed" : "Booking Confirmed (Deposit Pending)",
+    body: hasVerifiedPayment
+      ? `Your booking at ${venue.name} has been confirmed.`
+      : `Your booking slot at ${venue.name} was confirmed by the venue. Complete your deposit payment to finalize.`,
     actionText: "View Booking",
     actionUrl: `${getBaseAppUrl()}/my-bookings/${booking.id}`,
   }).catch(() => {});
@@ -306,6 +372,190 @@ export async function confirmBooking(input: ConfirmBookingInput): Promise<Bookin
   return {
     ...row,
     halls: booking.halls,
+  };
+}
+
+/**
+ * Renegotiates a booking's agreedTotalEtb up OR down.
+ * When lowered below the previously commissioned base on a confirmed booking,
+ * credits back over-deducted percentage commission idempotently.
+ */
+export async function renegotiateBookingTotal(input: {
+  bookingId: string;
+  callerId: string;
+  newAgreedTotalEtb: number;
+  reason?: string;
+}): Promise<BookingWithHalls & { creditedBackEtb: number; deductedEtb: number }> {
+  const booking = await getBookingById(input.bookingId);
+  if (!booking) throw new Error("Booking not found");
+  if (booking.status === "cancelled") {
+    throw new Error("Cannot renegotiate a cancelled booking");
+  }
+
+  const venue = await getVenueById(booking.venueId);
+  if (!venue) throw new Error("Venue not found");
+
+  const access = await checkVenueAccess(venue.id, input.callerId, "manager");
+  if (!access.authorized) {
+    throw new Error("Not authorized: Only the venue manager can renegotiate the agreed total");
+  }
+
+  await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, input.callerId);
+
+  const nextTotal = Math.trunc(Number(input.newAgreedTotalEtb));
+  if (!Number.isInteger(nextTotal) || nextTotal <= 0) {
+    throw new Error("newAgreedTotalEtb must be a positive integer");
+  }
+
+  if (nextTotal < booking.amountPaidEtb) {
+    throw new Error(
+      `Agreed total (ETB ${nextTotal.toLocaleString()}) cannot be lower than amount already paid (ETB ${booking.amountPaidEtb.toLocaleString()}).`
+    );
+  }
+
+  const monetization = await resolvePartnerMonetizationConfig("venue", venue.id);
+  const referencePriceEtb = Math.max(booking.subtotalEtb, venue.startingPriceEtb ?? 0);
+  const minAgreedTotalEtb =
+    referencePriceEtb > 0
+      ? Math.ceil((referencePriceEtb * monetization.minPriceFloorPct) / 100)
+      : 1;
+
+  if (referencePriceEtb > 0 && nextTotal < minAgreedTotalEtb) {
+    throw new Error(
+      `Agreed total (ETB ${nextTotal.toLocaleString()}) cannot be below ${monetization.minPriceFloorPct}% of the listed price (minimum ETB ${minAgreedTotalEtb.toLocaleString()}).`
+    );
+  }
+
+  const previousAgreedTotalEtb = booking.agreedTotalEtb;
+  const db = getDb();
+
+  const { row, creditedBackEtb, deductedEtb, alertInfo } = await db.transaction(async (tx) => {
+    // Re-read under a row lock so concurrent renegotiations serialize and each
+    // one computes its credit/debit from the latest committed state.
+    const [locked] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, booking.id))
+      .limit(1)
+      .for("update");
+    if (!locked || locked.status === "cancelled") {
+      throw new Error("Cannot renegotiate a cancelled booking");
+    }
+    if (nextTotal < locked.amountPaidEtb) {
+      throw new Error(
+        `Agreed total (ETB ${nextTotal.toLocaleString()}) cannot be lower than amount already paid (ETB ${locked.amountPaidEtb.toLocaleString()}).`
+      );
+    }
+    // Each renegotiation is a distinct event, so the ledger keys are scoped to
+    // the booking version instead of only to the target total.
+    const idempotencyScope = `v${locked.updatedAt.getTime()}`;
+    let nextCommissioned = locked.commissionedAmountEtb;
+    let credited = 0;
+    let deducted = 0;
+    let nextAlert: {
+      newBalanceEtb: number;
+      relistingFloorEtb: number;
+      alertEvent: "delisted" | "low_credit" | null;
+    } | null = null;
+
+    if (locked.status === "confirmed" && locked.commissionedAmountEtb > 0) {
+      if (nextTotal < locked.commissionedAmountEtb) {
+        const cr = await creditBackCommissionForRenegotiation(tx, {
+          partnerType: "venue",
+          partnerId: booking.venueId,
+          dealType: "booking",
+          dealId: booking.id,
+          targetTotalEtb: nextTotal,
+          previousCommissionedEtb: locked.commissionedAmountEtb,
+          idempotencyScope,
+          actorId: input.callerId,
+          note: input.reason?.trim()
+            ? `Commission credit-back after booking renegotiation: ${input.reason.trim()}`
+            : undefined,
+        });
+        credited = cr.creditedBackEtb;
+        nextCommissioned = cr.newCommissionedEtb;
+      } else if (nextTotal > locked.commissionedAmountEtb) {
+        const ded = await deductCreditForConfirmedDeal(tx, {
+          partnerType: "venue",
+          partnerId: booking.venueId,
+          dealType: "booking",
+          dealId: booking.id,
+          targetTotalEtb: nextTotal,
+          previousCommissionedEtb: locked.commissionedAmountEtb,
+          idempotencyScope,
+          actorId: input.callerId,
+        });
+        deducted = ded.deductedEtb;
+        nextCommissioned = ded.newCommissionedEtb;
+        if (ded.alertEvent) {
+          nextAlert = {
+            newBalanceEtb: ded.wallet.balanceEtb,
+            relistingFloorEtb: ded.relistingFloorEtb,
+            alertEvent: ded.alertEvent,
+          };
+        }
+      }
+    }
+
+    const [updatedRow] = await tx
+      .update(bookings)
+      .set({
+        agreedTotalEtb: nextTotal,
+        commissionedAmountEtb: nextCommissioned,
+        updatedAt: new Date(),
+      })
+      .where(eq(bookings.id, booking.id))
+      .returning();
+
+    return { row: updatedRow, creditedBackEtb: credited, deductedEtb: deducted, alertInfo: nextAlert };
+  });
+
+  if (alertInfo) {
+    await dispatchCreditAlertNotifications({
+      partnerType: "venue",
+      partnerId: booking.venueId,
+      newBalanceEtb: alertInfo.newBalanceEtb,
+      relistingFloorEtb: alertInfo.relistingFloorEtb,
+      alertEvent: alertInfo.alertEvent,
+    });
+  }
+
+  await logAuditEvent({
+    actorId: input.callerId,
+    action: "booking.agreed_total_renegotiated",
+    targetType: "booking",
+    targetId: booking.id,
+    metadata: {
+      venueId: booking.venueId,
+      previousAgreedTotalEtb,
+      newAgreedTotalEtb: nextTotal,
+      creditedBackEtb,
+      deductedEtb,
+      reason: input.reason?.trim() ?? null,
+    },
+  });
+
+  await createNotification({
+    accountId: booking.customerId,
+    kind: "booking",
+    title: "Booking agreed total updated",
+    body: `The agreed total for your booking at ${venue.name} was updated from ETB ${previousAgreedTotalEtb.toLocaleString()} to ETB ${nextTotal.toLocaleString()}.`,
+    href: `/my-bookings/${booking.id}`,
+  });
+
+  publishDataChanged({
+    domains: ["bookings", "credits", "notifications", "admin"],
+    venueId: booking.venueId,
+    recipientAccountIds: [booking.customerId],
+    includeAdmins: true,
+  }).catch(() => {});
+
+  return {
+    ...row,
+    halls: booking.halls,
+    creditedBackEtb,
+    deductedEtb,
   };
 }
 
@@ -340,6 +590,23 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
     await assertPartnerSubscriptionUnlockedForAccount("venue", venue.id, input.callerId);
   }
 
+  const now = new Date();
+  const hasEventStarted = booking.startTime.getTime() <= now.getTime();
+  const isWithinLateWindow =
+    booking.startTime.getTime() - now.getTime() <= LATE_CANCEL_WINDOW_HOURS * 3600 * 1000;
+
+  // BREAK 9: Guard post-event customer cancellations of confirmed bookings.
+  if (isCustomer && !isManager && booking.status === "confirmed" && hasEventStarted) {
+    throw new Error("Cannot cancel a confirmed booking after the event has started.");
+  }
+
+  const cancelledLate = booking.status === "confirmed" && isCustomer && !isManager && isWithinLateWindow;
+  const depositRetainedEtb =
+    booking.status === "confirmed" && isCustomer && !isManager && isWithinLateWindow
+      ? booking.amountPaidEtb
+      : 0;
+  const cancelledBy = isCustomer && !isManager ? "customer" : "venue";
+
   const db = getDb();
 
   const cancelled = await db.transaction(async (tx) => {
@@ -349,7 +616,9 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
         status: "cancelled",
         holdStage: "cancelled",
         cancellationReason: input.reason?.trim() ?? null,
-        updatedAt: new Date(),
+        cancelledLate,
+        depositRetainedEtb,
+        updatedAt: now,
       })
       .where(eq(bookings.id, input.bookingId))
       .returning();
@@ -364,7 +633,7 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
         .update(slotClaims)
         .set({
           status: "released",
-          updatedAt: new Date(),
+          updatedAt: now,
         })
         .where(eq(slotClaims.id, bh.slotClaimId));
     }
@@ -383,6 +652,9 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
     metadata: {
       reason: input.reason?.trim() ?? null,
       venueId: booking.venueId,
+      cancelledLate,
+      depositRetainedEtb,
+      cancelledBy,
     },
   });
 
@@ -408,9 +680,16 @@ export async function cancelBooking(input: CancelBookingInput): Promise<BookingW
       actionUrl: `${getBaseAppUrl()}/my-bookings/${booking.id}`,
     }).catch(() => {});
   } else if (isCustomer) {
+    const latePrefix = cancelledLate
+      ? `LATE CANCELLATION (within ${LATE_CANCEL_WINDOW_HOURS}h of event)${
+          depositRetainedEtb > 0
+            ? ` · Deposit retained: ETB ${depositRetainedEtb.toLocaleString()}`
+            : ""
+        }. `
+      : "";
     notifyVenueStaff(booking.venueId, {
-      title: "Customer Cancelled Booking",
-      body: `A customer cancelled their booking at ${venue.name}.${reasonText}`,
+      title: cancelledLate ? "Late Customer Cancellation" : "Customer Cancelled Booking",
+      body: `${latePrefix}A customer cancelled their booking at ${venue.name}.${reasonText}`,
       actionText: "Open Manager Dashboard",
       actionUrl: `${getBaseAppUrl()}/manager/venue?venueId=${booking.venueId}`,
     }).catch(() => {});

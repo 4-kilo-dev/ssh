@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { apiGet } from "@/lib/api";
+import { ApiError, apiGet } from "@/lib/api";
 
 export interface SessionAccount {
   id: string;
@@ -77,8 +77,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       if (controller.signal.aborted || (err as Error)?.name === "AbortError") return;
-      // A 401 (unauthenticated) throws ApiError; treat any failure as signed-out.
-      setAuthHint("0");
+      // Only persist the signed-out hint on a confirmed 401; never poison it on transient network errors.
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthHint("0");
+      }
       setAccount(null);
       setStatus("unauthenticated");
     }

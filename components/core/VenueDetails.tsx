@@ -28,6 +28,7 @@ import { VenueGalleryModal, type GallerySection } from "./VenueGalleryModal";
 import { AvailabilityCalendar2Month } from "./listing/AvailabilityCalendar2Month";
 import { ListingAmenitiesSection, amenityIcon } from "./listing/ListingAmenitiesSection";
 import { ListingInquirySection } from "./listing/ListingInquirySection";
+import { filterPackagesForHall, validateGuestCountForSelection } from "@/lib/booking-package-rules";
 import { computeVenuePriceBasis, formatPriceUnitSuffix } from "@/lib/venue-price-basis";
 import { ListingPhotoMosaic } from "./listing/ListingPhotoMosaic";
 import { ListingThingsToKnow } from "./listing/ListingThingsToKnow";
@@ -182,6 +183,16 @@ export function VenueDetails({
     },
     { enabled: isWeb }
   );
+
+  // Drop a package that the newly chosen hall cannot host (kept above early returns per Rules of Hooks).
+  useEffect(() => {
+    if (!selectedPackageId || !availabilityHallId) return;
+    const hall = halls.find((h) => h.id === availabilityHallId);
+    const pkg = serverPackages.find((p) => p.id === selectedPackageId);
+    if (hall && pkg && filterPackagesForHall([pkg], hall).length === 0) {
+      setSelectedPackageId(null);
+    }
+  }, [selectedPackageId, availabilityHallId, halls, serverPackages]);
 
   const venuePriceBasis = computeVenuePriceBasis({
     startingPriceEtb: serverVenue
@@ -356,6 +367,14 @@ export function VenueDetails({
   const selectedPkg = selectedPackageId ? packages.find((p) => p.id === selectedPackageId) || null : null;
 
   const guestNum = Number(bookingGuests) || 0;
+  const guestValidation = bookingGuests.trim()
+    ? validateGuestCountForSelection({
+        guests: Number(bookingGuests),
+        hall: selectedHall,
+        pkg: selectedPkg,
+        fallbackMaxCapacity: venue.capacity || 1000,
+      })
+    : null;
   let estimatedTotal = venue.price;
   let priceLabel = formatPriceUnitSuffix(venue.priceUnit);
   if (selectedPkg && selectedPkg.price > 0) {
@@ -401,6 +420,8 @@ export function VenueDetails({
     const pId = opts?.packageId ?? selectedPackageId ?? undefined;
     if (hId) params.set("hallId", hId);
     if (d) params.set("date", d);
+    params.set("slot", selectedSlot);
+    if (bookingGuests.trim()) params.set("guests", bookingGuests.trim());
     if (pId) {
       params.set("packageId", pId);
       const match = packages.find((p) => p.id === pId);
@@ -952,7 +973,13 @@ export function VenueDetails({
                   placeholder={venue.capacity > 0 ? `Up to ${venue.capacity}` : "Number of guests"}
                   value={bookingGuests}
                   onChange={(e) => setBookingGuests(e.target.value)}
+                  aria-invalid={Boolean(guestValidation && !guestValidation.valid)}
                 />
+                {guestValidation && !guestValidation.valid && guestValidation.error && (
+                  <p className="field-error-text" style={{ marginTop: "4px" }}>
+                    {guestValidation.error}
+                  </p>
+                )}
               </div>
             </div>
 

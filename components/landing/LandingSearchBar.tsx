@@ -1,5 +1,6 @@
 "use client";
 
+import { todayInAddis } from "@/components/manager/manager-dates";
 import React, { useEffect, useRef, useState } from "react";
 import { MapPin, Search } from "lucide-react";
 
@@ -176,6 +177,7 @@ export function LandingSearchBar({
                 <span>Start date</span>
                 <input
                   type="date"
+                  min={todayInAddis()}
                   value={dateFrom}
                   onChange={(e) => {
                     const nextFrom = e.target.value;

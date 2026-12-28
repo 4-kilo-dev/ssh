@@ -138,6 +138,12 @@ export interface BookingItem {
   packageName?: string | null;
   subtotalEtb?: number;
   depositRequiredEtb?: number;
+  agreedTotalEtb?: number;
+  amountPaidEtb?: number;
+  holdStage?: string;
+  paymentIssueFlag?: string | null;
+  cancelledLate?: boolean;
+  depositRetainedEtb?: number;
   currency?: string;
   status: "requested" | "confirmed" | "cancelled";
   startTime: string;

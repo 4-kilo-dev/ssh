@@ -106,6 +106,11 @@ export async function computeVenueBookingPricing(params: {
     }
   }
 
+  const totalCapacity = selectedHalls.reduce((sum, h) => sum + (h.capacity ?? 0), 0);
+  if (totalCapacity > 0 && params.guestCount > totalCapacity) {
+    throw new Error(`Guest count exceeds selected hall capacity (${totalCapacity})`);
+  }
+
   let resolvedPackageId: string | null = null;
   let resolvedPackageName: string | null = null;
   let unitPriceEtb = 0;

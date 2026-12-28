@@ -13,8 +13,10 @@ import { runAfterResponse } from "@/lib/server/after-task";
 import { notifyAccountViaTelegram } from "@/lib/telegram-bot";
 import { evaluateChatMessage, recordModerationFlag } from "../chat-moderation-service";
 import {
+  creditBackCommissionForRenegotiation,
   deductCreditForConfirmedDeal,
   dispatchCreditAlertNotifications,
+  resolvePartnerMonetizationConfig,
 } from "../credit-service";
 import { getActivePartnerFaqForAutoReply } from "../faq-service";
 import { createNotification } from "../notification-service";
@@ -471,14 +473,56 @@ export async function updateVendorInquiry(input: {
       relistingFloorEtb: number;
     } | null = null;
 
-    if (input.status === "confirmed") {
-      const targetTotal = Math.max(
-        input.agreedTotalEtb ?? 0,
-        row.agreedTotalEtb,
+    const explicitAgreed =
+      typeof input.agreedTotalEtb === "number" &&
+      Number.isInteger(input.agreedTotalEtb) &&
+      input.agreedTotalEtb > 0
+        ? input.agreedTotalEtb
+        : null;
+
+    if (explicitAgreed !== null && input.status !== "declined") {
+      if (explicitAgreed < row.amountPaidEtb) {
+        throw new Error(
+          `Agreed total (ETB ${explicitAgreed.toLocaleString()}) cannot be lower than amount already paid (ETB ${row.amountPaidEtb.toLocaleString()}).`
+        );
+      }
+      const monetization = await resolvePartnerMonetizationConfig("vendor", vendor.id, tx);
+      const referencePriceEtb = Math.max(
         row.quotedTotalEtb ?? 0,
         vendor.startingPriceEtb ?? 0
       );
-      if (targetTotal > row.commissionedAmountEtb) {
+      const minAgreedTotalEtb =
+        referencePriceEtb > 0
+          ? Math.ceil((referencePriceEtb * monetization.minPriceFloorPct) / 100)
+          : 1;
+      if (referencePriceEtb > 0 && explicitAgreed < minAgreedTotalEtb) {
+        throw new Error(
+          `Agreed total (ETB ${explicitAgreed.toLocaleString()}) cannot be below ${monetization.minPriceFloorPct}% of the vendor's listed/quoted price (minimum ETB ${minAgreedTotalEtb.toLocaleString()}).`
+        );
+      }
+    }
+
+    if (input.status === "confirmed") {
+      const targetTotal =
+        explicitAgreed ??
+        Math.max(
+          row.agreedTotalEtb,
+          row.quotedTotalEtb ?? 0,
+          vendor.startingPriceEtb ?? 0
+        );
+      nextAgreedTotal = targetTotal;
+      if (targetTotal < row.commissionedAmountEtb) {
+        const cr = await creditBackCommissionForRenegotiation(tx, {
+          partnerType: "vendor",
+          partnerId: vendor.id,
+          dealType: "vendor_inquiry",
+          dealId: row.id,
+          targetTotalEtb: targetTotal,
+          previousCommissionedEtb: row.commissionedAmountEtb,
+          actorId: input.caller.id,
+        });
+        nextCommissioned = cr.newCommissionedEtb;
+      } else if (targetTotal > row.commissionedAmountEtb) {
         const ded = await deductCreditForConfirmedDeal(tx, {
           partnerType: "vendor",
           partnerId: vendor.id,
@@ -488,7 +532,6 @@ export async function updateVendorInquiry(input: {
           previousCommissionedEtb: row.commissionedAmountEtb,
           actorId: input.caller.id,
         });
-        nextAgreedTotal = Math.max(nextAgreedTotal, targetTotal);
         nextCommissioned = ded.newCommissionedEtb;
         if (ded.alertEvent) {
           alertInfo = {
@@ -498,6 +541,8 @@ export async function updateVendorInquiry(input: {
           };
         }
       }
+    } else if (explicitAgreed !== null) {
+      nextAgreedTotal = explicitAgreed;
     }
 
     const [updatedRow] = await tx

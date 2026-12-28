@@ -431,6 +431,8 @@ button.adm-kpi-card {
   flex-direction: column;
   gap: 16px;
   height: 100%;
+  min-width: 0;
+  max-width: 100%;
   box-shadow: var(--adm-card-shadow);
   transition: border-color 200ms var(--adm-ease);
 }
@@ -445,6 +447,11 @@ button.adm-kpi-card {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.adm-panel-head > div {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .adm-panel-title {
@@ -473,6 +480,8 @@ button.adm-kpi-card {
   border-radius: 999px;
   background: var(--adm-recessed);
   border: 1px solid var(--adm-border);
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .adm-toggle-btn {

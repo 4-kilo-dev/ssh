@@ -1,6 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo } from "react";
+import { todayInAddis } from "@/components/manager/manager-dates";
+import { filterPackagesForHall } from "@/lib/booking-package-rules";
 import { formatETB } from "@/lib/format";
 
 interface VenueCheckoutSlotPickerProps {
@@ -44,6 +46,18 @@ export function VenueCheckoutSlotPicker({
   onConfirm,
   onCancel,
 }: VenueCheckoutSlotPickerProps) {
+  const selectedHall = halls.find((h) => h.id === slotHallId) ?? null;
+  const compatiblePackages = useMemo(
+    () => filterPackagesForHall(packages, selectedHall),
+    [packages, selectedHall]
+  );
+
+  useEffect(() => {
+    if (slotPackageId && !compatiblePackages.some((p) => p.id === slotPackageId)) {
+      setSlotPackageId("");
+    }
+  }, [compatiblePackages, slotPackageId, setSlotPackageId]);
+
   return (
     <div className="msg-slot-picker">
       <strong style={{ fontSize: "13px", color: "var(--ink)" }}>
@@ -64,7 +78,7 @@ export function VenueCheckoutSlotPicker({
             ))}
           </select>
         </div>
-        {packages.length > 0 && (
+        {compatiblePackages.length > 0 && (
           <div>
             <label className="label">Package (optional)</label>
             <select
@@ -73,7 +87,7 @@ export function VenueCheckoutSlotPicker({
               onChange={(e) => setSlotPackageId(e.target.value)}
             >
               <option value="">Hall Only</option>
-              {packages.map((p) => (
+              {compatiblePackages.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({formatETB(p.priceEtb, locale)})
                 </option>
@@ -86,6 +100,7 @@ export function VenueCheckoutSlotPicker({
           <input
             type="date"
             className="field"
+            min={todayInAddis()}
             value={slotDate}
             onChange={(e) => setSlotDate(e.target.value)}
           />
@@ -101,7 +116,7 @@ export function VenueCheckoutSlotPicker({
           />
         </div>
         <div>
-          <label className="label">Start Hour (UTC)</label>
+          <label className="label">Start Hour (EAT)</label>
           <input
             type="number"
             min={6}
@@ -112,7 +127,7 @@ export function VenueCheckoutSlotPicker({
           />
         </div>
         <div>
-          <label className="label">End Hour (UTC)</label>
+          <label className="label">End Hour (EAT)</label>
           <input
             type="number"
             min={7}

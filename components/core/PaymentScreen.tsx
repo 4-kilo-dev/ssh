@@ -624,7 +624,7 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
                   )}
                 </section>
 
-                <form className="chk-card" onSubmit={submitRealPayment}>
+                <form className="chk-card" onSubmit={submitRealPayment} noValidate>
                   <div className="chk-section-head">
                     <h2>2. Report transfer &amp; upload receipt</h2>
                     <p>Your provider verifies the screenshot and confirms your booking within 24 hours.</p>

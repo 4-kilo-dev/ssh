@@ -9,7 +9,15 @@ export function venueRequestStage(
   booking?: RequestBooking | null,
   hasQuote = false
 ): { label: string; next: string } {
-  if (booking?.status === "confirmed") return { label: "Reservation confirmed", next: "Venue and customer can review the booking." };
+  if (booking?.status === "confirmed") {
+    if (booking.holdStage === "confirmed_unpaid") {
+      return {
+        label: "Confirmed (awaiting deposit)",
+        next: "The venue confirmed the slot; complete deposit payment to finalize.",
+      };
+    }
+    return { label: "Reservation confirmed", next: "Venue and customer can review the booking." };
+  }
   if (booking?.holdStage === "pending_verification") return { label: "Deposit awaiting verification", next: "The venue reviews the payment." };
   if (booking?.holdStage === "checkout_hold") return { label: "Temporary checkout hold", next: "The customer completes the deposit payment." };
   if (decision === "declined") return { label: "Request declined", next: "The customer can discuss another date." };

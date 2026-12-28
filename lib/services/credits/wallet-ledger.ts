@@ -135,6 +135,10 @@ export async function ensurePartnerCreditWallet(
   return await getDb().transaction(async (trx) => runInExecutor(trx));
 }
 
+function scopeSuffix(scope?: string | null): string {
+  return scope ? `:${scope}` : "";
+}
+
 export async function deductCreditForConfirmedDeal(
   tx: DbOrTx,
   params: {
@@ -144,6 +148,8 @@ export async function deductCreditForConfirmedDeal(
     dealId: string;
     targetTotalEtb: number;
     previousCommissionedEtb: number;
+    /** Distinguishes repeatable adjustments (renegotiations) from retried requests. */
+    idempotencyScope?: string | null;
     paymentTransactionId?: string | null;
     actorId?: string | null;
     note?: string | null;
@@ -172,7 +178,7 @@ export async function deductCreditForConfirmedDeal(
     };
   }
 
-  const idempotencyKey = `deal_debit:${params.dealType}:${params.dealId}:${targetTotal}`;
+  const idempotencyKey = `deal_debit:${params.dealType}:${params.dealId}:${targetTotal}${scopeSuffix(params.idempotencyScope)}`;
   const [alreadyRecorded] = await tx
     .select()
     .from(partnerCreditLedger)
@@ -286,6 +292,144 @@ export async function deductCreditForConfirmedDeal(
     wallet: updatedWallet,
     alertEvent,
     relistingFloorEtb: config.settings.relistingFloorEtb,
+  };
+}
+
+/**
+ * Credits back percentage-based commission when an agreed deal total is
+ * renegotiated downward below the previously commissioned base.
+ * Fixed per-deal commissions do not change with the total and are not credited back.
+ */
+export async function creditBackCommissionForRenegotiation(
+  tx: DbOrTx,
+  params: {
+    partnerType: PartnerType;
+    partnerId: string;
+    dealType: "booking" | "vendor_inquiry";
+    dealId: string;
+    targetTotalEtb: number;
+    previousCommissionedEtb: number;
+    idempotencyScope?: string | null;
+    paymentTransactionId?: string | null;
+    actorId?: string | null;
+    note?: string | null;
+  }
+): Promise<{
+  creditedBackEtb: number;
+  newCommissionedEtb: number;
+  wallet: PartnerCreditWallet;
+  relisted: boolean;
+}> {
+  const wallet = await ensurePartnerCreditWallet(params.partnerType, params.partnerId, false, tx);
+  const config = await resolvePartnerMonetizationConfig(params.partnerType, params.partnerId, tx);
+
+  const prevCommissioned = Math.max(0, Math.trunc(params.previousCommissionedEtb));
+  const targetTotal = Math.max(0, Math.trunc(params.targetTotalEtb));
+
+  if (targetTotal >= prevCommissioned) {
+    return {
+      creditedBackEtb: 0,
+      newCommissionedEtb: prevCommissioned,
+      wallet,
+      relisted: false,
+    };
+  }
+
+  if (config.commissionType === "fixed") {
+    return {
+      creditedBackEtb: 0,
+      newCommissionedEtb: targetTotal,
+      wallet,
+      relisted: false,
+    };
+  }
+
+  const deltaReductionEtb = prevCommissioned - targetTotal;
+  const creditBackEtb = Math.round(
+    (deltaReductionEtb * Math.min(100, Math.max(0, config.commissionValue))) / 100
+  );
+
+  if (creditBackEtb <= 0) {
+    return {
+      creditedBackEtb: 0,
+      newCommissionedEtb: targetTotal,
+      wallet,
+      relisted: false,
+    };
+  }
+
+  const idempotencyKey = `deal_renegotiation_credit:${params.dealType}:${params.dealId}:${prevCommissioned}->${targetTotal}${scopeSuffix(params.idempotencyScope)}`;
+  const [alreadyRecorded] = await tx
+    .select({ id: partnerCreditLedger.id })
+    .from(partnerCreditLedger)
+    .where(eq(partnerCreditLedger.idempotencyKey, idempotencyKey))
+    .limit(1);
+
+  if (alreadyRecorded) {
+    return {
+      creditedBackEtb: 0,
+      newCommissionedEtb: targetTotal,
+      wallet,
+      relisted: false,
+    };
+  }
+
+  await tx.execute(
+    sql`SELECT id FROM partner_credit_wallets WHERE id = ${wallet.id} FOR UPDATE`
+  );
+
+  const [lockedWallet] = await tx
+    .select()
+    .from(partnerCreditWallets)
+    .where(eq(partnerCreditWallets.id, wallet.id))
+    .limit(1);
+
+  if (!lockedWallet) {
+    throw new Error("Partner credit wallet missing");
+  }
+
+  const newBalance = lockedWallet.balanceEtb + creditBackEtb;
+  const newTotalDeducted = Math.max(0, lockedWallet.totalCommissionDeductedEtb - creditBackEtb);
+  const relistThreshold = Math.max(1, config.settings.relistingFloorEtb);
+  const relisted = !lockedWallet.isCreditListed && newBalance >= relistThreshold;
+  const now = new Date();
+
+  const [updatedWallet] = await tx
+    .update(partnerCreditWallets)
+    .set({
+      balanceEtb: newBalance,
+      totalCommissionDeductedEtb: newTotalDeducted,
+      isCreditListed: lockedWallet.isCreditListed || relisted,
+      ...(relisted ? { delistedAlertedAt: null, lowCreditAlertedAt: null } : {}),
+      updatedAt: now,
+    })
+    .where(eq(partnerCreditWallets.id, lockedWallet.id))
+    .returning();
+
+  await tx.insert(partnerCreditLedger).values({
+    walletId: lockedWallet.id,
+    partnerType: params.partnerType,
+    partnerId: params.partnerId,
+    entryType: "renegotiation_credit",
+    amountEtb: creditBackEtb,
+    balanceAfterEtb: newBalance,
+    grossBaseEtb: -deltaReductionEtb,
+    commissionRateValue: config.commissionValue,
+    idempotencyKey,
+    referenceType: params.dealType,
+    referenceId: params.dealId,
+    paymentTransactionId: params.paymentTransactionId ?? null,
+    actorId: params.actorId ?? null,
+    note:
+      params.note?.trim() ||
+      `Commission credit-back (${config.commissionValue}%) after total lowered by ETB ${deltaReductionEtb.toLocaleString()}`,
+  });
+
+  return {
+    creditedBackEtb: creditBackEtb,
+    newCommissionedEtb: targetTotal,
+    wallet: updatedWallet,
+    relisted,
   };
 }
 
