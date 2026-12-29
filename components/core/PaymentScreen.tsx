@@ -85,13 +85,22 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
           if (primary.provider) setProvider(primary.provider);
         }
 
-        const agreed = Number(deal.agreedTotalEtb || deal.subtotalEtb || 0);
+        const minFloorEtb = Number(data.settlement.priceFloor?.minAgreedTotalEtb || 1);
+        const quotedTotal = Number(deal.quotedTotalEtb || 0);
+        const quotedDeposit = Number(deal.quotedDepositEtb || 0);
+        const paid = Number(deal.amountPaidEtb || 0);
+        const agreed =
+          paid === 0 && quotedTotal >= minFloorEtb
+            ? quotedTotal
+            : Number(deal.agreedTotalEtb || deal.subtotalEtb || 0);
         if (agreed > 0) setAgreedTotalInput(String(agreed));
 
         const suggested =
-          deal.depositRemainingEtb > 0
-            ? deal.depositRemainingEtb
-            : deal.totalRemainingEtb || deal.quotedDepositEtb || deal.depositRequiredEtb || agreed;
+          paid === 0 && quotedDeposit > 0
+            ? quotedDeposit
+            : deal.depositRemainingEtb > 0
+              ? deal.depositRemainingEtb
+              : deal.totalRemainingEtb || deal.depositRequiredEtb || agreed;
         if (suggested > 0) setAmountInput(String(suggested));
       }
     } catch {
@@ -299,6 +308,9 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
     deal.totalRemainingEtb ?? Math.max(0, agreedTotalEtb - amountPaidEtb)
   );
   const depositRemainingEtb = Number(deal.depositRemainingEtb ?? 0);
+  const quotedDepositEtb = Number(deal.quotedDepositEtb ?? 0);
+  const effectiveDepositBtn =
+    amountPaidEtb === 0 && quotedDepositEtb > 0 ? quotedDepositEtb : depositRemainingEtb;
   const minFloorEtb = Number(checkoutInfo.settlement.priceFloor?.minAgreedTotalEtb || 1);
   const floorPct = checkoutInfo.settlement.priceFloor?.minPriceFloorPct ?? (isVendor ? 70 : 80);
 
@@ -680,18 +692,18 @@ export function PaymentScreen({ receiptOnly = false }: { receiptOnly?: boolean }
                         onChange={(e) => setAmountInput(e.target.value)}
                         required
                       />
-                      {(depositRemainingEtb > 0 || remainingBalanceEtb > 0) && (
+                      {(effectiveDepositBtn > 0 || remainingBalanceEtb > 0) && (
                         <div className="chk-quick-amounts">
-                          {depositRemainingEtb > 0 && (
+                          {effectiveDepositBtn > 0 && (
                             <button
                               type="button"
                               className="chk-quick-pill"
-                              onClick={() => setAmountInput(String(depositRemainingEtb))}
+                              onClick={() => setAmountInput(String(effectiveDepositBtn))}
                             >
-                              Deposit: {formatETB(depositRemainingEtb, locale)}
+                              Deposit: {formatETB(effectiveDepositBtn, locale)}
                             </button>
                           )}
-                          {remainingBalanceEtb > 0 && remainingBalanceEtb !== depositRemainingEtb && (
+                          {remainingBalanceEtb > 0 && remainingBalanceEtb !== effectiveDepositBtn && (
                             <button
                               type="button"
                               className="chk-quick-pill"

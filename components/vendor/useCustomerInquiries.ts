@@ -6,6 +6,8 @@ import { uploadReceiptFile } from "@/lib/client-payments";
 import { useChatSocket } from "@/lib/useChatSocket";
 import { useDemo } from "@/lib/store";
 import { inquiryHref, parseInquiryThreadId, venueInquiryThreadId } from "@/lib/inquiry-links";
+import { parseVenueBookingPrefill } from "@/lib/inquiry-booking-prefill";
+import { todayInAddis } from "@/components/manager/manager-dates";
 import { venueRequestStage } from "@/lib/venue-request-stage";
 import type {
   MessengerFilterTab,
@@ -82,6 +84,7 @@ export function useCustomerInquiries(initialSelectedId?: string) {
   const [slotStartHour, setSlotStartHour] = useState("10");
   const [slotEndHour, setSlotEndHour] = useState("18");
   const [slotGuests, setSlotGuests] = useState("150");
+  const [canAutoStartVenueDeposit, setCanAutoStartVenueDeposit] = useState(false);
 
   const [replyContent, setReplyContent] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
@@ -273,11 +276,25 @@ export function useCustomerInquiries(initialSelectedId?: string) {
           if (vRes.ok) {
             const vData = await vRes.json();
             const hList = Array.isArray(vData.halls) ? vData.halls : [];
+            const pList = Array.isArray(vData.packages) ? vData.packages : [];
             setVenueCatalog({
               halls: hList,
-              packages: Array.isArray(vData.packages) ? vData.packages : [],
+              packages: pList,
             });
-            setSlotHallId((prev) => prev || hList[0]?.id || "");
+            const prefill = parseVenueBookingPrefill({
+              conversation: data.conversation,
+              messages: Array.isArray(data.messages) ? data.messages : [],
+              halls: hList,
+              packages: pList,
+              todayKey: todayInAddis(),
+            });
+            setSlotHallId(prefill.hallId || hList[0]?.id || "");
+            setSlotPackageId(prefill.packageId || "");
+            if (prefill.date) setSlotDate(prefill.date);
+            setSlotStartHour(prefill.startHour);
+            setSlotEndHour(prefill.endHour);
+            setSlotGuests(prefill.guests || "150");
+            setCanAutoStartVenueDeposit(prefill.canAutoStartDeposit);
           }
         }
       } catch {
@@ -298,6 +315,7 @@ export function useCustomerInquiries(initialSelectedId?: string) {
     setVenueCatalog({ halls: [], packages: [] });
     setSlotHallId("");
     setSlotPackageId("");
+    setCanAutoStartVenueDeposit(false);
     if (activeThreadId) {
       void loadDetail(activeThreadId, false);
     } else {
@@ -409,7 +427,10 @@ export function useCustomerInquiries(initialSelectedId?: string) {
     }
   };
 
-  const handleVenueProceedToPayment = async (existingBookingId?: string) => {
+  const handleVenueProceedToPayment = async (
+    existingBookingId?: string,
+    opts?: { openPickerOnError?: boolean }
+  ) => {
     if (!rawId || !threadData?.conversation?.venueId) return;
     setHoldingCheckout(true);
     setFeedback(null);
@@ -445,6 +466,9 @@ export function useCustomerInquiries(initialSelectedId?: string) {
       if (!res.ok) throw new Error(data.error || "Could not lock slot for checkout");
       router.push(`/payments/deposit?booking=${encodeURIComponent(data.booking.id)}`);
     } catch (err: any) {
+      if (!existingBookingId && opts?.openPickerOnError) {
+        setShowSlotPicker(true);
+      }
       setFeedback({ type: "error", text: err.message });
     } finally {
       setHoldingCheckout(false);
@@ -604,6 +628,55 @@ export function useCustomerInquiries(initialSelectedId?: string) {
         )
       : null;
 
+  const latestQuote = useMemo<{
+    totalEtb: number;
+    depositEtb: number | null;
+    messageId: string | null;
+  } | null>(() => {
+    if (!hasMatchingDetail) return null;
+    const customerId = isVenue
+      ? threadData.conversation?.customerId
+      : threadData.inquiry?.customerId;
+    for (let i = rawMessages.length - 1; i >= 0; i -= 1) {
+      const m = rawMessages[i];
+      if (m.senderId !== customerId && Number(m.quotedTotalEtb) > 0) {
+        return {
+          totalEtb: Number(m.quotedTotalEtb),
+          depositEtb: Number(m.quotedDepositEtb || 0) > 0 ? Number(m.quotedDepositEtb) : null,
+          messageId: m.id ?? null,
+        };
+      }
+    }
+    if (!isVenue && Number(threadData.inquiry?.quotedTotalEtb || 0) > 0) {
+      return {
+        totalEtb: Number(threadData.inquiry.quotedTotalEtb),
+        depositEtb:
+          Number(threadData.inquiry.quotedDepositEtb || 0) > 0
+            ? Number(threadData.inquiry.quotedDepositEtb)
+            : null,
+        messageId: null,
+      };
+    }
+    return null;
+  }, [hasMatchingDetail, isVenue, threadData, rawMessages]);
+
+  const handleSendDepositFromQuote = async () => {
+    if (!hasMatchingDetail) return;
+    if (!isVenue) {
+      await handleVendorProceedToPayment();
+      return;
+    }
+    if (activeBooking) {
+      await handleVenueProceedToPayment(activeBooking.id);
+      return;
+    }
+    if (canAutoStartVenueDeposit && slotHallId && slotDate) {
+      await handleVenueProceedToPayment(undefined, { openPickerOnError: true });
+      return;
+    }
+    setShowSlotPicker(true);
+  };
+
   const hasExplicitVenueQuote = Boolean(
     hasMatchingDetail &&
       isVenue &&
@@ -612,7 +685,10 @@ export function useCustomerInquiries(initialSelectedId?: string) {
   const hasExplicitVendorAgreement = Boolean(
     hasMatchingDetail &&
       !isVenue &&
-      Number(threadData.inquiry?.agreedTotalEtb || 0) > 0
+      threadData.inquiry?.status !== "declined" &&
+      (Number(threadData.inquiry?.agreedTotalEtb || 0) > 0 ||
+        Number(threadData.inquiry?.quotedTotalEtb || 0) > 0 ||
+        rawMessages.some((message) => Number(message.quotedTotalEtb) > 0))
   );
   const canProceedToPayment = Boolean(
     hasMatchingDetail &&
@@ -645,6 +721,8 @@ export function useCustomerInquiries(initialSelectedId?: string) {
     isConfirmed,
     requestStage,
     canProceedToPayment,
+    latestQuote,
+    canAutoStartVenueDeposit,
     venueCatalog,
     showSlotPicker,
     setShowSlotPicker,
@@ -677,6 +755,7 @@ export function useCustomerInquiries(initialSelectedId?: string) {
     handleTapFaq,
     handleVendorProceedToPayment,
     handleVenueProceedToPayment,
+    handleSendDepositFromQuote,
     handleDispute,
   };
 }

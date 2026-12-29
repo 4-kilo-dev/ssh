@@ -48,6 +48,7 @@ interface MessengerChatCanvasProps {
   busyPaymentId?: string | null;
   onVerifyPayment?: (paymentId: string, action: "approve" | "reject") => void;
   renderPendingPaymentAction?: (payment: MessengerPendingPayment) => React.ReactNode;
+  renderQuoteAction?: (message: MessengerMessage) => React.ReactNode;
   otherPartyTyping?: boolean;
   quickReplies: ReadonlyArray<string>;
   moderationReminderText: string;
@@ -96,6 +97,7 @@ export function MessengerChatCanvas({
   busyPaymentId = null,
   onVerifyPayment,
   renderPendingPaymentAction,
+  renderQuoteAction,
   otherPartyTyping = false,
   quickReplies,
   moderationReminderText,
@@ -364,11 +366,14 @@ export function MessengerChatCanvas({
                         <p className="msg-bubble-text">{m.content}</p>
                         {m.quotedTotalEtb ? (
                           <div className="msg-quote-box msg-tabular">
-                            <strong>Official Price Quote:</strong> Total{" "}
-                            {formatETB(m.quotedTotalEtb, locale)}
-                            {m.quotedDepositEtb
-                              ? ` · Deposit ${formatETB(m.quotedDepositEtb, locale)}`
-                              : ""}
+                            <div className="msg-quote-copy">
+                              <strong>Official Price Quote:</strong> Total{" "}
+                              {formatETB(m.quotedTotalEtb, locale)}
+                              {m.quotedDepositEtb
+                                ? ` · Deposit ${formatETB(m.quotedDepositEtb, locale)}`
+                                : ""}
+                            </div>
+                            {renderQuoteAction ? renderQuoteAction(m) : null}
                           </div>
                         ) : null}
                         {m.attachmentUrl && (

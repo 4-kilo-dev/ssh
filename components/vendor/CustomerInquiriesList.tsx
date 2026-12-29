@@ -92,6 +92,13 @@ export function CustomerInquiries({
       threadData.conversation?.bookingDecision !== "declined" &&
       (activeBooking || threadData.conversation?.bookingDecision === "accepted" || hasVenueQuote)
   );
+  const canPayThread = Boolean(
+    hasMatchingDetail &&
+      !ci.isConfirmed &&
+      (isVenue
+        ? canProceedVenuePayment
+        : canProceedToPayment && threadData.inquiry?.status !== "declined")
+  );
 
   const infoDealContent = hasMatchingDetail ? (
     <div className="msg-kv-list">
@@ -119,6 +126,23 @@ export function CustomerInquiries({
               {formatETB(Math.max(0, agreedTotal - amountPaid), locale)}
             </span>
           </div>
+        </>
+      ) : ci.latestQuote ? (
+        <>
+          <div className="msg-kv-row">
+            <span className="msg-kv-label">Quoted Total</span>
+            <span className="msg-kv-value msg-tabular">
+              {formatETB(ci.latestQuote.totalEtb, locale)}
+            </span>
+          </div>
+          {ci.latestQuote.depositEtb ? (
+            <div className="msg-kv-row">
+              <span className="msg-kv-label">Requested Deposit</span>
+              <span className="msg-kv-value msg-tabular" style={{ color: "var(--teal)" }}>
+                {formatETB(ci.latestQuote.depositEtb, locale)}
+              </span>
+            </div>
+          ) : null}
         </>
       ) : (
         <p style={{ margin: 0, fontSize: "12.5px", color: "var(--muted)" }}>
@@ -165,6 +189,50 @@ export function CustomerInquiries({
         onConfirm={() => void ci.handleVenueProceedToPayment()}
         onCancel={() => ci.setShowSlotPicker(false)}
       />
+    ) : hasMatchingDetail && canPayThread && ci.latestQuote ? (
+      <div className="msg-banner is-quote">
+        <div className="msg-banner-main">
+          <strong>
+            Official quote received: {formatETB(ci.latestQuote.totalEtb, locale)}
+          </strong>
+          <span className="msg-banner-quote-meta msg-tabular">
+            {ci.latestQuote.depositEtb
+              ? `Requested deposit: ${formatETB(ci.latestQuote.depositEtb, locale)} · Accept this quote to go straight to deposit payment.`
+              : "Accept this quote to go straight to deposit payment."}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={ci.holdingCheckout}
+          onClick={() => void ci.handleSendDepositFromQuote()}
+        >
+          <CreditCard size={14} aria-hidden="true" />{" "}
+          {ci.holdingCheckout ? "Opening Deposit Page…" : "Accept & Pay Deposit"}
+        </button>
+      </div>
+    ) : hasMatchingDetail && canPayThread && !ci.latestQuote ? (
+      <div className="msg-banner is-quote">
+        <div className="msg-banner-main">
+          <strong>
+            {isVenue && threadData.conversation?.bookingDecision === "accepted"
+              ? "Booking request accepted"
+              : "Ready for deposit payment"}
+          </strong>
+          <span className="msg-banner-quote-meta">
+            Continue to deposit funds on Checkout to confirm your booking.
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={ci.holdingCheckout}
+          onClick={() => void ci.handleSendDepositFromQuote()}
+        >
+          <CreditCard size={14} aria-hidden="true" />{" "}
+          {ci.holdingCheckout ? "Opening Deposit Page…" : "Continue to Deposit"}
+        </button>
+      </div>
     ) : null;
 
   const paymentCta = hasMatchingDetail ? (
@@ -259,6 +327,28 @@ export function CustomerInquiries({
       hideModeration={ci.isConfirmed}
       pendingPayments={ci.pendingPayments}
       canVerifyPayments={false}
+      renderQuoteAction={(m) => {
+        const isLatestPartnerQuote =
+          !m.isPartnerSender &&
+          Boolean(m.quotedTotalEtb) &&
+          (!ci.latestQuote?.messageId || m.id === ci.latestQuote.messageId);
+        if (!isLatestPartnerQuote || !canPayThread) return null;
+        return (
+          <button
+            type="button"
+            className="btn btn-primary msg-quote-action"
+            disabled={ci.holdingCheckout}
+            onClick={() => void ci.handleSendDepositFromQuote()}
+          >
+            <CreditCard size={13} aria-hidden="true" />{" "}
+            {ci.holdingCheckout
+              ? "Opening Deposit Page…"
+              : m.quotedDepositEtb
+                ? `Accept & Pay Deposit (${formatETB(m.quotedDepositEtb, locale)})`
+                : "Accept & Pay Deposit"}
+          </button>
+        );
+      }}
       renderPendingPaymentAction={(p) =>
         !p.isDisputed ? (
           <button

@@ -351,6 +351,8 @@ export function HallDetails({
     const d = opts?.date ?? selectedDate;
     const pId = opts?.packageId ?? selectedPackageId ?? undefined;
     if (d) params.set("date", d);
+    params.set("slot", selectedSlot);
+    if (bookingGuests.trim()) params.set("guests", bookingGuests.trim());
     if (pId) {
       params.set("packageId", pId);
       const match = hallPackages.find((p) => p.id === pId);

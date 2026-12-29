@@ -20,7 +20,8 @@ import { FormState, type FormStatus } from "@/components/StatePatterns";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { venueImage } from "@/lib/images";
-import { inquiryHref, parseInquiryThreadId, venueInquiryReceiptHref } from "@/lib/inquiry-links";
+import { inquiryHref, parseInquiryThreadId, venueInquiryThreadId } from "@/lib/inquiry-links";
+import { BOOKING_SLOT_HOURS, type BookingSlotOption } from "@/lib/inquiry-booking-prefill";
 import {
   filterPackagesForHall,
   formatGuestRangeHint,
@@ -51,31 +52,39 @@ interface ServerPackage {
 
 const AVAILABILITY_LOOKAHEAD_DAYS = 365;
 
-type SlotKey = "full_day" | "morning" | "evening";
+type SlotKey = BookingSlotOption;
 
 const SLOT_OPTIONS: ReadonlyArray<{
   key: SlotKey;
   label: string;
   window: string;
   fullLabel: string;
+  startTime: string;
+  endTime: string;
 }> = [
   {
     key: "full_day",
     label: "Full Day",
     window: "09:00 – 22:00",
     fullLabel: "Full Day (09:00 – 22:00)",
+    startTime: BOOKING_SLOT_HOURS.full_day.startTime,
+    endTime: BOOKING_SLOT_HOURS.full_day.endTime,
   },
   {
     key: "morning",
     label: "Morning",
     window: "08:00 – 14:00",
     fullLabel: "Morning (08:00 – 14:00)",
+    startTime: BOOKING_SLOT_HOURS.morning.startTime,
+    endTime: BOOKING_SLOT_HOURS.morning.endTime,
   },
   {
     key: "evening",
     label: "Evening",
     window: "15:00 – 22:00",
     fullLabel: "Evening (15:00 – 22:00)",
+    startTime: BOOKING_SLOT_HOURS.evening.startTime,
+    endTime: BOOKING_SLOT_HOURS.evening.endTime,
   },
 ];
 
@@ -375,11 +384,27 @@ export function BookingRequestForm() {
     if (!guests || !submitGuestCheck.valid) {
       next.guests = submitGuestCheck.error || "Enter a valid guest count";
     }
-    if (!chosenHall?.id) next.hall = "Select an available hall";
+    if (halls.length > 0 && !chosenHall?.id) next.hall = "Select an available hall";
     setErrors(next);
     if (Object.keys(next).length) {
       setStatus("error");
       setMessage(t("fixFields", locale));
+      const fieldOrder: Array<[string, string]> = [
+        ["date", "#booking-date"],
+        ["hall", "#booking-hall"],
+        ["guests", "#booking-guests"],
+        ["customer", "#booking-customer"],
+      ];
+      for (const [key, selector] of fieldOrder) {
+        if (next[key]) {
+          const el = document.querySelector<HTMLElement>(selector);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            el.focus({ preventScroll: true });
+          }
+          break;
+        }
+      }
       return;
     }
 
@@ -388,7 +413,7 @@ export function BookingRequestForm() {
       `• Venue: ${venue.name} (${venue.area})`,
       `• Full name: ${customerName.trim()}`,
       `• Event date: ${eventDate}`,
-      `• Hall / Space: ${chosenHall!.name}`,
+      `• Hall / Space: ${chosenHall?.name || venue.name}`,
       `• Time Slot: ${chosenSlotOption.fullLabel}`,
       `• Guests: ${guestCount}`,
       `• Package: ${chosenPackage.name}`,
@@ -404,6 +429,8 @@ export function BookingRequestForm() {
       subject: `Booking request — ${venue.name} (${eventDate})`,
       initialMessage: summaryLines.join("\n"),
       eventDate,
+      eventStartTime: chosenSlotOption.startTime,
+      eventEndTime: chosenSlotOption.endTime,
       guestCount,
     };
     const fingerprint = JSON.stringify(request);
@@ -434,7 +461,7 @@ export function BookingRequestForm() {
         );
       }
       setStatus("success");
-      router.replace(venueInquiryReceiptHref(data.id));
+      router.replace(inquiryHref(venueInquiryThreadId(data.id)));
     } catch (err) {
       submitting.current = false;
       setStatus("error");
@@ -743,6 +770,12 @@ export function BookingRequestForm() {
                 Sending a request does not hold the date. Your date is held once the venue accepts
                 and your deposit is verified.
               </p>
+
+              {status === "error" && message && (
+                <p className="field-error-text" role="alert">
+                  {message}
+                </p>
+              )}
 
               <div className="chk-actions">
                 <Link className="btn btn-secondary" href={`/venues/${venue.id}`}>

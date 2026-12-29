@@ -55,6 +55,7 @@ export interface PartnerMessengerProps<K extends string = string> {
   busyPaymentId?: string | null;
   onVerifyPayment?: (paymentId: string, action: "approve" | "reject") => void;
   renderPendingPaymentAction?: (payment: MessengerPendingPayment) => React.ReactNode;
+  renderQuoteAction?: (message: MessengerMessage) => React.ReactNode;
   otherPartyTyping?: boolean;
   quickReplies?: ReadonlyArray<string>;
   moderationReminderText?: string;
@@ -126,6 +127,7 @@ export function PartnerMessenger<K extends string = string>({
   busyPaymentId = null,
   onVerifyPayment,
   renderPendingPaymentAction,
+  renderQuoteAction,
   otherPartyTyping = false,
   quickReplies = [],
   moderationReminderText = "Partner Agreement Reminder: Exchanging off-platform contact details before confirmation violates your Addis Gathering Partner Agreement.",
@@ -249,6 +251,7 @@ export function PartnerMessenger<K extends string = string>({
             busyPaymentId={busyPaymentId}
             onVerifyPayment={onVerifyPayment}
             renderPendingPaymentAction={renderPendingPaymentAction}
+            renderQuoteAction={renderQuoteAction}
             otherPartyTyping={otherPartyTyping}
             quickReplies={quickReplies}
             moderationReminderText={moderationReminderText}

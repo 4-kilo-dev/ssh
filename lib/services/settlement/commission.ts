@@ -1,7 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   bookings,
+  inquiryMessages,
   paymentTransactions,
   vendorInquiries,
   vendors,
@@ -144,11 +145,30 @@ export async function getCheckoutInfoForBooking(bookingId: string, callerId: str
       ? Math.ceil((referencePriceEtb * config.minPriceFloorPct) / 100)
       : 1;
 
-  const existingPayments = await db
-    .select()
-    .from(paymentTransactions)
-    .where(eq(paymentTransactions.bookingId, booking.id))
-    .orderBy(desc(paymentTransactions.createdAt));
+  const [existingPayments, latestQuoteRow] = await Promise.all([
+    db
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.bookingId, booking.id))
+      .orderBy(desc(paymentTransactions.createdAt)),
+    booking.inquiryConversationId
+      ? db
+          .select({
+            quotedTotalEtb: inquiryMessages.quotedTotalEtb,
+            quotedDepositEtb: inquiryMessages.quotedDepositEtb,
+          })
+          .from(inquiryMessages)
+          .where(
+            and(
+              eq(inquiryMessages.conversationId, booking.inquiryConversationId),
+              isNotNull(inquiryMessages.quotedTotalEtb)
+            )
+          )
+          .orderBy(desc(inquiryMessages.createdAt))
+          .limit(1)
+          .then((rows) => rows[0] ?? null)
+      : Promise.resolve(null),
+  ]);
 
   return {
     partnerType: "venue" as const,
@@ -162,6 +182,8 @@ export async function getCheckoutInfoForBooking(bookingId: string, callerId: str
       subtotalEtb: booking.subtotalEtb,
       agreedTotalEtb: effectiveTotal,
       depositRequiredEtb: booking.depositRequiredEtb,
+      quotedTotalEtb: latestQuoteRow?.quotedTotalEtb ?? null,
+      quotedDepositEtb: latestQuoteRow?.quotedDepositEtb ?? null,
       amountPaidEtb: booking.amountPaidEtb,
       commissionedAmountEtb: booking.commissionedAmountEtb,
       depositRemainingEtb,
@@ -253,6 +275,10 @@ export async function getCheckoutInfoForVendorInquiry(
     vendor.startingPriceEtb ?? 0
   );
   const totalRemainingEtb = Math.max(0, effectiveTotal - inquiry.amountPaidEtb);
+  const depositRemainingEtb = Math.max(
+    0,
+    (inquiry.quotedDepositEtb ?? 0) - inquiry.amountPaidEtb
+  );
 
   return {
     partnerType: "vendor" as const,
@@ -268,6 +294,7 @@ export async function getCheckoutInfoForVendorInquiry(
       agreedTotalEtb: effectiveTotal,
       amountPaidEtb: inquiry.amountPaidEtb,
       commissionedAmountEtb: inquiry.commissionedAmountEtb,
+      depositRemainingEtb,
       totalRemainingEtb,
       checkoutHoldExpiresAt: inquiry.checkoutHoldExpiresAt,
     },
