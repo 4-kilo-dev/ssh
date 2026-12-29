@@ -102,7 +102,7 @@ The same project also serves a Telegram Mini App version of the customer app at 
 - `/tg` ignores the demo role switcher, so it never shows "Access denied" because `/demo` was left on another role. Vendor and admin areas stay reachable in the web app exactly as before.
 - Bookings, inquiries, payments and saved vendors use the **same browser-local store** as the web app. A booking created in `/tg` appears in the admin panel at `/admin` on the same origin — reload the admin tab if it was already open.
 - The payment-outcome selector is at **`/tg/demo`** (the sliders icon in the Mini App top bar), with the same label as the web app: `Simulation: payment outcome (success / failure / pending)`.
-- Mobile rules: bottom navigation (Home, Venues, My Event, Profile), filters in a bottom sheet, cards instead of tables, a compact month calendar with an agenda list, tap targets of at least 44px, and a sticky primary action on the booking and payment screens.
+- Mobile rules: bottom navigation (Home, Vendors, My Event, Profile), filters in a bottom sheet, cards instead of tables, a compact month calendar with an agenda list, tap targets of at least 44px, and a sticky primary action on the booking and payment screens.
 
 ### Run it
 
