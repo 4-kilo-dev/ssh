@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { Attachment } from "./Attachment";
 import { useRouter } from "expo-router";
 import { etb, humanize, type Payment } from "@/api/customer";
@@ -7,6 +8,7 @@ import { Button } from "@/ui/Button";
 import { space } from "@/theme";
 
 export function PaymentRecord({ payment: p, link = true }: { payment: Payment; link?: boolean }) {
+  const t = useT();
   const router = useRouter();
   return (
     <Card style={{ gap: space.sm }}>
@@ -28,7 +30,7 @@ export function PaymentRecord({ payment: p, link = true }: { payment: Payment; l
       <Attachment url={p.receiptImageUrl} />
       {link && p.vendorInquiryId ? (
         <Button
-          title="View vendor inquiry"
+          title={t("s_view_vendor_inquiry")}
           onPress={() =>
             router.push({ pathname: "/vendor-inquiry/[id]", params: { id: p.vendorInquiryId! } })
           }
@@ -38,7 +40,7 @@ export function PaymentRecord({ payment: p, link = true }: { payment: Payment; l
       {p.rejectionReason ? <Notice tone="danger">{p.rejectionReason}</Notice> : null}
       {link && p.bookingId ? (
         <Button
-          title="View booking"
+          title={t("s_view_booking")}
           compact
           variant="secondary"
           onPress={() => router.push(`/booking/${p.bookingId}`)}

@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { ScrollView, KeyboardAvoidingView, Platform } from "react-native";
 import { Stack, useRouter } from "expo-router";
@@ -25,6 +26,7 @@ const fields = {
 const types = ["Wedding hall", "Hotel ballroom", "Garden venue", "Conference space"];
 
 export default function Apply() {
+  const t = useT();
   const router = useRouter();
   const { account } = useAuth();
   const [type, choose] = useState(types[0]);
@@ -37,12 +39,12 @@ export default function Apply() {
       const v = Object.fromEntries(Object.entries(values).map(([k, s]) => [k, s.trim()]));
       const phone = normalizeEthiopianPhone(v.phone || "");
       if (!v.venueName || !v.area || !v.managerName)
-        throw Error("Enter the venue name, area and manager name.");
-      if (!phone) throw Error("Enter a valid Ethiopian phone number.");
-      if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) throw Error("Check your email address.");
+        throw Error(t("s_enter_the_venue_name_area_and_manage"));
+      if (!phone) throw Error(t("s_enter_a_valid_ethiopian_phone_number"));
+      if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) throw Error(t("s_check_your_email_address"));
       for (const k of ["capacity", "startingPriceEtb"])
         if (v[k] && (!Number.isSafeInteger(+v[k]) || +v[k] < 1))
-          throw Error("Enter positive whole numbers for capacity and starting price.");
+          throw Error(t("s_enter_positive_whole_numbers_for_cap"));
       return api<{ application: { ticketId: string | null } }>("/api/venues/apply", {
         method: "POST",
         body: {
@@ -57,24 +59,24 @@ export default function Apply() {
   });
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={layout.screen}>
-      <Stack.Screen options={{ title: "List your venue" }} />
+      <Stack.Screen options={{ title: t("s_list_your_venue") }} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 64 }}
       >
         {submit.data ? (
           <>
-            <Notice tone="success">Application received. Our team will review your information.</Notice>
+            <Notice tone="success">{t("s_application_received_our_team_will_r")}</Notice>
             {submit.data.application.ticketId ? (
               <Text selectable>Ticket {submit.data.application.ticketId}</Text>
             ) : null}
-            <Button title="Done" onPress={() => router.back()} />
+            <Button title={t("s_done")} onPress={() => router.back()} />
           </>
         ) : (
           <>
-            <Text variant="heading">Venue type</Text>
-            {types.map((t) => (
-              <Chip key={t} label={t} selected={type === t} onPress={() => choose(t)} />
+            <Text variant="heading">{t("s_venue_type")}</Text>
+            {types.map((vt) => (
+              <Chip key={vt} label={vt} selected={type === vt} onPress={() => choose(vt)} />
             ))}
             {Object.entries(fields).map(([k, label]) => (
               <Field
@@ -95,7 +97,7 @@ export default function Apply() {
               />
             ))}
             {submit.error ? <Notice tone="danger">{submit.error.message}</Notice> : null}
-            <Button title="Submit application" disabled={submit.isPending} onPress={() => submit.mutate()} />
+            <Button title={t("s_submit_application")} disabled={submit.isPending} onPress={() => submit.mutate()} />
           </>
         )}
       </ScrollView>

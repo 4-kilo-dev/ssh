@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { View } from "react-native";
 import { adminApi, type AdminPayment, type AdminSubscription } from "@/api/admin";
@@ -28,6 +29,7 @@ type PaymentFilter = "pending_verification" | "succeeded" | "rejected" | "all";
 const canReview = (p: AdminPayment) => ["platform", "vendor", "venue"].includes(p.collector);
 
 export function PaymentsList() {
+  const t = useT();
   const list = usePayments();
   const open = useOpenDetail();
   const [filter, setFilter] = useState<PaymentFilter>("pending_verification");
@@ -42,13 +44,13 @@ export function PaymentsList() {
         value={filter}
         onChange={setFilter}
         options={[
-          { key: "pending_verification", label: "To verify", count: countBy(data, (p) => p.status === "pending_verification") },
-          { key: "succeeded", label: "Approved" },
-          { key: "rejected", label: "Rejected" },
-          { key: "all", label: "All", count: data.length },
+          { key: "pending_verification", label: t("s_to_verify"), count: countBy(data, (p) => p.status === "pending_verification") },
+          { key: "succeeded", label: t("v_approved") },
+          { key: "rejected", label: t("pstatus_rejected") },
+          { key: "all", label: t("allCategories"), count: data.length },
         ]}
       />
-      <SearchBar value={search} onChange={setSearch} placeholder="Venue, payer or reference" />
+      <SearchBar value={search} onChange={setSearch} placeholder={t("s_venue_payer_or_reference")} />
       {list.isPending ? null : visible.length ? (
         <RowGroup>
           {visible.map((p) => (
@@ -57,7 +59,7 @@ export function PaymentsList() {
               title={p.venueName ?? human(p.purpose)}
               subtitle={`${p.payerName ?? "Payer"} · ${human(p.purpose)}`}
               value={etb(p.amountEtb)}
-              badge={p.customerDisputedAt ? <StatusBadge status="failed" text="Disputed" /> : <StatusBadge status={p.status} />}
+              badge={p.customerDisputedAt ? <StatusBadge status="failed" text={t("s_disputed")} /> : <StatusBadge status={p.status} />}
               meta={when(p.createdAt)}
               onPress={() => open("payment", p.id)}
             />
@@ -71,6 +73,7 @@ export function PaymentsList() {
 }
 
 export function PaymentDetail({ id }: { id: string }) {
+  const t = useT();
   const list = usePayments();
   const action = useAdminAction();
   const [reason, setReason] = useState("");
@@ -81,12 +84,12 @@ export function PaymentDetail({ id }: { id: string }) {
 
   return (
     <AdminPage
-      title="Payment"
+      title={t("topic_payment")}
       query={list}
       footer={
         reviewable && p ? (
           <Button
-            title="Approve payment"
+            title={t("s_approve_payment")}
             icon="checkmark"
             loading={action.busy}
             disabled={action.busy || (needsOverride && !reason.trim())}
@@ -94,7 +97,7 @@ export function PaymentDetail({ id }: { id: string }) {
             onPress={() =>
               action.confirm(
                 "Approve this payment?",
-                `Confirm you received ${etb(p.amountEtb)} with reference ${p.referenceCode ?? "not supplied"}.`,
+                t("approvePaymentBody", { amount: etb(p.amountEtb), ref: p.referenceCode ?? t("notSupplied") }),
                 () => adminApi.verifyPayment(p.id, "approve", undefined, reason.trim() || undefined),
                 "Payment approved."
               )
@@ -104,34 +107,34 @@ export function PaymentDetail({ id }: { id: string }) {
       }
     >
       {!p ? (
-        <Notice tone="warning">This payment is no longer in the list.</Notice>
+        <Notice tone="warning">{t("s_this_payment_is_no_longer_in_the_lis")}</Notice>
       ) : (
         <>
           <DetailHeader title={etb(p.amountEtb)} subtitle={p.venueName ?? human(p.purpose)} badges={<StatusBadge status={p.status} />} />
           {action.feedback}
-          {p.customerDisputedAt ? <Notice tone="warning">{`The customer disputed this payment on ${when(p.customerDisputedAt)}.`}</Notice> : null}
+          {p.customerDisputedAt ? <Notice tone="warning">{t("disputedOn", { date: when(p.customerDisputedAt) })}</Notice> : null}
           <Attachment url={p.receiptImageUrl} />
-          <RowGroup title="Details">
-            <KeyValue label="Purpose" value={human(p.purpose)} />
-            <KeyValue label="Payer" value={p.payerName ?? "—"} />
-            <KeyValue label="Payer phone" value={p.payerPhone ? formatPhone(p.payerPhone) : "—"} />
-            <KeyValue label="Method" value={human(p.provider)} />
-            <KeyValue label="Collected by" value={`${human(p.collector)} · ${human(p.settlementMode)}`} />
-            <KeyValue label="Reference" value={p.referenceCode ?? "—"} mono />
-            <KeyValue label="Platform fee" value={etb(p.platformFeeEtb)} />
-            <KeyValue label="Received" value={when(p.createdAt)} />
-            {p.verificationDueAt ? <KeyValue label="Verify by" value={when(p.verificationDueAt)} /> : null}
+          <RowGroup title={t("details")}>
+            <KeyValue label={t("s_purpose")} value={human(p.purpose)} />
+            <KeyValue label={t("s_payer")} value={p.payerName ?? "—"} />
+            <KeyValue label={t("s_payer_phone")} value={p.payerPhone ? formatPhone(p.payerPhone) : "—"} />
+            <KeyValue label={t("s_method")} value={human(p.provider)} />
+            <KeyValue label={t("s_collected_by")} value={`${human(p.collector)} · ${human(p.settlementMode)}`} />
+            <KeyValue label={t("s_reference")} value={p.referenceCode ?? "—"} mono />
+            <KeyValue label={t("s_platform_fee")} value={etb(p.platformFeeEtb)} />
+            <KeyValue label={t("s_received")} value={when(p.createdAt)} />
+            {p.verificationDueAt ? <KeyValue label={t("s_verify_by")} value={when(p.verificationDueAt)} /> : null}
           </RowGroup>
           {p.receiptNote ? (
-            <RowGroup title="Receipt note">
+            <RowGroup title={t("s_receipt_note")}>
               <Paragraph>{p.receiptNote}</Paragraph>
             </RowGroup>
           ) : null}
           {p.status !== "pending_verification" ? null : p.collector === "gateway" ? (
-            <Notice>Gateway payments are settled by the signed gateway confirmation.</Notice>
+            <Notice>{t("s_gateway_payments_are_settled_by_the")}</Notice>
           ) : reviewable ? (
             <View style={work.stack}>
-              <Notice tone="warning">Check the bank or Telebirr receipt first. Approving can confirm a booking or turn on a paid service.</Notice>
+              <Notice tone="warning">{t("s_check_the_bank_or_telebirr_receipt_f")}</Notice>
               <Field
                 label={needsOverride ? "Reason (needed to approve or reject)" : "Reason (needed to reject)"}
                 value={reason}
@@ -140,7 +143,7 @@ export function PaymentDetail({ id }: { id: string }) {
                 hint={needsOverride ? "The venue or vendor collected this payment directly." : "Sent to the payer if you reject."}
               />
               <Button
-                title="Reject payment"
+                title={t("s_reject_payment")}
                 variant="danger"
                 disabled={action.busy || !reason.trim()}
                 onPress={() =>
@@ -149,7 +152,7 @@ export function PaymentDetail({ id }: { id: string }) {
               />
             </View>
           ) : (
-            <Notice>This direct payment is reviewed by the venue's manager or a concierge operator.</Notice>
+            <Notice>{t("s_this_direct_payment_is_reviewed_by_t")}</Notice>
           )}
         </>
       )}
@@ -160,13 +163,14 @@ export function PaymentDetail({ id }: { id: string }) {
 /* ---------------- Subscriptions ---------------- */
 
 export function SubscriptionsList() {
+  const t = useT();
   const subscriptions = useSubscriptions();
   const open = useOpenDetail();
   const [search, setSearch] = useState("");
   const subs = (subscriptions.data ?? []).filter((s) => match(search, s.partnerName));
   return (
     <View style={work.stack}>
-      <SearchBar value={search} onChange={setSearch} placeholder="Partner name" />
+      <SearchBar value={search} onChange={setSearch} placeholder={t("s_partner_name")} />
       {subs.length ? (
         <RowGroup>
           {subs.map((s) => (
@@ -188,6 +192,7 @@ export function SubscriptionsList() {
 }
 
 export function SubscriptionDetail({ id }: { id: string }) {
+  const t = useT();
   const superAdmin = useSuperAdmin();
   const list = useSubscriptions();
   const action = useAdminAction();
@@ -198,12 +203,12 @@ export function SubscriptionDetail({ id }: { id: string }) {
 
   return (
     <AdminPage
-      title="Subscription"
+      title={t("subscriptionLabel")}
       query={list}
       footer={
         item && current ? (
           <Button
-            title="Update status"
+            title={t("s_update_status")}
             style={layout.flex}
             loading={action.busy}
             disabled={current === item.status || !allowed.includes(current)}
@@ -219,17 +224,17 @@ export function SubscriptionDetail({ id }: { id: string }) {
       }
     >
       {!item || !current ? (
-        <Notice tone="warning">This subscription is no longer in the list.</Notice>
+        <Notice tone="warning">{t("s_this_subscription_is_no_longer_in_th")}</Notice>
       ) : (
         <>
           <DetailHeader title={item.partnerName} subtitle={`${human(item.partnerType)} subscription`} badges={<StatusBadge status={item.status} />} />
           {action.feedback}
-          <RowGroup title="Plan">
-            <KeyValue label="Annual fee" value={etb(item.annualFeeEtb)} />
-            <KeyValue label="Current period ends" value={item.currentPeriodEnd ? new Date(item.currentPeriodEnd).toLocaleDateString() : "—"} />
+          <RowGroup title={t("s_plan")}>
+            <KeyValue label={t("s_annual_fee")} value={etb(item.annualFeeEtb)} />
+            <KeyValue label={t("s_current_period_ends")} value={item.currentPeriodEnd ? new Date(item.currentPeriodEnd).toLocaleDateString() : "—"} />
           </RowGroup>
-          <Choices label="Change status to" value={current} values={allowed} onChange={setStatus} />
-          {!superAdmin ? <Notice>Activating or suspending a subscription needs Super Admin.</Notice> : null}
+          <Choices label={t("s_change_status_to")} value={current} values={allowed} onChange={setStatus} />
+          {!superAdmin ? <Notice>{t("s_activating_or_suspending_a_subscript")}</Notice> : null}
         </>
       )}
     </AdminPage>

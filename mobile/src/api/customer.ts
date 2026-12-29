@@ -1,3 +1,4 @@
+import { valueLabel } from "@/i18n";
 import { api } from "./client";
 import type { Booking, Hall, Vendor, Venue } from "./types";
 
@@ -155,4 +156,4 @@ export const customerApi = {
 };
 
 export const etb = (value: number | null | undefined) => `ETB ${Number(value ?? 0).toLocaleString()}`;
-export const humanize = (value: string) => value.replace(/_/g, " ");
+export const humanize = (value: string) => valueLabel(value) ?? value.replace(/_/g, " ");

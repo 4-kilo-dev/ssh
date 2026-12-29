@@ -62,16 +62,16 @@ export default function VendorsTab() {
           data={list}
           keyExtractor={(v) => v.id}
           ListHeaderComponent={<>
-            <View style={layout.padded}><Field label="Search vendors" value={query} onChangeText={setQuery} placeholder="Name, area or service" />
+            <View style={layout.padded}><Field label={t("s_search_vendors")} value={query} onChangeText={setQuery} placeholder={t("s_name_area_or_service")} />
               <View style={[layout.row, { marginBottom: space.sm }]}><Text style={layout.flex}>{list.length} vendors</Text><Button title={expanded ? "Hide filters" : "Filters"} compact variant="secondary" onPress={() => setExpanded(!expanded)} /></View>
             </View>{chips}
             {expanded ? <View style={[layout.padded, { gap: space.sm, marginBottom: space.md }]}>
-              <Text variant="label">Area</Text><View style={layout.wrap}><Chip label="All areas" selected={!area} onPress={() => setArea(null)} />{areas.map((a) => <Chip key={a} label={a} selected={area === a} onPress={() => setArea(a)} />)}</View>
-              <Text variant="label">Service</Text><View style={layout.wrap}><Chip label="Any service" selected={!service} onPress={() => setService(null)} />{services.map((s) => <Chip key={s} label={s} selected={service === s} onPress={() => setService(s)} />)}</View>
-              <Chip label="Verified vendors only" selected={verified} onPress={() => setVerified(!verified)} />
-              <View style={layout.row}><View style={layout.flex}><Field label="Min price (ETB)" value={minimum} onChangeText={(v) => setMinimum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View><View style={layout.flex}><Field label="Max price (ETB)" value={maximum} onChangeText={(v) => setMaximum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View></View>
+              <Text variant="label">{t("area")}</Text><View style={layout.wrap}><Chip label={t("allAreas")} selected={!area} onPress={() => setArea(null)} />{areas.map((a) => <Chip key={a} label={a} selected={area === a} onPress={() => setArea(a)} />)}</View>
+              <Text variant="label">{t("s_service")}</Text><View style={layout.wrap}><Chip label={t("s_any_service")} selected={!service} onPress={() => setService(null)} />{services.map((s) => <Chip key={s} label={s} selected={service === s} onPress={() => setService(s)} />)}</View>
+              <Chip label={t("s_verified_vendors_only")} selected={verified} onPress={() => setVerified(!verified)} />
+              <View style={layout.row}><View style={layout.flex}><Field label={t("s_min_price_etb")} value={minimum} onChangeText={(v) => setMinimum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View><View style={layout.flex}><Field label={t("s_max_price_etb")} value={maximum} onChangeText={(v) => setMaximum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View></View>
               <View style={layout.wrap}>{[["recommended", "Recommended"], ["price", "Lowest price"], ["newest", "Newest"]].map(([key, label]) => <Chip key={key} label={label} selected={sort === key} onPress={() => setSort(key)} />)}</View>
-              <Button title="Clear filters" variant="ghost" compact onPress={clear} />
+              <Button title={t("s_clear_filters")} variant="ghost" compact onPress={clear} />
             </View> : null}
           </>}
           renderItem={({ item }) => (
@@ -84,7 +84,7 @@ export default function VendorsTab() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}
-          ListEmptyComponent={<EmptyState icon="storefront-outline" title={t("noVendors")} actionLabel="Clear filters" onAction={clear} />}
+          ListEmptyComponent={<EmptyState icon="storefront-outline" title={t("noVendors")} actionLabel={t("s_clear_filters")} onAction={clear} />}
         />
       )}
     </View>

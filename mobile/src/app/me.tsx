@@ -11,16 +11,9 @@ import { Avatar } from "@/ui/Layout";
 import { Segmented } from "@/ui/Segmented";
 import { Text } from "@/ui/Text";
 import { formatPhone } from "@/utils/phone";
+import { sideOf } from "@/utils/roles";
 
 type Link = { icon: IconName; title: string; href: Href };
-
-const ACCOUNT_LINKS: Link[] = [
-  { icon: "balloon-outline", title: "My event", href: "/my-event" },
-  { icon: "heart-outline", title: "Saved venues and vendors", href: "/saved" },
-  { icon: "card-outline", title: "Payments", href: "/payments" },
-  { icon: "chatbubbles-outline", title: "Vendor inquiries", href: "/vendor-inquiries" },
-  { icon: "notifications-outline", title: "Notifications", href: "/notifications" },
-];
 
 /** Account: profile, grouped links, language, sign out. Guests get Sign in / Create account. */
 export default function Me() {
@@ -28,12 +21,27 @@ export default function Me() {
   const router = useRouter();
   const { account, signOut } = useAuth();
 
+  const isCustomer = sideOf(account) === "customer";
+  // Event-planning links only make sense for customers; partners and admins get account basics.
+  const accountLinks: Link[] = [
+    ...(isCustomer
+      ? ([
+          { icon: "balloon-outline", title: t("myEventTitle"), href: "/my-event" },
+          { icon: "heart-outline", title: t("savedPlaces"), href: "/saved" },
+          { icon: "card-outline", title: t("paymentHistory"), href: "/payments" },
+          { icon: "chatbubbles-outline", title: t("vendorInquiriesTitle"), href: "/vendor-inquiries" },
+        ] as Link[])
+      : []),
+    { icon: "notifications-outline", title: t("s_notifications"), href: "/notifications" },
+    { icon: "key-outline", title: t("changePasswordButton"), href: "/change-password" },
+  ];
+
   const help: Link[] = [
     { icon: "help-buoy-outline", title: t("help"), href: "/support" },
-    ...(account ? [{ icon: "receipt-outline" as IconName, title: "Support tickets", href: "/tickets" as Href }] : []),
-    { icon: "business-outline", title: "List your venue", href: "/venue-apply" },
-    { icon: "document-text-outline", title: "FAQ, terms and privacy", href: "/information" },
-    { icon: "mail-outline", title: "Contact us", href: "/contact" },
+    ...(account ? [{ icon: "receipt-outline" as IconName, title: t("s_support_tickets"), href: "/tickets" as Href }] : []),
+    ...(isCustomer ? [{ icon: "business-outline" as IconName, title: t("s_list_your_venue"), href: "/venue-apply" as Href }] : []),
+    { icon: "document-text-outline", title: t("s_faq_terms_and_privacy"), href: "/information" },
+    { icon: "mail-outline", title: t("s_contact_us"), href: "/contact" },
   ];
 
   const confirmSignOut = () =>
@@ -56,7 +64,7 @@ export default function Me() {
         <Pressable
           onPress={() => router.push("/profile")}
           accessibilityRole="button"
-          accessibilityLabel={`${account.name}, ${t(`role_${account.role}`)}. Profile and preferences`}
+          accessibilityLabel={`${account.name}, ${t(`role_${account.role}`)}. ${t("s_profile_and_preferences")}`}
           style={({ pressed }) => [styles.profile, pressed && styles.pressed]}
         >
           <Avatar name={account.name} size={64} />
@@ -89,13 +97,13 @@ export default function Me() {
         </View>
       )}
 
-      {account ? <Group title="Your account">{rows([...ACCOUNT_LINKS, { icon: "key-outline", title: t("changePasswordButton"), href: "/change-password" }], router.push)}</Group> : null}
+      {account ? <Group title={t("s_your_account")}>{rows(accountLinks, router.push)}</Group> : null}
 
       <Group title={t("language")}>
         <View style={styles.languageRow}>
           <Segmented<Locale>
             options={[
-              { key: "en", label: "English" },
+              { key: "en", label: t("s_english") },
               { key: "am", label: "አማርኛ" },
             ]}
             value={locale}

@@ -52,19 +52,19 @@ export default function VendorScreen() {
 
           <Card style={styles.card}>
             {v.startingPriceEtb != null ? (
-              <InfoRow icon="cash-outline" label="Starting price" value={etb(v.startingPriceEtb)} />
+              <InfoRow icon="cash-outline" label={t("s_starting_price")} value={etb(v.startingPriceEtb)} />
             ) : null}
             {v.priceRange ? (
               <InfoRow icon="pricetag-outline" label={t("priceRange")} value={v.priceRange} />
             ) : null}
             {v.area ? <InfoRow icon="location-outline" label={t("area")} value={v.area} /> : null}
             {v.phone ? <InfoRow icon="call-outline" label={t("phone")} value={formatPhone(v.phone)} /> : null}
-            {v.email ? <InfoRow icon="mail-outline" label="Email" value={v.email} /> : null}
+            {v.email ? <InfoRow icon="mail-outline" label={t("s_email")} value={v.email} /> : null}
             {!v.phone && !v.email ? (
               <InfoRow
                 icon="shield-checkmark-outline"
                 label={t("status")}
-                value="Direct contact unlocks after booking confirmation on Yabota."
+                value={t("contactUnlocks")}
               />
             ) : null}
           </Card>
@@ -77,7 +77,7 @@ export default function VendorScreen() {
           ) : null}
           {v.services?.length ? (
             <View style={styles.about}>
-              <Text variant="heading">Services</Text>
+              <Text variant="heading">{t("s_services")}</Text>
               {v.services.map((service) => (
                 <Text key={service}>• {service}</Text>
               ))}
@@ -85,13 +85,13 @@ export default function VendorScreen() {
           ) : null}
           {v.videos?.length ? (
             <View style={styles.about}>
-              <Text variant="heading">Videos</Text>
+              <Text variant="heading">{t("s_videos")}</Text>
               {v.videos
                 .filter((url) => /^https?:\/\//i.test(url))
                 .map((url, i) => (
                   <Button
                     key={url}
-                    title={`Watch video ${i + 1}`}
+                    title={t("watchVideo", { n: i + 1 })}
                     variant="secondary"
                     icon="play-circle-outline"
                     onPress={() => openWebsite(url, t("cannotOpen"))}
@@ -113,7 +113,7 @@ export default function VendorScreen() {
       </ScrollView>
 
       <BottomBar>
-        <Button title="Send inquiry" icon="chatbubble-outline" onPress={inquire} style={layout.flex} />
+        <Button title={t("s_send_inquiry")} icon="chatbubble-outline" onPress={inquire} style={layout.flex} />
         {v.phone ? (
           <Button
             title={t("call")}

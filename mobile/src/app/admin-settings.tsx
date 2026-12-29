@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -66,32 +67,34 @@ const MODE_NAME: Record<SettlementSettings["defaultSettlementMode"], string> = {
 };
 
 export default function AdminSettings() {
+  const t = useT();
   const list = useQuery({ queryKey: adminKeys("settings"), queryFn: adminApi.settings });
   const superAdmin = useSuperAdmin();
   return (
-    <AdminPage title="Settlement settings" query={list}>
+    <AdminPage title={t("s_settlement_settings")} query={list}>
       {list.data ? superAdmin ? <SettingsForm key={JSON.stringify(list.data)} settings={list.data} /> : <ReadOnly settings={list.data} /> : null}
     </AdminPage>
   );
 }
 
 function ReadOnly({ settings: s }: { settings: SettlementSettings }) {
+  const t = useT();
   return (
     <>
-      <Notice>Only a Super Admin can change these settings.</Notice>
-      <RowGroup title="Collection and commission">
-        <KeyValue label="Default collection" value={MODE_NAME[s.defaultSettlementMode]} />
-        <KeyValue label="Commission" value={s.defaultCommissionType === "percentage" ? `${s.defaultCommissionValue}% of ${s.defaultCommissionBasis}` : `${etb(s.defaultCommissionValue)} per ${s.defaultCommissionBasis}`} />
-        <KeyValue label="Venue subscription" value={`${etb(s.annualVenueSubscriptionEtb)} / year`} />
-        <KeyValue label="Vendor subscription" value={`${etb(s.annualVendorSubscriptionEtb)} / year`} />
-        <KeyValue label="Boost" value={`${etb(s.premiumBoostPriceEtb)} for ${s.premiumBoostDurationDays} days`} />
+      <Notice>{t("s_only_a_super_admin_can_change_these")}</Notice>
+      <RowGroup title={t("s_collection_and_commission")}>
+        <KeyValue label={t("s_default_collection")} value={MODE_NAME[s.defaultSettlementMode]} />
+        <KeyValue label={t("opsCommission")} value={s.defaultCommissionType === "percentage" ? `${s.defaultCommissionValue}% of ${s.defaultCommissionBasis}` : `${etb(s.defaultCommissionValue)} per ${s.defaultCommissionBasis}`} />
+        <KeyValue label={t("s_venue_subscription")} value={`${etb(s.annualVenueSubscriptionEtb)} / year`} />
+        <KeyValue label={t("s_vendor_subscription")} value={`${etb(s.annualVendorSubscriptionEtb)} / year`} />
+        <KeyValue label={t("s_boost")} value={`${etb(s.premiumBoostPriceEtb)} for ${s.premiumBoostDurationDays} days`} />
       </RowGroup>
-      <RowGroup title="Credits, prices and timing">
+      <RowGroup title={t("s_credits_prices_and_timing")}>
         {NUMERIC.slice(5).map((k) => (
           <KeyValue key={k} label={LABELS[k]} value={String(s[k] ?? "—")} />
         ))}
       </RowGroup>
-      <RowGroup title="Receiving accounts">
+      <RowGroup title={t("s_receiving_accounts")}>
         {RECEIVING.map((k) => (
           <KeyValue key={k} label={LABELS[k]} value={String(s[k] ?? "—")} mono />
         ))}
@@ -101,6 +104,7 @@ function ReadOnly({ settings: s }: { settings: SettlementSettings }) {
 }
 
 function SettingsForm({ settings }: { settings: SettlementSettings }) {
+  const t = useT();
   const action = useAdminAction();
   const [mode, setMode] = useState(settings.defaultSettlementMode);
   const [commission, setCommission] = useState(settings.defaultCommissionType);
@@ -112,11 +116,11 @@ function SettingsForm({ settings }: { settings: SettlementSettings }) {
   const numberError = (k: (typeof NUMERIC)[number]) => {
     const v = values[k];
     const min = k === "premiumBoostDurationDays" ? 1 : 0;
-    if (v.trim() === "" || !Number.isInteger(Number(v)) || Number(v) < min) return `Enter a whole number${min ? " from 1" : ""}`;
+    if (v.trim() === "" || !Number.isInteger(Number(v)) || Number(v) < min) return t(min ? "errWholeNumberFrom1" : "errWholeNumber");
     if (k === "defaultCommissionValue" && commission === "percentage" && Number(v) > 100) return "A percentage can't be over 100";
     const bounds = BOUNDS[k];
     if (bounds && (Number(v) < bounds[0] || Number(v) > bounds[1]))
-      return bounds[1] === Number.MAX_SAFE_INTEGER ? `At least ${bounds[0]}` : `Between ${bounds[0]} and ${bounds[1]}`;
+      return bounds[1] === Number.MAX_SAFE_INTEGER ? t("errAtLeast", { n: bounds[0] }) : t("errBetween", { min: bounds[0], max: bounds[1] });
     return null;
   };
   const valid = NUMERIC.every((k) => !numberError(k)) && RECEIVING.every((k) => values[k].trim());
@@ -130,12 +134,12 @@ function SettingsForm({ settings }: { settings: SettlementSettings }) {
       {action.feedback}
       <View style={work.stack}>
         <SectionTitle>Collection</SectionTitle>
-        <Choices label="By default" value={mode} values={["platform_collected", "direct_to_venue", "gateway_split"] as const} onChange={setMode} format={(m) => MODE_NAME[m]} />
+        <Choices label={t("s_by_default")} value={mode} values={["platform_collected", "direct_to_venue", "gateway_split"] as const} onChange={setMode} format={(m) => MODE_NAME[m]} />
       </View>
       <View style={work.stack}>
         <SectionTitle>Commission</SectionTitle>
-        <Choices label="Type" value={commission} values={["percentage", "fixed"] as const} onChange={setCommission} format={(c) => (c === "percentage" ? "Percentage" : "Fixed amount")} />
-        <Choices label="Charged on" value={basis} values={["payment", "subtotal"] as const} onChange={setBasis} format={(b) => (b === "payment" ? "Each payment" : "Booking subtotal")} />
+        <Choices label={t("venueType")} value={commission} values={["percentage", "fixed"] as const} onChange={setCommission} format={(c) => (c === "percentage" ? "Percentage" : "Fixed amount")} />
+        <Choices label={t("s_charged_on")} value={basis} values={["payment", "subtotal"] as const} onChange={setBasis} format={(b) => (b === "payment" ? "Each payment" : "Booking subtotal")} />
         {field("defaultCommissionValue", commission === "percentage" ? "Commission (%)" : "Commission (ETB)")}
       </View>
       <View style={work.stack}>
@@ -169,7 +173,7 @@ function SettingsForm({ settings }: { settings: SettlementSettings }) {
       </View>
       <View style={layout.row}>
         <Button
-          title="Save settings"
+          title={t("s_save_settings")}
           style={layout.flex}
           loading={action.busy}
           disabled={!valid}

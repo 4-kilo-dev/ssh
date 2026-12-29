@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useAuth } from "@/auth/AuthProvider";
@@ -8,6 +9,7 @@ import { HOME, sideOf } from "@/utils/roles";
 
 /** Admin tabs: Today · Partners · Money · More. Detail screens open on top of the tabs. */
 export default function AdminTabs() {
+  const t = useT();
   const { account } = useAuth();
   const side = sideOf(account);
   const overview = useOverview();
@@ -28,13 +30,13 @@ export default function AdminTabs() {
         sceneStyle: { backgroundColor: colors.paper },
       }}
     >
-      <Tabs.Screen name="admin" options={{ title: "Today", tabBarIcon: tabIcon("today-outline", "today") }} />
-      <Tabs.Screen name="admin-partners" options={{ title: "Partners", tabBarIcon: tabIcon("storefront-outline", "storefront") }} />
+      <Tabs.Screen name="admin" options={{ title: t("today"), tabBarIcon: tabIcon("today-outline", "today") }} />
+      <Tabs.Screen name="admin-partners" options={{ title: t("s_partners"), tabBarIcon: tabIcon("storefront-outline", "storefront") }} />
       <Tabs.Screen
         name="admin-money"
-        options={{ title: "Money", tabBarIcon: tabIcon("wallet-outline", "wallet"), tabBarBadge: money > 0 ? money : undefined }}
+        options={{ title: t("money30"), tabBarIcon: tabIcon("wallet-outline", "wallet"), tabBarBadge: money > 0 ? money : undefined }}
       />
-      <Tabs.Screen name="admin-more" options={{ title: "More", tabBarIcon: tabIcon("grid-outline", "grid") }} />
+      <Tabs.Screen name="admin-more" options={{ title: t("s_more"), tabBarIcon: tabIcon("grid-outline", "grid") }} />
     </Tabs>
   );
 }

@@ -92,7 +92,7 @@ export default function VenueScreen() {
         <View style={styles.titleBlock}>
           <Text variant="title">{venue.name}</Text>
           <Button
-            title="Start a new inquiry"
+            title={t("s_start_a_new_inquiry")}
             variant="secondary"
             onPress={() => router.push({ pathname: "/chat/new", params: { venueId: id } })}
           />
@@ -175,7 +175,7 @@ export default function VenueScreen() {
                     {hallDays.length > 0 ? (
                       <Text variant="caption" color={hallOpenDays.length > 0 ? colors.teal : colors.muted}>
                         {hallOpenDays.length > 0
-                          ? `${hallOpenDays.length} open days · Next: ${nextOpen}`
+                          ? t("hallOpenDays", { n: hallOpenDays.length, date: nextOpen })
                           : t("noFreeDates")}
                       </Text>
                     ) : null}
@@ -188,7 +188,7 @@ export default function VenueScreen() {
         ) : null}
 
         {venueQ.data.packages?.length ? (
-          <Section title="Event packages">
+          <Section title={t("s_event_packages")}>
             {venueQ.data.packages
               .filter((p) => p.isActive)
               .map((p) => (

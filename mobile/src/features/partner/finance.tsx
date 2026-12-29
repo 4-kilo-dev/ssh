@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -27,6 +28,7 @@ export function usePartnerFinance(partnerType: "venue" | "vendor", partnerId: st
 }
 
 export function FinanceView({ partnerType, partnerId }: { partnerType: "venue" | "vendor"; partnerId: string }) {
+  const t = useT();
   const router = useRouter();
   const f = usePartnerFinance(partnerType, partnerId);
   const pay = (purpose: string, targetReferenceId?: string) =>
@@ -43,31 +45,31 @@ export function FinanceView({ partnerType, partnerId }: { partnerType: "venue" |
       <Accounts key={partnerId} partnerType={partnerType} partnerId={partnerId} />
 
       {subNeedsPayment ? (
-        <RowGroup title="To pay">
+        <RowGroup title={t("s_to_pay")}>
           <ActionRow
             count="!"
             tone={sub?.status === "past_due" || sub?.status === "suspended" ? "danger" : "warning"}
-            title="Annual subscription"
-            detail={sub ? `${label(sub.status)} · ${etb(sub.annualFeeEtb)} per year` : "Keeps your listing visible"}
+            title={t("v_annual_subscription")}
+            detail={sub ? t("perYear", { status: label(sub.status), fee: etb(sub.annualFeeEtb) }) : t("keepsListingVisible")}
             onPress={() => pay("annual_subscription")}
           />
         </RowGroup>
       ) : null}
 
-      <RowGroup title="Subscription">
+      <RowGroup title={t("subscriptionLabel")}>
         {f.subscriptions.isPending ? (
-          <ListRow title="Loading…" />
+          <ListRow title={t("s_loading")} />
         ) : sub ? (
           <>
-            <KeyValue label="Status" value={<StatusBadge status={sub.status} />} />
-            <KeyValue label="Annual fee" value={etb(sub.annualFeeEtb)} />
-            <KeyValue label="Current period ends" value={day(sub.currentPeriodEnd)} />
+            <KeyValue label={t("status")} value={<StatusBadge status={sub.status} />} />
+            <KeyValue label={t("s_annual_fee")} value={etb(sub.annualFeeEtb)} />
+            <KeyValue label={t("s_current_period_ends")} value={day(sub.currentPeriodEnd)} />
           </>
         ) : (
-          <ListRow title="No subscription yet" subtitle="Pay the annual fee to keep your listing visible." />
+          <ListRow title={t("s_no_subscription_yet")} subtitle={t("s_pay_the_annual_fee_to_keep_your_list")} />
         )}
       </RowGroup>
-      {sub && !subNeedsPayment ? <Button title="Pay next year early" variant="secondary" onPress={() => pay("annual_subscription")} /> : null}
+      {sub && !subNeedsPayment ? <Button title={t("s_pay_next_year_early")} variant="secondary" onPress={() => pay("annual_subscription")} /> : null}
 
       <View style={work.stack}>
         <SectionTitle>Promote your listing</SectionTitle>
@@ -75,15 +77,15 @@ export function FinanceView({ partnerType, partnerId }: { partnerType: "venue" |
           <ListRow
             icon="star-outline"
             title={settings ? `${etb(settings.premiumBoostPriceEtb)} for ${settings.premiumBoostDurationDays} days` : "Show up first in search"}
-            subtitle="Promotion starts once your payment is verified."
+            subtitle={t("s_promotion_starts_once_your_payment_i")}
             onPress={settings ? () => pay("premium_boost") : undefined}
           />
         </RowGroup>
       </View>
 
-      <RowGroup title="Payment history">
+      <RowGroup title={t("paymentHistory")}>
         {f.payments.isPending ? (
-          <ListRow title="Loading…" />
+          <ListRow title={t("s_loading")} />
         ) : transactions.length ? (
           transactions.map((p) => (
             <ListRow
@@ -96,12 +98,12 @@ export function FinanceView({ partnerType, partnerId }: { partnerType: "venue" |
             />
           ))
         ) : (
-          <ListRow title="No payments yet" />
+          <ListRow title={t("s_no_payments_yet")} />
         )}
       </RowGroup>
 
       {f.subscriptions.isError || f.payments.isError ? (
-        <Notice tone="danger">Some billing information couldn't load. Pull down to try again.</Notice>
+        <Notice tone="danger">{t("s_some_billing_information_couldn_t_lo")}</Notice>
       ) : null}
     </>
   );

@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { Photos } from "@/features/Photos";
 import { useState } from "react";
 import { View } from "react-native";
@@ -25,6 +26,7 @@ export function VendorProfileForm({
   busy: boolean;
   onSubmit: (input: VendorProfileInput) => void;
 }) {
+  const t = useT();
   const [name, setName] = useState(initial?.name ?? "");
   const [category, setCategory] = useState(initial?.category ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -40,15 +42,15 @@ export function VendorProfileForm({
   const submit = () => {
     const amount = Number(price);
     if (![name, category, description, area, phone].every((x) => x.trim()) || !lines(services).length) {
-      setError("Enter the business name, category, description, area, phone, and at least one service.");
+      setError(t("s_enter_the_business_name_category_des"));
       return;
     }
     if (!Number.isSafeInteger(amount) || amount <= 0) {
-      setError("Enter a positive whole ETB starting price.");
+      setError(t("s_enter_a_positive_whole_etb_starting"));
       return;
     }
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError("Enter a valid email address.");
+      setError(t("s_enter_a_valid_email_address"));
       return;
     }
     if (
@@ -56,7 +58,7 @@ export function VendorProfileForm({
         (url) => !!initial?.media?.includes(url) || /^https:\/\/[^\s]+$/i.test(url),
       )
     ) {
-      setError("Use complete HTTPS photo and video links, one per line.");
+      setError(t("s_use_complete_https_photo_and_video_l"));
       return;
     }
     setError(null);
@@ -78,21 +80,21 @@ export function VendorProfileForm({
     <View style={{ gap: space.xl }}>
       <View style={work.stack}>
         <SectionTitle>Your business</SectionTitle>
-        <Field label="Business name" value={name} onChangeText={setName} maxLength={120} />
-        <Field label="Service category" value={category} onChangeText={setCategory} placeholder="Photography, catering, decor…" maxLength={80} />
-        <Field label="Area you serve" value={area} onChangeText={setArea} placeholder="e.g. Bole, all of Addis" maxLength={120} />
-        <Field label="Description" value={description} onChangeText={setDescription} multiline maxLength={4000} hint="What makes your work stand out" />
+        <Field label={t("listingName")} value={name} onChangeText={setName} maxLength={120} />
+        <Field label={t("s_service_category")} value={category} onChangeText={setCategory} placeholder={t("s_photography_catering_decor")} maxLength={80} />
+        <Field label={t("s_area_you_serve")} value={area} onChangeText={setArea} placeholder={t("s_e_g_bole_all_of_addis")} maxLength={120} />
+        <Field label={t("description")} value={description} onChangeText={setDescription} multiline maxLength={4000} hint={t("s_what_makes_your_work_stand_out")} />
       </View>
       <View style={work.stack}>
         <SectionTitle>Contact</SectionTitle>
-        <Field label="Business phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="09…" />
-        <Field label="Email (optional)" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+        <Field label={t("s_business_phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="09…" />
+        <Field label={t("s_email_optional")} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
       </View>
       <View style={work.stack}>
         <SectionTitle>Prices and services</SectionTitle>
-        <Field label="Starting price (ETB)" value={price} onChangeText={setPrice} keyboardType="number-pad" />
-        <Field label="Price range (optional)" value={priceRange} onChangeText={setPriceRange} placeholder="e.g. ETB 20,000 – 60,000" />
-        <Field label="Services" value={services} onChangeText={setServices} multiline hint="One service per line" />
+        <Field label={t("s_starting_price_etb")} value={price} onChangeText={setPrice} keyboardType="number-pad" />
+        <Field label={t("s_price_range_optional")} value={priceRange} onChangeText={setPriceRange} placeholder={t("s_e_g_etb_20_000_60_000")} />
+        <Field label={t("s_services")} value={services} onChangeText={setServices} multiline hint={t("s_one_service_per_line")} />
       </View>
       <View style={work.stack}>
         <SectionTitle>Your work</SectionTitle>
@@ -103,8 +105,8 @@ export function VendorProfileForm({
             onChange={(urls) => setMedia(urls.join("\n"))}
           />
         ) : null}
-        <Field label="Photo links (optional)" value={media} onChangeText={setMedia} multiline autoCapitalize="none" hint="One https:// image link per line" />
-        <Field label="Video links (optional)" value={videos} onChangeText={setVideos} multiline autoCapitalize="none" hint="One https:// video link per line" />
+        <Field label={t("s_photo_links_optional")} value={media} onChangeText={setMedia} multiline autoCapitalize="none" hint={t("s_one_https_image_link_per_line")} />
+        <Field label={t("s_video_links_optional")} value={videos} onChangeText={setVideos} multiline autoCapitalize="none" hint={t("s_one_https_video_link_per_line")} />
       </View>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <Button title={initial ? "Save changes" : "Submit application"} loading={busy} onPress={submit} />

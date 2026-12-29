@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { View, Alert } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +21,7 @@ export function Questions({
   id: string;
   manage?: boolean;
 }) {
+  const t = useT();
   const { account } = useAuth();
   const path = "/api/" + kind + "s/" + encodeURIComponent(id) + "/faqs";
   const client = useQueryClient();
@@ -55,27 +57,27 @@ export function Questions({
   if (!manage && !q.data.faqs.length) return null;
   return (
     <Card style={{ gap: 12 }}>
-      <Text variant="heading">Frequently asked questions</Text>
+      <Text variant="heading">{t("s_frequently_asked_questions")}</Text>
       {q.data.faqs.map((item) => (
         <View key={item.id} style={{ gap: 6 }}>
           <Text variant="label">{item.question}</Text>
           <Text>{item.answer}</Text>
           {manage ? (
             <View style={layout.wrap}>
-              <Chip label="Edit" selected={editing?.id === item.id} onPress={() => select(item)} />
+              <Chip label={t("edit")} selected={editing?.id === item.id} onPress={() => select(item)} />
               <Chip
                 label={item.isActive ? "Hide" : "Publish"}
                 selected={item.isActive}
                 onPress={() => save.mutate({ item, toggle: true })}
               />
               <Chip
-                label="Delete"
+                label={t("delete")}
                 selected={false}
                 onPress={() =>
-                  Alert.alert("Delete question?", item.question, [
-                    { text: "Cancel" },
+                  Alert.alert(t("s_delete_question"), item.question, [
+                    { text: t("cancel") },
                     {
-                      text: "Delete",
+                      text: t("delete"),
                       style: "destructive",
                       onPress: () => save.mutate({ item, remove: true }),
                     },
@@ -88,14 +90,15 @@ export function Questions({
       ))}
       {manage ? (
         <>
-          <Field label="Question" value={question} onChangeText={ask} />
-          <Field label="Answer" multiline value={answer} onChangeText={reply} />
+          <Field label={t("s_question")} value={question} onChangeText={ask} />
+          <Field label={t("s_answer")} multiline value={answer} onChangeText={reply} />
           <Button
-            title={editing ? "Save changes" : "Add question"}
+            title={editing ? t("s_save_changes") : t("addQuestion")}
             disabled={save.isPending || !question.trim() || !answer.trim()}
             onPress={() => save.mutate({ item: editing })}
           />
-          {editing ? <Button title="Cancel" variant="secondary" onPress={() => select()} /> : null}
+          {!question.trim() || !answer.trim() ? <Text variant="caption">{t("questionNeedsBoth")}</Text> : null}
+          {editing ? <Button title={t("cancel")} variant="secondary" onPress={() => select()} /> : null}
           {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
         </>
       ) : null}

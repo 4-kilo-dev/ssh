@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useAuth } from "@/auth/AuthProvider";
@@ -9,6 +10,7 @@ import { HOME, sideOf } from "@/utils/roles";
 
 /** Vendor tabs: Business · Inquiries · Billing. */
 export default function VendorTabs() {
+  const t = useT();
   const { account } = useAuth();
   const side = sideOf(account);
   const { mine, vendor } = useCurrentVendor();
@@ -32,17 +34,17 @@ export default function VendorTabs() {
         sceneStyle: { backgroundColor: colors.paper },
       }}
     >
-      <Tabs.Screen name="listing" options={{ title: "Business", tabBarIcon: tabIcon("storefront-outline", "storefront") }} />
+      <Tabs.Screen name="listing" options={{ title: t("s_business"), tabBarIcon: tabIcon("storefront-outline", "storefront") }} />
       <Tabs.Screen
         name="inquiries"
         options={{
-          title: "Inquiries",
+          title: t("s_inquiries"),
           tabBarIcon: tabIcon("chatbubbles-outline", "chatbubbles"),
           tabBarBadge: fresh > 0 ? fresh : undefined,
           ...(noBusiness ? hidden : {}),
         }}
       />
-      <Tabs.Screen name="billing" options={{ title: "Billing", tabBarIcon: tabIcon("card-outline", "card"), ...(noBusiness ? hidden : {}) }} />
+      <Tabs.Screen name="billing" options={{ title: t("s_billing"), tabBarIcon: tabIcon("card-outline", "card"), ...(noBusiness ? hidden : {}) }} />
     </Tabs>
   );
 }

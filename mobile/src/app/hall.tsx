@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { ScrollView, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +12,7 @@ import { Card, Notice, layout } from "@/ui/Layout";
 import { Text } from "@/ui/Text";
 import { ErrorView, LoadingView } from "@/ui/States";
 export default function HallDetail() {
+  const t = useT();
   const { venueId, hallId } = useLocalSearchParams<{ venueId: string; hallId: string }>();
   const router = useRouter();
   const q = useQuery({ queryKey: keys.venue(venueId), queryFn: () => customerApi.venue(venueId) });
@@ -18,7 +20,7 @@ export default function HallDetail() {
   if (q.isPending) return <LoadingView />;
   if (q.isError) return <ErrorView error={q.error} onRetry={q.refetch} />;
   const h = q.data.halls.find((x) => x.id === hallId);
-  if (!h) return <Notice tone="warning">This hall is no longer available.</Notice>;
+  if (!h) return <Notice tone="warning">{t("s_this_hall_is_no_longer_available")}</Notice>;
   const slots =
     calendar.data?.days.flatMap((d) => {
       const a = d.halls.find((x) => x.hallId === hallId);
@@ -46,7 +48,7 @@ export default function HallDetail() {
       </Text>
       {h.notes ? <Text>{h.notes}</Text> : null}
       <Card>
-        <Text variant="heading">Hall rates</Text>
+        <Text variant="heading">{t("s_hall_rates")}</Text>
         {h.pricePerDayEtb != null ? <Text>Full day · {etb(h.pricePerDayEtb)}</Text> : null}
         {h.morningPriceEtb != null ? <Text>Morning · {etb(h.morningPriceEtb)}</Text> : null}
         {h.eveningPriceEtb != null ? <Text>Evening · {etb(h.eveningPriceEtb)}</Text> : null}
@@ -62,7 +64,7 @@ export default function HallDetail() {
             <Text>{p.description}</Text>
           </Card>
         ))}
-      <Text variant="heading">Available dates</Text>
+      <Text variant="heading">{t("s_available_dates")}</Text>
       {calendar.isPending ? (
         <LoadingView />
       ) : calendar.isError ? (
@@ -84,15 +86,15 @@ export default function HallDetail() {
           ))}
         </View>
       ) : (
-        <Notice>No openings in this date range.</Notice>
+        <Notice>{t("s_no_openings_in_this_date_range")}</Notice>
       )}
       <Button
-        title="Ask about this hall"
+        title={t("s_ask_about_this_hall")}
         variant="secondary"
         onPress={() =>
           router.push({
             pathname: "/chat/new",
-            params: { venueId, text: "Is " + h.name + " available for my event?" },
+            params: { venueId, text: t("askHallAvailable", { hall: h.name }) },
           })
         }
       />

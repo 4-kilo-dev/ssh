@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { VendorThread } from "@/features/VendorThread";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +12,7 @@ import { ErrorView, LoadingView } from "@/ui/States";
 import { callPhone } from "@/utils/links";
 
 export default function VendorInquiryScreen() {
+  const t = useT();
   const { id, created } = useLocalSearchParams<{ id: string; created?: string }>();
   const { account } = useAuth();
   const router = useRouter();
@@ -22,7 +24,7 @@ export default function VendorInquiryScreen() {
   });
   const i = q.data;
   return (
-    <CustomerPage title="Inquiry details" refresh={q.refetch}>
+    <CustomerPage title={t("s_inquiry_details")} refresh={q.refetch}>
       {q.isPending ? (
         <LoadingView />
       ) : q.isError || !i ? (
@@ -30,7 +32,7 @@ export default function VendorInquiryScreen() {
       ) : (
         <>
           {created ? (
-            <Notice tone="success">Your inquiry was sent. The vendor can now respond.</Notice>
+            <Notice tone="success">{t("s_your_inquiry_was_sent_the_vendor_can")}</Notice>
           ) : null}
           <Text variant="title">{i.vendorName}</Text>
           <Text>
@@ -40,13 +42,13 @@ export default function VendorInquiryScreen() {
             {humanize(i.status)}
           </Notice>
           <Card>
-            <Text variant="heading">Your request</Text>
+            <Text variant="heading">{t("s_your_request")}</Text>
             {i.eventDate ? <Text>Event date: {i.eventDate}</Text> : null}
             <Text>{i.detail}</Text>
             <Text variant="caption">Sent {new Date(i.createdAt).toLocaleString()}</Text>
           </Card>
           <Card>
-            <Text variant="heading">Vendor response</Text>
+            <Text variant="heading">{t("s_vendor_response")}</Text>
             <Text>
               {i.response ||
                 (i.status === "declined"
@@ -56,13 +58,13 @@ export default function VendorInquiryScreen() {
           </Card>
           <VendorThread key={id} id={id} />
           <Button
-            title="View vendor"
+            title={t("s_view_vendor")}
             variant="secondary"
             onPress={() => router.push(`/vendor/${i.vendorId}`)}
           />
           {i.vendorPhone ? (
             <Button
-              title="Call vendor"
+              title={t("s_call_vendor")}
               icon="call-outline"
               onPress={() => callPhone(i.vendorPhone!, "Unable to open the phone app.")}
             />
