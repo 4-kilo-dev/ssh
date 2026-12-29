@@ -2,6 +2,7 @@
 
 import { todayInAddis } from "@/components/manager/manager-dates";
 import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { ShieldCheck, X } from "lucide-react";
 import {
   AMENITY_TAGS,
@@ -117,13 +118,13 @@ export function LandingFilterModal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const allTypes = Array.from(new Set([...VENUE_TYPE_OPTIONS, ...venueTypes]));
 
-  return (
+  return createPortal(
     <div
-      className="ab-modal-root"
+      className="ab-modal-root ab-portal-surface"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ab-filter-modal-title"
@@ -131,7 +132,8 @@ export function LandingFilterModal({
       <button
         type="button"
         className="ab-modal-backdrop"
-        aria-label="Close filters"
+        aria-hidden="true"
+        tabIndex={-1}
         onClick={onClose}
       />
 
@@ -516,6 +518,7 @@ export function LandingFilterModal({
           </button>
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

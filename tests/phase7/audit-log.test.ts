@@ -136,8 +136,8 @@ describe("Phase 7 — Mini-Task 7.1: Append-Only Audit Log Engine & Immutability
 
   it("proves booking creation, confirmation, and cancellation write distinct audit log events", async () => {
     // 1. Customer requests a booking
-    const start = new Date("2026-12-26T12:00:00Z");
-    const end = new Date("2026-12-26T18:00:00Z");
+    const start = new Date(Date.now() + 14 * 24 * 3600 * 1000);
+    const end = new Date(start.getTime() + 6 * 3600 * 1000);
 
     const booking = await createBooking({
       venueId,

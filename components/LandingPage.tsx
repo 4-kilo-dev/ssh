@@ -468,6 +468,9 @@ export function LandingPage({
           onVendorCategoryChange={(val) =>
             setVendorFilters((prev) => ({ ...prev, categories: val ? [val] : [] }))
           }
+          activeFilterCount={isVendorMode ? vendorActiveCount : venueActiveCount}
+          onOpenFilters={() => setFiltersOpen(true)}
+          onClearAll={handleClearAll}
           onSubmit={handleSearchSubmit}
         />
 

@@ -5,6 +5,7 @@ import { useDemo } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
+import { MobileBottomNav } from "./MobileBottomNav";
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const { locale } = useDemo();
@@ -22,6 +23,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <SiteFooter />
+      <MobileBottomNav />
     </div>
   );
 }

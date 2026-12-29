@@ -432,7 +432,7 @@ body { font-size: 15px; line-height: 1.5; }
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
-.site-wide-refresh { animation: web-page-enter .42s cubic-bezier(.22, .75, .25, 1) both; }
+.site-wide-refresh { animation: web-page-enter .42s cubic-bezier(.22, .75, .25, 1) backwards; }
 .site-wide-refresh .page-stack > :nth-child(1) { --motion-index: 0; }
 .site-wide-refresh .page-stack > :nth-child(2) { --motion-index: 1; }
 .site-wide-refresh .page-stack > :nth-child(3) { --motion-index: 2; }
