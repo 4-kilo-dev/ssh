@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useChatSocket } from "./useChatSocket";
 import { Attachment } from "@/features/Attachment";
 import { useState } from "react";
@@ -33,6 +34,7 @@ type Detail = {
   priceFloor: { minAgreedTotalEtb: number };
 };
 export function VendorThread({ id }: { id: string }) {
+  const t = useT();
   const { account } = useAuth();
   const client = useQueryClient();
   const path = "/api/vendor-inquiries/" + encodeURIComponent(id);
@@ -109,7 +111,7 @@ export function VendorThread({ id }: { id: string }) {
   return (
     <>
       <Card style={{ gap: 12 }}>
-        <Text variant="heading">Conversation</Text>
+        <Text variant="heading">{t("s_conversation")}</Text>
         {d.messages.map((m) => (
           <View key={m.id}>
             <Text variant="caption">
@@ -137,13 +139,13 @@ export function VendorThread({ id }: { id: string }) {
           ))
         ) : (
           <>
-            <Field label="Quote (ETB)" keyboardType="number-pad" value={quote} onChangeText={total} />
-            <Field label="Deposit (ETB)" keyboardType="number-pad" value={deposit} onChangeText={part} />
+            <Field label={t("s_quote_etb")} keyboardType="number-pad" value={quote} onChangeText={total} />
+            <Field label={t("s_deposit_etb")} keyboardType="number-pad" value={deposit} onChangeText={part} />
           </>
         )}
-        {socket.otherPartyTyping ? <Text variant="caption">Typing…</Text> : null}
+        {socket.otherPartyTyping ? <Text variant="caption">{t("s_typing")}</Text> : null}
         <Field
-          label="Message"
+          label={t("message")}
           multiline
           value={text}
           onChangeText={(s) => {
@@ -159,7 +161,7 @@ export function VendorThread({ id }: { id: string }) {
         />
         {attachment.error ? <Notice tone="danger">{attachment.error.message}</Notice> : null}
         <Button
-          title="Send"
+          title={t("send")}
           disabled={
             send.isPending ||
             attachment.isPending ||
@@ -172,7 +174,7 @@ export function VendorThread({ id }: { id: string }) {
         {send.error ? <Notice tone="danger">{send.error.message}</Notice> : null}
       </Card>
       <Card style={{ gap: 12 }}>
-        <Text variant="heading">Payments for this inquiry</Text>
+        <Text variant="heading">{t("s_payments_for_this_inquiry")}</Text>
         {d.payments.map((p) => (
           <View key={p.id} style={{ gap: 8 }}>
             <Text>
@@ -188,10 +190,10 @@ export function VendorThread({ id }: { id: string }) {
                 />
                 {customer ? (
                   p.customerDisputedAt ? (
-                    <Text>Disputed</Text>
+                    <Text>{t("s_disputed")}</Text>
                   ) : (
                     <Button
-                      title="Dispute transfer"
+                      title={t("s_dispute_transfer")}
                       disabled={!reason.trim() || action.isPending}
                       onPress={() => action.mutate(() => paymentApi.dispute(p.id, reason.trim()))}
                     />
@@ -199,20 +201,20 @@ export function VendorThread({ id }: { id: string }) {
                 ) : (
                   <>
                     <Button
-                      title="Confirm payment"
+                      title={t("s_confirm_payment")}
                       disabled={action.isPending}
                       onPress={() =>
-                        Alert.alert("Confirm funds received?", "ETB " + p.amountEtb, [
-                          { text: "Cancel" },
+                        Alert.alert(t("s_confirm_funds_received"), t("s_etb") + p.amountEtb, [
+                          { text: t("cancel") },
                           {
-                            text: "Confirm",
+                            text: t("confirm"),
                             onPress: () => action.mutate(() => paymentApi.verify(p.id, "approve")),
                           },
                         ])
                       }
                     />
                     <Button
-                      title="Reject"
+                      title={t("bdReject")}
                       variant="secondary"
                       disabled={!reason.trim() || action.isPending}
                       onPress={() => action.mutate(() => paymentApi.verify(p.id, "reject", reason.trim()))}
@@ -229,7 +231,7 @@ export function VendorThread({ id }: { id: string }) {
               <>
                 <Text>Checkout held until {new Date(expires).toLocaleString()}</Text>
                 {!d.receivingAccounts.length ? (
-                  <Notice tone="warning">No receiving account available.</Notice>
+                  <Notice tone="warning">{t("s_no_receiving_account_available")}</Notice>
                 ) : null}
                 {d.receivingAccounts.map((a) => (
                   <Chip
@@ -246,12 +248,12 @@ export function VendorThread({ id }: { id: string }) {
                   keyboardType="number-pad"
                 />
                 <Field
-                  label="Transferred (ETB)"
+                  label={t("s_transferred_etb")}
                   value={amount}
                   onChangeText={paid}
                   keyboardType="number-pad"
                 />
-                <Field label="Transfer reference (optional)" value={ref} onChangeText={reference} />
+                <Field label={t("s_transfer_reference_optional")} value={ref} onChangeText={reference} />
                 <Button
                   title={upload.data ? "Remove receipt" : "Attach receipt (required)"}
                   variant="secondary"
@@ -260,7 +262,7 @@ export function VendorThread({ id }: { id: string }) {
                 />
                 {upload.error ? <Notice tone="danger">{upload.error.message}</Notice> : null}
                 <Button
-                  title="Submit for verification"
+                  title={t("s_submit_for_verification")}
                   disabled={action.isPending || upload.isPending || !valid || !dest || !upload.data}
                   onPress={() => {
                     if (dest)
@@ -281,7 +283,7 @@ export function VendorThread({ id }: { id: string }) {
               </>
             ) : (
               <Button
-                title="Start checkout"
+                title={t("s_start_checkout")}
                 disabled={action.isPending}
                 onPress={() =>
                   action.mutate(() => paymentApi.checkoutHold({ partnerType: "vendor", vendorInquiryId: id }))

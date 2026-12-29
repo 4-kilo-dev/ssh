@@ -113,11 +113,11 @@ export default function ManagerCalendar() {
       >
         {/* Month switcher */}
         <View style={styles.monthBar}>
-          <IconButton icon="chevron-back" label="Previous month" onPress={() => changeMonth(-1)} />
+          <IconButton icon="chevron-back" label={t("s_previous_month")} onPress={() => changeMonth(-1)} />
           <Text variant="heading" center style={layout.flex}>
             {formatMonthYear(month, locale)}
           </Text>
-          <IconButton icon="chevron-forward" label="Next month" onPress={() => changeMonth(1)} />
+          <IconButton icon="chevron-forward" label={t("s_next_month")} onPress={() => changeMonth(1)} />
         </View>
 
         {/* Grid */}

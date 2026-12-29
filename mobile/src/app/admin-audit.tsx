@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -15,6 +16,7 @@ import { colors, space } from "@/theme";
 const actionName = (a: string) => human(a.replace(/[._]/g, " "));
 
 export default function AdminAudit() {
+  const t = useT();
   const superAdmin = useSuperAdmin();
   const [filters, setFilters] = useState({ action: "", targetType: "", actorId: "" });
   const [draft, setDraft] = useState(filters);
@@ -25,33 +27,34 @@ export default function AdminAudit() {
   const visible = (list.data ?? []).filter((e) => `${e.action} ${e.targetType}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
-    <AdminPage title="Audit log" query={list} superOnly>
+    <AdminPage title={t("s_audit_log")} query={list} superOnly>
       <View style={layout.row}>
         <View style={layout.flex}>
-          <SearchBar value={search} onChange={setSearch} placeholder="Search loaded events" />
+          <SearchBar value={search} onChange={setSearch} placeholder={t("s_search_loaded_events")} />
         </View>
         <Button title={active ? `Filters · ${active}` : "Filters"} icon="options-outline" variant="secondary" compact onPress={() => setShowFilters(!showFilters)} />
       </View>
       {showFilters ? (
         <View style={work.stack}>
-          <Field label="Action" value={draft.action} onChangeText={(action) => setDraft({ ...draft, action })} placeholder="payment.approved" autoCapitalize="none" />
-          <Field label="Target type" value={draft.targetType} onChangeText={(targetType) => setDraft({ ...draft, targetType })} placeholder="venue, vendor, payment…" autoCapitalize="none" />
-          <Field label="Actor account ID" value={draft.actorId} onChangeText={(actorId) => setDraft({ ...draft, actorId })} autoCapitalize="none" />
+          <Field label={t("s_action")} value={draft.action} onChangeText={(action) => setDraft({ ...draft, action })} placeholder="payment.approved" autoCapitalize="none" />
+          <Field label={t("s_target_type")} value={draft.targetType} onChangeText={(targetType) => setDraft({ ...draft, targetType })} placeholder={t("s_venue_vendor_payment")} autoCapitalize="none" />
+          <Field label={t("s_actor_account_id")} value={draft.actorId} onChangeText={(actorId) => setDraft({ ...draft, actorId })} autoCapitalize="none" />
           <View style={layout.row}>
-            <Button title="Clear" variant="ghost" compact style={layout.flex} onPress={() => { const empty = { action: "", targetType: "", actorId: "" }; setDraft(empty); setFilters(empty); }} />
-            <Button title="Apply" compact style={layout.flex} onPress={() => { setFilters({ action: draft.action.trim(), targetType: draft.targetType.trim(), actorId: draft.actorId.trim() }); setShowFilters(false); }} />
+            <Button title={t("s_clear")} variant="ghost" compact style={layout.flex} onPress={() => { const empty = { action: "", targetType: "", actorId: "" }; setDraft(empty); setFilters(empty); }} />
+            <Button title={t("s_apply")} compact style={layout.flex} onPress={() => { setFilters({ action: draft.action.trim(), targetType: draft.targetType.trim(), actorId: draft.actorId.trim() }); setShowFilters(false); }} />
           </View>
         </View>
       ) : null}
-      <Text variant="caption">Latest 200 events. This history can't be changed.</Text>
+      <Text variant="caption">{t("s_latest_200_events_this_history_can_t")}</Text>
       <RowGroup>
-        {visible.length ? visible.map((e) => <AuditRow key={e.id} entry={e} />) : <ListRow icon="time-outline" title="No matching events" />}
+        {visible.length ? visible.map((e) => <AuditRow key={e.id} entry={e} />) : <ListRow icon="time-outline" title={t("s_no_matching_events")} />}
       </RowGroup>
     </AdminPage>
   );
 }
 
 function AuditRow({ entry }: { entry: AuditEntry }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const meta = Object.entries(entry.metadata ?? {});
   return (
@@ -65,8 +68,8 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
       </Pressable>
       {open ? (
         <View style={styles.details}>
-          <KeyValue label="Target ID" value={entry.targetId} mono />
-          <KeyValue label="By" value={entry.actorId ?? "System"} mono />
+          <KeyValue label={t("s_target_id")} value={entry.targetId} mono />
+          <KeyValue label={t("s_by")} value={entry.actorId ?? "System"} mono />
           {meta.map(([k, v]) => (
             <KeyValue key={k} label={human(k)} value={typeof v === "object" ? JSON.stringify(v) : String(v)} />
           ))}

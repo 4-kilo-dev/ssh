@@ -1,3 +1,4 @@
+import { useT, type CopyKey } from "@/i18n";
 import { StyleSheet, View } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { useAuth } from "@/auth/AuthProvider";
@@ -9,37 +10,30 @@ import { Badge, ListRow, RowGroup } from "@/ui/Work";
 import { colors, radius, space } from "@/theme";
 import { formatPhone } from "@/utils/phone";
 
-type Link = { icon: IconName; title: string; subtitle: string; href: Href; superOnly?: boolean };
+type Link = { icon: IconName; title: CopyKey; subtitle: CopyKey; href: Href; superOnly?: boolean };
 
-const GROUPS: { title: string; links: Link[] }[] = [
+// Copy keys, translated at render time.
+const GROUPS: { title: CopyKey; links: Link[] }[] = [
+  { title: "s_partners", links: [{ icon: "add-circle-outline", title: "s_onboard_a_venue", subtitle: "moreOnboardHint", href: "/admin-onboard" }] },
+  { title: "opsTitle", links: [{ icon: "shield-half-outline", title: "opsTitle", subtitle: "moreOpsHint", href: "/operations" }] },
   {
-    title: "Partners",
-    links: [{ icon: "add-circle-outline", title: "Onboard a venue", subtitle: "Create a venue and invite its manager", href: "/admin-onboard" }],
-  },
-  {
-    title: "Operations",
-    links: [{ icon: "shield-half-outline", title: "Operations", subtitle: "Moderation, credit calls, commissions and recovery", href: "/operations" }],
-  },
-  {
-    title: "Team and support",
+    title: "moreTeamSupport",
     links: [
-      { icon: "people-outline", title: "Operations team", subtitle: "Invite staff and manage access", href: "/admin-staff", superOnly: true },
-      { icon: "help-buoy-outline", title: "Support tickets", subtitle: "Reply and record resolutions", href: "/admin-tickets", superOnly: true },
-      { icon: "time-outline", title: "Audit log", subtitle: "History of admin changes", href: "/admin-audit", superOnly: true },
+      { icon: "people-outline", title: "s_operations_team", subtitle: "moreTeamHint", href: "/admin-staff", superOnly: true },
+      { icon: "help-buoy-outline", title: "s_support_tickets", subtitle: "moreTicketsHint", href: "/admin-tickets", superOnly: true },
+      { icon: "time-outline", title: "s_audit_log", subtitle: "moreAuditHint", href: "/admin-audit", superOnly: true },
     ],
   },
-  {
-    title: "Platform",
-    links: [{ icon: "options-outline", title: "Settlement settings", subtitle: "Commission, fees and receiving accounts", href: "/admin-settings" }],
-  },
+  { title: "morePlatform", links: [{ icon: "options-outline", title: "s_settlement_settings", subtitle: "moreSettingsHint", href: "/admin-settings" }] },
 ];
 
 export default function AdminMore() {
+  const t = useT();
   const router = useRouter();
   const superAdmin = useSuperAdmin();
   const { account } = useAuth();
   return (
-    <AdminPage title="More" tab>
+    <AdminPage title={t("s_more")} tab>
       {account ? (
         <View style={styles.profile}>
           <Avatar name={account.name} size={52} />
@@ -47,21 +41,21 @@ export default function AdminMore() {
             <Text variant="heading">{account.name}</Text>
             <Text variant="caption">{formatPhone(account.phone)}</Text>
           </View>
-          <Badge text={superAdmin ? "Super Admin" : "Operations"} tone="info" icon="shield-checkmark" />
+          <Badge text={t(superAdmin ? "role_super_admin" : "role_ops_admin")} tone="info" icon="shield-checkmark" />
         </View>
       ) : null}
       {GROUPS.map((g) => {
         const links = g.links.filter((l) => superAdmin || !l.superOnly);
         return links.length ? (
-          <RowGroup key={g.title} title={g.title}>
+          <RowGroup key={g.title} title={t(g.title)}>
             {links.map((l) => (
-              <ListRow key={String(l.href)} icon={l.icon} title={l.title} subtitle={l.subtitle} onPress={() => router.push(l.href)} />
+              <ListRow key={String(l.href)} icon={l.icon} title={t(l.title)} subtitle={t(l.subtitle)} onPress={() => router.push(l.href)} />
             ))}
           </RowGroup>
         ) : null;
       })}
-      <RowGroup title="Account">
-        <ListRow icon="person-outline" title="Profile, language and sign out" onPress={() => router.push("/me")} />
+      <RowGroup title={t("meTitle")}>
+        <ListRow icon="person-outline" title={t("s_profile_language_and_sign_out")} onPress={() => router.push("/me")} />
       </RowGroup>
     </AdminPage>
   );

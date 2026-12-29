@@ -41,11 +41,11 @@ export default function NewChatScreen() {
           !Number.isFinite(Date.parse(event.eventDate)) ||
           new Date(event.eventDate).toISOString().slice(0, 10) !== event.eventDate)
       )
-        throw Error("Check the event date.");
+        throw Error(t("s_check_the_event_date"));
       if (event.guestCount && (!Number.isSafeInteger(+event.guestCount) || +event.guestCount < 1))
-        throw Error("Check the guest count.");
+        throw Error(t("s_check_the_guest_count"));
       for (const time of [event.eventStartTime, event.eventEndTime])
-        if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error("Use 24-hour time (HH:MM).");
+        if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error(t("s_use_24_hour_time_hh_mm"));
       const conversationId = (
         await chatApi.start(venueId, content, {
           ...event,

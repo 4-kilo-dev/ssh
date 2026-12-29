@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { ScrollView } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, type Href } from "expo-router";
@@ -42,6 +43,7 @@ export function notificationRoute(href: string | null): Href | null {
   return routes[path] ?? null;
 }
 export default function Notifications() {
+  const t = useT();
   const { account } = useAuth();
   const router = useRouter();
   const cache = useQueryClient();
@@ -56,18 +58,18 @@ export default function Notifications() {
     onSuccess: () => cache.invalidateQueries({ queryKey: ["notifications"] }),
   });
   if (!account)
-    return <Button title="Sign in to view notifications" onPress={() => router.push("/sign-in")} />;
+    return <Button title={t("s_sign_in_to_view_notifications")} onPress={() => router.push("/sign-in")} />;
   if (query.isPending) return <LoadingView />;
   if (query.error) return <ErrorView error={query.error} onRetry={() => query.refetch()} />;
   return (
     <ScrollView style={layout.screen} contentContainerStyle={{ padding: space.lg, gap: space.md }}>
       <Text variant="heading">Notifications · {query.data.unread} unread</Text>
       {query.data.unread > 0 ? (
-        <Button title="Mark all as read" loading={read.isPending} onPress={() => read.mutate(undefined)} />
+        <Button title={t("s_mark_all_as_read")} loading={read.isPending} onPress={() => read.mutate(undefined)} />
       ) : null}
       {read.error ? <Notice tone="danger">{message(read.error)}</Notice> : null}
       {!query.data.notifications.length ? (
-        <EmptyState icon="notifications-outline" title="You're all caught up" />
+        <EmptyState icon="notifications-outline" title={t("s_you_re_all_caught_up")} />
       ) : null}
       {query.data.notifications.map((item) => (
         <Card key={item.id}>
@@ -79,7 +81,7 @@ export default function Notifications() {
           <Text variant="caption">{new Date(item.createdAt).toLocaleString()}</Text>
           {notificationRoute(item.href) ? (
             <Button
-              title="View details"
+              title={t("s_view_details")}
               variant="ghost"
               onPress={() => {
                 if (!item.readAt) read.mutate([item.id]);
@@ -89,7 +91,7 @@ export default function Notifications() {
           ) : null}
           {!item.readAt ? (
             <Button
-              title="Mark as read"
+              title={t("s_mark_as_read")}
               variant="secondary"
               disabled={read.isPending}
               onPress={() => read.mutate([item.id])}

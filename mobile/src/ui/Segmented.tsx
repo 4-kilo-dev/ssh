@@ -27,7 +27,7 @@ export function Segmented<K extends string>({
             accessibilityState={{ selected: active }}
             style={[styles.item, active && styles.active]}
           >
-            <Text variant="label" color={active ? colors.ink : colors.muted} numberOfLines={1}>
+            <Text variant="label" color={colors.ink} numberOfLines={1}>
               {o.label}
               {o.count ? ` (${o.count})` : ""}
             </Text>

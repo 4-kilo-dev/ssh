@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { Share, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { formatPhone } from "@/utils/phone";
 import { space } from "@/theme";
 
 export default function AdminStaff() {
+  const t = useT();
   const superAdmin = useSuperAdmin();
   const list = useQuery({ queryKey: adminKeys("staff"), queryFn: adminApi.staff, enabled: superAdmin });
   const action = useAdminAction();
@@ -23,28 +25,28 @@ export default function AdminStaff() {
   const valid = name.trim().length >= 2 && phone.trim().length >= 9;
 
   return (
-    <AdminPage title="Operations team" query={list} superOnly>
+    <AdminPage title={t("s_operations_team")} query={list} superOnly>
       {action.feedback}
       {invite ? (
         <View style={work.stack}>
-          <Notice tone="warning">This private link lets the colleague set a password. Share it only with them.</Notice>
-          <RowGroup title="Password setup link">
+          <Notice tone="warning">{t("s_this_private_link_lets_the_colleague")}</Notice>
+          <RowGroup title={t("s_password_setup_link")}>
             <Paragraph>{invite}</Paragraph>
           </RowGroup>
-          <Button title="Share invitation" icon="share-outline" onPress={() => void Share.share({ message: invite }).catch(() => {})} />
+          <Button title={t("s_share_invitation")} icon="share-outline" onPress={() => void Share.share({ message: invite }).catch(() => {})} />
         </View>
       ) : null}
 
       {inviting ? (
         <View style={work.stack}>
           <SectionTitle>Invite a colleague</SectionTitle>
-          <Field label="Full name" value={name} onChangeText={setName} />
-          <Field label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="09…" />
-          <Field label="Telegram ID (optional)" value={telegramId} onChangeText={setTelegramId} keyboardType="number-pad" />
+          <Field label={t("name")} value={name} onChangeText={setName} />
+          <Field label={t("phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="09…" />
+          <Field label={t("s_telegram_id_optional")} value={telegramId} onChangeText={setTelegramId} keyboardType="number-pad" />
           <View style={layout.row}>
-            <Button title="Cancel" variant="ghost" compact style={layout.flex} onPress={() => setInviting(false)} />
+            <Button title={t("cancel")} variant="ghost" compact style={layout.flex} onPress={() => setInviting(false)} />
             <Button
-              title="Send invitation"
+              title={t("s_send_invitation")}
               compact
               style={layout.flex}
               loading={action.busy}
@@ -52,7 +54,7 @@ export default function AdminStaff() {
               onPress={() =>
                 action.confirm(
                   "Invite to the operations team?",
-                  `${name.trim()} will get operations access with ${phone.trim()}.`,
+                  t("staffInviteBody", { name: name.trim(), phone: phone.trim() }),
                   async () => {
                     const result = await adminApi.addStaff({ name: name.trim(), phone: phone.trim(), ...(telegramId.trim() ? { telegramId: telegramId.trim() } : {}) });
                     setInvite(result.inviteUrl ? new URL(result.inviteUrl, API_URL).toString() : null);
@@ -65,7 +67,7 @@ export default function AdminStaff() {
           </View>
         </View>
       ) : (
-        <Button title="Invite a colleague" icon="person-add-outline" onPress={() => setInviting(true)} />
+        <Button title={t("s_invite_a_colleague")} icon="person-add-outline" onPress={() => setInviting(true)} />
       )}
 
       <RowGroup title={`Team · ${list.data?.length ?? 0}`}>
@@ -78,11 +80,11 @@ export default function AdminStaff() {
                 badge={
                   <>
                     <Badge text={person.isActive ? "Active" : "Disabled"} tone={person.isActive ? "success" : "danger"} />
-                    {person.needsPasswordSetup ? <Badge text="Password not set" tone="warning" /> : null}
+                    {person.needsPasswordSetup ? <Badge text={t("s_password_not_set")} tone="warning" /> : null}
                   </>
                 }
               />
-              <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+              <View style={work.inset}>
                 <Button
                   title={person.isActive ? "Turn off access" : "Turn on access"}
                   compact
@@ -91,7 +93,7 @@ export default function AdminStaff() {
                   onPress={() =>
                     action.confirm(
                       person.isActive ? "Turn off access?" : "Turn on access?",
-                      person.isActive ? `${person.name} will be signed out everywhere.` : `${person.name} can sign in again.`,
+                      t(person.isActive ? "staffOffBody" : "staffOnBody", { name: person.name }),
                       () => adminApi.setStaffActive(person.id, !person.isActive)
                     )
                   }
@@ -100,7 +102,7 @@ export default function AdminStaff() {
             </View>
           ))
         ) : (
-          <ListRow icon="people-outline" title="No operations staff yet" />
+          <ListRow icon="people-outline" title={t("s_no_operations_staff_yet")} />
         )}
       </RowGroup>
     </AdminPage>

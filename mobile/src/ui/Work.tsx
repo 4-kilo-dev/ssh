@@ -6,6 +6,7 @@
  */
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { valueLabel } from "@/i18n";
 import { colors, radius, space } from "@/theme";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
@@ -34,7 +35,10 @@ export const toneOf = (status: string): Tone => STATUS_TONE[status] ?? "neutral"
 
 /** "pending_verification" → "Pending verification" */
 export const label = (value: string | null | undefined) =>
-  value ? value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/\bcbe\b/gi, "CBE").replace(/\betb\b/gi, "ETB") : "—";
+  value
+    ? valueLabel(value) ??
+      value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/\bcbe\b/gi, "CBE").replace(/\betb\b/gi, "ETB")
+    : "—";
 
 export const etb = (value: number | null | undefined) => (value == null ? "—" : `ETB ${Number(value).toLocaleString()}`);
 
@@ -241,16 +245,11 @@ export function StatGrid({ items }: { items: Stat[] }) {
  * Dark teal band at the top of a home screen. The two outlined arches echo the
  * app icon, so the work screens feel like the same product.
  */
-export function Hero({ eyebrow, title, subtitle, children }: { eyebrow?: string; title: string; subtitle?: string; children?: ReactNode }) {
+export function Hero({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
     <View style={styles.hero}>
       <View style={[styles.arch, styles.archLarge]} />
       <View style={[styles.arch, styles.archSmall]} />
-      {eyebrow ? (
-        <Text variant="caption" color={colors.tealSoft} bold style={styles.sectionText}>
-          {eyebrow.toUpperCase()}
-        </Text>
-      ) : null}
       <Text variant="title" color={colors.white}>
         {title}
       </Text>
@@ -340,6 +339,8 @@ export function DetailHeader({ title, subtitle, badges }: { title: string; subti
 export const work = StyleSheet.create({
   content: { padding: space.lg, paddingBottom: 140, gap: space.xl },
   stack: { gap: space.md },
+  /** Actions that sit under a row inside a RowGroup. */
+  inset: { paddingHorizontal: space.lg, paddingBottom: space.md },
 });
 
 const styles = StyleSheet.create({

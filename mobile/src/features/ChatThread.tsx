@@ -89,9 +89,7 @@ export function ChatThread({
                     color={mine ? colors.warningBg : colors.warning}
                     style={styles.time}
                   >
-                    {isManagerRole
-                      ? "Partner notice: Off-platform contact violates partner agreement."
-                      : "Safety notice: Yabota is not liable for off-platform payments."}
+                    {isManagerRole ? t("chatPartnerNotice") : t("chatSafetyNotice")}
                   </Text>
                 ) : null}
                 <Text variant="caption" color={mine ? colors.tealSoft : colors.muted} style={styles.time}>

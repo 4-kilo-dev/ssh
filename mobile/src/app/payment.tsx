@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { pickReceipt } from "@/api/receipt";
 import { partnerApi } from "@/api/partner";
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import { Button } from "@/ui/Button";
 import { ErrorView, LoadingView, useErrorMessage } from "@/ui/States";
 
 export default function PaymentScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{
     bookingId?: string;
     purpose?: string;
@@ -92,11 +94,11 @@ export default function PaymentScreen() {
       ((params.bookingId || purpose === "credit_topup") && parsed === undefined) ||
       (parsed !== undefined && (!Number.isSafeInteger(parsed) || parsed <= 0))
     )
-      return setValidation("Enter a positive whole-Birr amount.");
+      return setValidation(t("s_enter_a_positive_whole_birr_amount"));
     if (info && parsed !== undefined && parsed > info.booking.totalRemainingEtb)
-      return setValidation("The amount cannot exceed the remaining booking balance.");
-    if (!upload.data) return setValidation("Attach a receipt to submit your payment.");
-    if (!supported) return setValidation("Choose a booking or a partner bill before submitting a payment.");
+      return setValidation(t("s_the_amount_cannot_exceed_the_remaini"));
+    if (!upload.data) return setValidation(t("s_attach_a_receipt_to_submit_your_paym"));
+    if (!supported) return setValidation(t("s_choose_a_booking_or_a_partner_bill_b"));
     mutation.mutate({
       purpose,
       provider: split ? "gateway_split" : provider,
@@ -114,7 +116,7 @@ export default function PaymentScreen() {
   const receiving = info?.settlement.receivingAccounts;
   const noBalance = info && (info.booking.status === "cancelled" || info.booking.totalRemainingEtb <= 0);
   return (
-    <CustomerPage title="Payment details" refresh={params.bookingId ? q.refetch : undefined}>
+    <CustomerPage title={t("s_payment_details")} refresh={params.bookingId ? q.refetch : undefined}>
       {params.bookingId && q.isPending ? (
         <LoadingView />
       ) : params.bookingId && q.isError ? (
@@ -130,7 +132,7 @@ export default function PaymentScreen() {
           {mutation.data.checkoutSession ? (
             <Text selectable>Gateway reference: {mutation.data.checkoutSession.txRef}</Text>
           ) : null}
-          <Button title="Payment history" onPress={() => router.replace("/payments")} />
+          <Button title={t("paymentHistory")} onPress={() => router.replace("/payments")} />
         </>
       ) : (
         <>
@@ -148,7 +150,7 @@ export default function PaymentScreen() {
           ) : null}
           {receiving?.type === "platform" ? (
             <Card>
-              <Text variant="heading">Platform receiving accounts</Text>
+              <Text variant="heading">{t("s_platform_receiving_accounts")}</Text>
               {receiving.telebirrMerchantCode ? (
                 <Text selectable>Telebirr merchant: {receiving.telebirrMerchantCode}</Text>
               ) : null}
@@ -187,7 +189,7 @@ export default function PaymentScreen() {
               </Notice>
               {!params.bookingId && settings ? (
                 <Card>
-                  <Text variant="heading">Platform receiving accounts</Text>
+                  <Text variant="heading">{t("s_platform_receiving_accounts")}</Text>
                   <Text selectable>
                     Telebirr · {settings.platformTelebirrMerchantCode} {settings.platformTelebirrPhone}
                   </Text>
@@ -220,7 +222,7 @@ export default function PaymentScreen() {
               />
               {!split ? (
                 <Field
-                  label="Transfer reference / FT code"
+                  label={t("s_transfer_reference_ft_code")}
                   value={reference}
                   onChangeText={setReference}
                   autoCapitalize="none"
@@ -235,7 +237,7 @@ export default function PaymentScreen() {
               />
               {upload.error ? <Notice tone="danger">{upload.error.message}</Notice> : null}
               <Field
-                label="Receipt note (optional)"
+                label={t("s_receipt_note_optional")}
                 value={note}
                 onChangeText={setNote}
                 multiline
@@ -252,9 +254,9 @@ export default function PaymentScreen() {
               />
             </>
           ) : (
-            <Button title="My bookings" onPress={() => router.push("/(customer)/bookings")} />
+            <Button title={t("bookingsTitle")} onPress={() => router.push("/(customer)/bookings")} />
           )}
-          {info?.existingPayments.length ? <Text variant="heading">Previous submissions</Text> : null}
+          {info?.existingPayments.length ? <Text variant="heading">{t("s_previous_submissions")}</Text> : null}
           {info?.existingPayments.map((p) => (
             <PaymentRecord key={p.id} payment={p} link={false} />
           ))}

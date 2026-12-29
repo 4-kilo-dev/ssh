@@ -20,6 +20,15 @@ interface LocaleContextValue {
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
+// Read by valueLabel(), which runs outside React (formatting helpers).
+let activeLocale: Locale = "en";
+
+/** Readable, translated name for a system value such as "pending_verification", or null if there is none. */
+export function valueLabel(value: string): string | null {
+  const key = `v_${value}`;
+  return key in en ? dictionaries[activeLocale][key as CopyKey] : null;
+}
+
 function interpolate(text: string, vars?: Vars): string {
   if (!vars) return text;
   return text.replace(/\{(\w+)\}/g, (match, name: string) =>
@@ -45,6 +54,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     SecureStore.setItemAsync(STORAGE_KEY, next).catch(() => {});
   }, []);
 
+  activeLocale = locale;
   const t = useCallback(
     (key: CopyKey, vars?: Vars) => interpolate(dictionaries[locale][key] ?? en[key] ?? key, vars),
     [locale]
@@ -64,4 +74,9 @@ export function useLocale(): LocaleContextValue {
 /** Shortcut for the translate function. */
 export function useT() {
   return useLocale().t;
+}
+
+/** True when `key` is a known copy key (for labels built from server values, e.g. `ledger_${type}`). */
+export function isCopyKey(key: string): key is CopyKey {
+  return key in en;
 }

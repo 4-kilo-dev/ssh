@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { KeyboardAvoidingView, ScrollView } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -10,6 +11,7 @@ import { Button } from "@/ui/Button";
 import { Notice, layout } from "@/ui/Layout";
 import { LoadingView } from "@/ui/States";
 export default function Reset() {
+  const t = useT();
   const { token } = useLocalSearchParams<{ token?: string }>();
   const { resetPassword } = useAuth(),
     router = useRouter();
@@ -28,28 +30,28 @@ export default function Reset() {
   });
   return (
     <KeyboardAvoidingView style={layout.screen} behavior="padding">
-      <Stack.Screen options={{ title: "Reset password" }} />
+      <Stack.Screen options={{ title: t("forgotPasswordTitle") }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>
         {q.isPending ? (
           <LoadingView />
         ) : q.error || !q.data?.valid ? (
           <>
             <Notice tone="danger">{q.error?.message || "Invalid reset link"}</Notice>
-            <Button title="Request a code" onPress={() => router.replace("/forgot-password")} />
+            <Button title={t("s_request_a_code")} onPress={() => router.replace("/forgot-password")} />
           </>
         ) : (
           <>
             <Field
-              label="New password (at least 8 characters)"
+              label={t("s_new_password_at_least_8_characters")}
               secureTextEntry
               value={password}
               onChangeText={change}
             />
-            <Field label="Confirm password" secureTextEntry value={confirm} onChangeText={repeat} />
-            {confirm && confirm !== password ? <Notice tone="warning">Passwords must match</Notice> : null}
+            <Field label={t("confirmPassword")} secureTextEntry value={confirm} onChangeText={repeat} />
+            {confirm && confirm !== password ? <Notice tone="warning">{t("s_passwords_must_match")}</Notice> : null}
             {submit.error ? <Notice tone="danger">{submit.error.message}</Notice> : null}
             <Button
-              title="Reset password"
+              title={t("forgotPasswordTitle")}
               loading={submit.isPending}
               disabled={password.length < 8 || password !== confirm}
               onPress={() => submit.mutate()}

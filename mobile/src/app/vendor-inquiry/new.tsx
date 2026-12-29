@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { ErrorView, LoadingView, useErrorMessage } from "@/ui/States";
 import { todayAddis } from "@/utils/time";
 
 export default function NewVendorInquiry() {
+  const t = useT();
   const { vendorId } = useLocalSearchParams<{ vendorId: string }>();
   const router = useRouter();
   const client = useQueryClient();
@@ -27,17 +29,17 @@ export default function NewVendorInquiry() {
   } });
   const send = () => {
     setValidation("");
-    if (!detail.trim()) return setValidation("Tell the vendor what you need for your event.");
-    if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < todayAddis())) return setValidation("Enter a valid event date today or later, in YYYY-MM-DD format.");
+    if (!detail.trim()) return setValidation(t("s_tell_the_vendor_what_you_need_for_yo"));
+    if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < todayAddis())) return setValidation(t("s_enter_a_valid_event_date_today_or_la"));
     mutation.mutate({ vendorId, eventDate: date || undefined, detail: detail.trim() });
   };
-  return <CustomerPage title="Contact vendor">
+  return <CustomerPage title={t("s_contact_vendor")}>
     {q.isPending ? <LoadingView /> : q.isError ? <ErrorView error={q.error} onRetry={q.refetch} /> : <>
-      <Text variant="title">{q.data?.name}</Text><Text>Share your event date, guest count and the services you need. The vendor will reply through your account.</Text>
-      <Field label="Event date (optional)" value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" maxLength={10} />
-      <Field label="Inquiry details" value={detail} onChangeText={setDetail} multiline maxLength={4000} placeholder="Tell us about your gathering…" />
+      <Text variant="title">{q.data?.name}</Text><Text>{t("s_share_your_event_date_guest_count_an")}</Text>
+      <Field label={t("s_event_date_optional")} value={date} onChangeText={setDate} placeholder={t("s_yyyy_mm_dd")} keyboardType="numbers-and-punctuation" maxLength={10} />
+      <Field label={t("s_inquiry_details")} value={detail} onChangeText={setDetail} multiline maxLength={4000} placeholder={t("s_tell_us_about_your_gathering")} />
       {validation || mutation.isError ? <Notice tone="danger">{validation || errorMessage(mutation.error)}</Notice> : null}
-      <Button title="Send inquiry" icon="paper-plane-outline" loading={mutation.isPending} onPress={send} />
+      <Button title={t("s_send_inquiry")} icon="paper-plane-outline" loading={mutation.isPending} onPress={send} />
     </>}
   </CustomerPage>;
 }

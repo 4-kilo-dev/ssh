@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { usePayments, useSubscriptions } from "@/features/admin/data";
@@ -9,6 +10,7 @@ type View = "payments" | "subscriptions";
 
 /** Money: incoming payments to verify, and partner subscriptions. */
 export default function AdminMoney() {
+  const t = useT();
   const params = useLocalSearchParams<{ view?: View; at?: string }>();
   const [view, setView] = useState<View>(params.view === "subscriptions" ? "subscriptions" : "payments");
   useEffect(() => {
@@ -20,14 +22,14 @@ export default function AdminMoney() {
   const toVerify = (payments.data ?? []).filter((p) => p.status === "pending_verification").length;
 
   return (
-    <AdminPage title="Money" tab query={view === "payments" ? payments : subscriptions}>
+    <AdminPage title={t("money30")} tab query={view === "payments" ? payments : subscriptions}>
       <Segmented<View>
         value={view}
         onChange={setView}
         style={{ marginHorizontal: 0, marginBottom: 0 }}
         options={[
-          { key: "payments", label: "Payments", count: toVerify },
-          { key: "subscriptions", label: "Subscriptions" },
+          { key: "payments", label: t("bdPayments"), count: toVerify },
+          { key: "subscriptions", label: t("s_subscriptions") },
         ]}
       />
       {view === "payments" ? <PaymentsList /> : <SubscriptionsList />}

@@ -5,9 +5,10 @@ import { colors, space } from "@/theme";
 import { Chip } from "@/ui/Chip";
 import { Card, layout } from "@/ui/Layout";
 import { Text } from "@/ui/Text";
+import { label } from "@/ui/Work";
 
 export const etb = (value: number) => `ETB ${value.toLocaleString()}`;
-export const readable = (value: string | null | undefined) => value ? value.replace(/_/g, " ") : "Not available";
+export const readable = (value: string | null | undefined) => (value ? label(value) : "—");
 export const partnerContent = { padding: space.lg, paddingBottom: space.xxl * 2, gap: space.md };
 
 export function VenueContext() {

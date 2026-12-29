@@ -119,6 +119,17 @@ export default function BookSheet() {
       ? Math.min(subtotal, Math.max(0, venue.depositValue ?? 0))
       : Math.round((subtotal * Math.min(100, Math.max(0, venue?.depositValue ?? 0))) / 100);
 
+  // Say why "Send request" is disabled instead of leaving a grey button.
+  const blockedReason = !chosenHall
+    ? t("noHallFree")
+    : guests <= 0
+      ? t("enterGuests")
+      : tooSmall
+        ? t("tooManyGuests", { n: guests, max: chosenHall.capacity })
+        : packageGuestError
+          ? t("s_your_guest_count_is_outside_this_pac")
+          : null;
+
   const mutation = useMutation({
     mutationFn: async (input: Parameters<typeof customerApi.book>[0]) => {
       if (!params.inquiryConversationId) return customerApi.book(input);
@@ -127,7 +138,7 @@ export default function BookSheet() {
         partnerType: "venue",
         inquiryConversationId: params.inquiryConversationId,
       });
-      if (!result.booking) throw Error("Checkout did not return a booking.");
+      if (!result.booking) throw Error(t("s_checkout_did_not_return_a_booking"));
       return result.booking;
     },
     onSuccess: (booking) => {
@@ -154,11 +165,11 @@ export default function BookSheet() {
       return;
     }
     if (guests <= 0 || tooSmall || packageGuestError) {
-      setError("Choose a positive guest count within the hall and package capacity.");
+      setError(t("s_choose_a_positive_guest_count_within"));
       return;
     }
     if (new Date(addisISO(date, partDef.startHour)).getTime() <= Date.now()) {
-      setError("Choose an event time in the future.");
+      setError(t("s_choose_an_event_time_in_the_future"));
       return;
     }
     mutation.mutate({
@@ -201,7 +212,7 @@ export default function BookSheet() {
         />
         <View style={[styles.block, layout.row, { marginTop: space.sm }]}>
           <Button
-            title="Earlier"
+            title={t("s_earlier")}
             compact
             variant="secondary"
             disabled={windowStart <= todayAddis()}
@@ -215,7 +226,7 @@ export default function BookSheet() {
             {windowStart}
           </Text>
           <Button
-            title="Later"
+            title={t("s_later")}
             compact
             variant="secondary"
             onPress={() => setWindowStart(addDays(windowStart, 30))}
@@ -318,11 +329,9 @@ export default function BookSheet() {
           ) : null}
         </View>
 
-        <Text variant="heading" style={styles.label}>
-          Package and pricing
-        </Text>
+        <Text variant="heading" style={styles.label}>{t("s_package_and_pricing")}</Text>
         <View style={styles.block}>
-          <Chip label="Hall only" selected={!selectedPackage} onPress={() => setPackageId(null)} />
+          <Chip label={t("s_hall_only")} selected={!selectedPackage} onPress={() => setPackageId(null)} />
           {packages.map((p) => (
             <Pressable
               key={p.id}
@@ -350,11 +359,11 @@ export default function BookSheet() {
             </Pressable>
           ))}
           {packageGuestError ? (
-            <Notice tone="warning">Your guest count is outside this package’s limits.</Notice>
+            <Notice tone="warning">{t("s_your_guest_count_is_outside_this_pac")}</Notice>
           ) : null}
           <Notice tone="info">
             {subtotal > 0
-              ? `Estimated total: ${etb(subtotal)}. Deposit: ${etb(deposit)}. The server confirms the final price when your request is created.`
+              ? t("bookEstimate", { total: etb(subtotal), deposit: etb(deposit) })
               : "No price is published for this selection. Ask the venue for a quote before proceeding."}
           </Notice>
         </View>
@@ -377,20 +386,20 @@ export default function BookSheet() {
       </ScrollView>
 
       <BottomBar>
-        <Button
-          title={
-            mutation.isPending
-              ? t("sending")
-              : params.inquiryConversationId
-                ? "Start checkout"
-                : t("sendRequest")
-          }
-          icon="paper-plane"
-          loading={mutation.isPending}
-          disabled={!chosenHall || tooSmall || Boolean(packageGuestError) || guests <= 0}
-          onPress={sendWhenSignedIn}
-          style={layout.flex}
-        />
+        <View style={layout.flex}>
+          <Button
+            title={mutation.isPending ? t("sending") : params.inquiryConversationId ? t("s_start_checkout") : t("sendRequest")}
+            icon="paper-plane"
+            loading={mutation.isPending}
+            disabled={Boolean(blockedReason)}
+            onPress={sendWhenSignedIn}
+          />
+          {blockedReason ? (
+            <Text variant="caption" center style={styles.blockedReason}>
+              {blockedReason}
+            </Text>
+          ) : null}
+        </View>
       </BottomBar>
       {calendarQ.isFetching ? <ActivityIndicator style={styles.fetching} color={colors.teal} /> : null}
     </KeyboardAvoidingView>
@@ -437,5 +446,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   notes: { marginTop: space.xl },
+  blockedReason: { marginTop: space.xs },
   fetching: { position: "absolute", top: space.lg, alignSelf: "center" },
 });

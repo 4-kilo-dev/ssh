@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useLocalSearchParams } from "expo-router";
 import type { DetailKind } from "@/features/admin/data";
 import { PaymentDetail, SubscriptionDetail } from "@/features/admin/money";
@@ -16,12 +17,13 @@ const SCREENS: Record<DetailKind, (props: { id: string }) => React.ReactElement>
 
 /** One route for every admin item: /admin-detail/<kind>/<id>. */
 export default function AdminDetail() {
+  const t = useT();
   const { kind, id } = useLocalSearchParams<{ kind: DetailKind; id: string }>();
   const Screen = SCREENS[kind];
   if (!Screen || !id) {
     return (
-      <AdminPage title="Not found">
-        <Notice tone="warning">This item could not be opened.</Notice>
+      <AdminPage title={t("s_not_found")}>
+        <Notice tone="warning">{t("s_this_item_could_not_be_opened")}</Notice>
       </AdminPage>
     );
   }

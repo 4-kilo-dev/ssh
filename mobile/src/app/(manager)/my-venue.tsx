@@ -1,4 +1,3 @@
-import { Questions } from "@/features/Questions";
 import { useState } from "react";
 import { KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -9,15 +8,14 @@ import { SETTING_ICON } from "@/features/hallSetting";
 import { VenueForm } from "@/features/VenueForm";
 import { useT } from "@/i18n";
 import { colors, radius, space } from "@/theme";
-import { Button } from "@/ui/Button";
-import { Icon } from "@/ui/Icon";
-import { Notice, Card, IconButton, Section, TabHeader, layout } from "@/ui/Layout";
+import { Notice, IconButton, TabHeader, layout } from "@/ui/Layout";
+import { Badge, ListRow, RowGroup, etb, work } from "@/ui/Work";
 import { RemoteImage } from "@/ui/Remote";
 import { EmptyState, ErrorView, LoadingView, useErrorMessage } from "@/ui/States";
 import { Text } from "@/ui/Text";
 import { venueCover } from "@/utils/images";
 
-/** My venue: details, halls, and a link to see the page as customers do. */
+/** My venue: status, management links and halls. */
 export default function MyVenue() {
   const t = useT();
   const router = useRouter();
@@ -95,125 +93,76 @@ export default function MyVenue() {
   }
 
   const halls = detailQ.data?.halls ?? [];
+  const wallet = creditQ.data?.wallet;
+  const listed = Boolean(wallet?.isCreditListed && wallet.balanceEtb > 0);
+  const goHall = (hallId?: string) =>
+    router.push({ pathname: "/hall-edit", params: hallId ? { venueId: venue.id, hallId } : { venueId: venue.id } });
 
   return (
     <View style={layout.screen}>
       {header}
       <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />
-        }
+        contentContainerStyle={work.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}
       >
-        {venueQ.canManage ? (
-          <Button
-            title="Billing and credits"
-            onPress={() =>
-              router.push({
-                pathname: "/partner-finance",
-                params: { partnerType: "venue", partnerId: venue.id },
-              })
-            }
-          />
-        ) : null}
-        <Button
-          title="Venue business, packages and team"
-          variant="secondary"
-          onPress={() => router.push("/venue-business")}
-        />
-        <Card style={styles.venueCard}>
+        <View style={styles.venueCard}>
           <RemoteImage uri={venueCover(venue)} style={styles.image} />
           <View style={styles.venueBody}>
             <Text variant="heading">{venue.name}</Text>
-            {venueQ.canManage ? <Questions key={venue.id} kind="venue" id={venue.id} manage /> : null}
             <Text variant="caption">
               {venue.area} · {venue.type}
             </Text>
-            {creditQ.data?.wallet ? (
-              <Notice
-                tone={
-                  creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0
-                    ? "info"
-                    : "warning"
-                }
-              >
-                Commission Credits: ETB {creditQ.data.wallet.balanceEtb.toLocaleString()} (
-                {creditQ.data.wallet.isCreditListed && creditQ.data.wallet.balanceEtb > 0
-                  ? "Listed"
-                  : "Unlisted · Top up in Billing"}
-                )
-              </Notice>
+            {wallet ? (
+              <View style={layout.wrap}>
+                <Badge text={listed ? t("listingLive") : t("creditHidden")} tone={listed ? "success" : "warning"} />
+              </View>
             ) : null}
-            {creditQ.data?.subscriptionLocked ? (
-              <Notice tone="danger">
-                Annual subscription due — renew in Billing to unlock tools &amp; listing.
-              </Notice>
-            ) : null}
-            <View style={styles.buttons}>
-              <Button
-                title={t("editVenue")}
-                icon="create-outline"
-                variant="secondary"
-                compact
-                onPress={() => router.push({ pathname: "/venue-edit", params: { venueId: venue.id } })}
-                style={layout.flex}
-              />
-              <Button
-                title={t("previewVenue")}
-                icon="eye-outline"
-                variant="secondary"
-                compact
-                onPress={() => router.push(`/venue/${venue.id}`)}
-                style={layout.flex}
-              />
-            </View>
           </View>
-        </Card>
+        </View>
 
-        <Section
-          title={t("halls")}
-          right={
-            <Button
-              title={t("addHall")}
-              icon="add"
-              compact
-              variant="ghost"
-              onPress={() => router.push({ pathname: "/hall-edit", params: { venueId: venue.id } })}
+        {creditQ.data?.subscriptionLocked ? <Notice tone="danger">{t("subscriptionRenewalRequired")}</Notice> : null}
+        {wallet && !listed ? <Notice tone="warning">{t("creditHiddenNotice")}</Notice> : null}
+
+        <RowGroup title={t("manageTitle")}>
+          <ListRow icon="create-outline" title={t("editVenue")} onPress={() => router.push({ pathname: "/venue-edit", params: { venueId: venue.id } })} />
+          <ListRow icon="eye-outline" title={t("previewVenue")} onPress={() => router.push(`/venue/${venue.id}`)} />
+          {venueQ.canManage ? (
+            <ListRow
+              icon="card-outline"
+              title={t("billingAndCredits")}
+              value={wallet ? etb(wallet.balanceEtb) : undefined}
+              onPress={() => router.push({ pathname: "/partner-finance", params: { partnerType: "venue", partnerId: venue.id } })}
             />
-          }
-        >
-          {detailQ.isPending ? (
-            <LoadingView />
-          ) : halls.length === 0 ? (
-            <EmptyState
-              icon="business-outline"
-              title={t("noHalls")}
-              body={t("noHallsBody")}
-              actionLabel={t("addHall")}
-              onAction={() => router.push({ pathname: "/hall-edit", params: { venueId: venue.id } })}
+          ) : null}
+          <ListRow icon="briefcase-outline" title={t("venueWorkspace")} onPress={() => router.push("/venue-business")} />
+          {venueQ.canManage ? (
+            <ListRow
+              icon="help-circle-outline"
+              title={t("customerQuestions")}
+              subtitle={t("customerQuestionsHint")}
+              onPress={() => router.push({ pathname: "/faq", params: { kind: "venue", id: venue.id } })}
             />
-          ) : (
-            halls.map((h) => (
-              <Card
+          ) : null}
+        </RowGroup>
+
+        {detailQ.isPending ? (
+          <LoadingView />
+        ) : halls.length === 0 ? (
+          <EmptyState icon="business-outline" title={t("noHalls")} body={t("noHallsBody")} actionLabel={t("addHall")} onAction={() => goHall()} />
+        ) : (
+          <RowGroup title={t("halls")}>
+            {halls.map((h) => (
+              <ListRow
                 key={h.id}
-                style={styles.hallRow}
-                onPress={() =>
-                  router.push({ pathname: "/hall-edit", params: { venueId: venue.id, hallId: h.id } })
-                }
-                accessibilityLabel={`${t("editHall")}: ${h.name}`}
-              >
-                <Icon name={SETTING_ICON[h.setting]} size={22} color={colors.teal} />
-                <View style={layout.flex}>
-                  <Text variant="label">{h.name}</Text>
-                  <Text variant="caption">
-                    {t("guestsCount", { n: h.capacity })} · {t(`setting_${h.setting}`)}
-                  </Text>
-                </View>
-                <Icon name="chevron-forward" size={18} color={colors.muted} />
-              </Card>
-            ))
-          )}
-        </Section>
+                icon={SETTING_ICON[h.setting]}
+                title={h.name}
+                subtitle={`${t("guestsCount", { n: h.capacity })} · ${t(`setting_${h.setting}`)}`}
+                onPress={() => goHall(h.id)}
+              />
+            ))}
+            <ListRow icon="add" title={t("addHall")} onPress={() => goHall()} />
+          </RowGroup>
+        )}
       </ScrollView>
     </View>
   );
@@ -222,10 +171,7 @@ export default function MyVenue() {
 const styles = StyleSheet.create({
   form: { padding: space.lg, paddingBottom: space.xxl * 2 },
   intro: { marginBottom: space.lg },
-  content: { paddingBottom: space.xxl },
-  venueCard: { marginHorizontal: space.lg, padding: 0, overflow: "hidden" },
-  image: { width: "100%", aspectRatio: 2, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
-  venueBody: { padding: space.lg, gap: 2 },
-  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.md },
-  hallRow: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
+  venueCard: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
+  image: { width: "100%", aspectRatio: 2 },
+  venueBody: { padding: space.lg, gap: space.xs },
 });

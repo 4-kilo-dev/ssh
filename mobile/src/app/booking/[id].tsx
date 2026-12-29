@@ -9,12 +9,12 @@ import { etb } from "@/api/customer";
 import { keys, useBooking, useChats } from "@/api/queries";
 import type { Booking } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
-import { useLocale } from "@/i18n";
+import { isCopyKey, useLocale, type CopyKey } from "@/i18n";
 import { colors, radius, space } from "@/theme";
 import { Button } from "@/ui/Button";
-import { Chip } from "@/ui/Chip";
 import { Field } from "@/ui/Field";
-import { Card, InfoRow, Notice, layout } from "@/ui/Layout";
+import { Notice, layout } from "@/ui/Layout";
+import { Badge, DetailHeader, KeyValue, ListRow, Paragraph, RowGroup, SectionTitle, StatusBadge, label, work } from "@/ui/Work";
 import { RemoteImage } from "@/ui/Remote";
 import { ErrorView, LoadingView, useErrorMessage } from "@/ui/States";
 import { StatusPill } from "@/ui/StatusPill";
@@ -24,7 +24,7 @@ import { venueCover } from "@/utils/images";
 import { callPhone } from "@/utils/links";
 import { formatPhone } from "@/utils/phone";
 
-/** Booking details. Shared by customers and venue managers (Confirm Paid, direct transfer reporting & dispute). */
+/** Booking details for customers and the venue side (confirm, transfer reporting and checks, disputes). */
 export default function BookingScreen() {
   const { id, created } = useLocalSearchParams<{ id: string; created?: string }>();
   const { t, locale } = useLocale();
@@ -79,7 +79,7 @@ export default function BookingScreen() {
       const parsedSent = Number(amountSent || info?.booking?.depositRemainingEtb || parsedTotal);
       const accts = info?.settlement?.receivingAccounts?.accounts ?? [];
       const chosen = accts.find((a) => a.id === destination);
-      if (!chosen) throw Error("Choose the receiving account.");
+      if (!chosen) throw Error(t("bdNeedAccount"));
       if (
         !Number.isSafeInteger(parsedTotal) ||
         parsedTotal < (info?.settlement.priceFloor?.minAgreedTotalEtb ?? 1) ||
@@ -87,8 +87,8 @@ export default function BookingScreen() {
         parsedSent <= 0 ||
         parsedSent > parsedTotal - (info?.booking?.amountPaidEtb ?? 0)
       )
-        throw Error("Check the agreed price and remaining balance.");
-      if (!receipt.data) throw Error("Attach a receipt to submit this transfer.");
+        throw Error(t("bdCheckAmounts"));
+      if (!receipt.data) throw Error(t("bdNeedReceipt"));
       await paymentApi.checkoutHold({ partnerType: "venue", bookingId: id });
       return paymentApi.submit({
         purpose: (info?.booking?.amountPaidEtb ?? 0) > 0 ? "booking_balance" : "booking_deposit",
@@ -107,7 +107,7 @@ export default function BookingScreen() {
       receipt.reset();
       queryClient.invalidateQueries({ queryKey: ["checkout-info", id] });
       queryClient.invalidateQueries({ queryKey: keys.booking(id) });
-      Alert.alert("Receipt submitted for venue verification.");
+      Alert.alert(t("bdReceiptSent"));
     },
     onError: (err) => Alert.alert(errorMessage(err)),
   });
@@ -118,7 +118,7 @@ export default function BookingScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["checkout-info", id] });
       queryClient.invalidateQueries({ queryKey: keys.booking(id) });
-      Alert.alert("Payment status updated.");
+      Alert.alert(t("bdStatusUpdated"));
     },
     onError: (err) => Alert.alert(errorMessage(err)),
   });
@@ -127,7 +127,7 @@ export default function BookingScreen() {
     mutationFn: (paymentId: string) => paymentApi.dispute(paymentId, reason.trim()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["checkout-info", id] });
-      Alert.alert("Dispute escalated to Yabota Operations.");
+      Alert.alert(t("bdDisputeSent"));
     },
     onError: (err) => Alert.alert(errorMessage(err)),
   });
@@ -140,6 +140,9 @@ export default function BookingScreen() {
   const isManager =
     b.customerId !== account?.id &&
     (account?.role === "venue_manager" || account?.role === "super_admin" || account?.role === "ops_admin");
+  // Admins pass the venue-access check as concierge operators, so they keep the venue actions.
+  const actingForVenue = isManager && (account?.role === "super_admin" || account?.role === "ops_admin");
+  const depositVerified = (b.amountPaidEtb ?? 0) > 0;
   const ended = new Date(b.endTime).getTime() < Date.now();
   const canCancel = b.status !== "cancelled" && !ended;
   const when = formatWhen(b.startTime, b.endTime, locale, (k) => t(`part_${k}`));
@@ -173,207 +176,213 @@ export default function BookingScreen() {
     else router.push({ pathname: "/chat/new", params: { venueId: b.venueId } });
   };
 
+  const payStatus = (st: string) => (isCopyKey(`pstatus_${st}`) ? t(`pstatus_${st}` as CopyKey) : label(st));
+  const minTotal = checkout?.settlement.priceFloor?.minAgreedTotalEtb ?? 1;
+  const missing = !destination ? t("bdNeedAccount") : !receipt.data ? t("bdNeedReceipt") : null;
+
   return (
-    <ScrollView style={layout.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={layout.screen} contentContainerStyle={work.content}>
       {created ? <Notice tone="success">{t("requestSent")}</Notice> : null}
 
-      <Card style={styles.gap}>
+      <View style={work.stack}>
         {b.venue && !isManager ? <RemoteImage uri={venueCover(b.venue)} style={styles.image} /> : null}
-        <StatusPill status={b.status} />
-        <Text variant="title">{isManager ? (b.customer?.name ?? t("customer")) : (b.venue?.name ?? "")}</Text>
-        <Text color={colors.muted}>{explain}</Text>
-        {b.status === "cancelled" && b.cancellationReason ? (
-          <Text variant="caption">
-            {t("reason")}: {b.cancellationReason}
-          </Text>
-        ) : null}
-      </Card>
-
-      <Card>
-        <InfoRow icon="calendar-outline" label={t("when")} value={when} />
-        <InfoRow
-          icon="business-outline"
-          label={t("where")}
-          value={[b.venue?.name, b.hallNames.join(", ")].filter(Boolean).join(" · ")}
+        <DetailHeader
+          title={isManager ? (b.customer?.name ?? t("customer")) : (b.venue?.name ?? "")}
+          subtitle={explain}
+          badges={<StatusPill status={b.status} />}
         />
-        {b.guestCount > 0 ? (
-          <InfoRow icon="people-outline" label={t("guests")} value={t("guestsCount", { n: b.guestCount })} />
-        ) : null}
-        {checkout?.booking ? (
-          <InfoRow
-            icon="cash-outline"
-            label="Payment Progress"
-            value={`Paid ETB ${checkout.booking.amountPaidEtb.toLocaleString()} / Agreed ETB ${checkout.booking.agreedTotalEtb.toLocaleString()}`}
-          />
-        ) : null}
-        {b.notes ? <InfoRow icon="document-text-outline" label={t("notes")} value={b.notes} /> : null}
-        {isManager && b.customer ? (
-          <InfoRow
-            icon="person-outline"
-            label={t("customer")}
-            value={`${b.customer.name}${b.customer.phone ? ` · ${formatPhone(b.customer.phone)}` : ""}`}
-          />
-        ) : null}
-      </Card>
+        {b.status === "cancelled" && b.cancellationReason ? <Notice>{`${t("reason")}: ${b.cancellationReason}`}</Notice> : null}
+      </View>
 
-      <Card style={styles.gap}>
-        <Text variant="heading">Booking charges</Text>
-        {b.packageName ? <Text>Package: {b.packageName}</Text> : null}
-        <Text>Total: {etb(b.subtotalEtb)}</Text>
-        <Text>Deposit required: {etb(b.depositRequiredEtb)}</Text>
-        <Text>Verified payments: {etb(b.amountPaidEtb)}</Text>
-        <Text>Balance: {etb(Math.max(0, (b.subtotalEtb ?? 0) - (b.amountPaidEtb ?? 0)))}</Text>
-        {checkout?.booking?.checkoutHoldExpiresAt &&
-        Date.parse(checkout.booking.checkoutHoldExpiresAt) > Date.now() ? (
-          <Notice>
-            Checkout hold until {new Date(checkout.booking.checkoutHoldExpiresAt).toLocaleString()}
-          </Notice>
+      <RowGroup title={t("details")}>
+        <KeyValue label={t("when")} value={when} />
+        <KeyValue label={t("where")} value={[b.venue?.name, b.hallNames.join(", ")].filter(Boolean).join(" · ")} />
+        {b.guestCount > 0 ? <KeyValue label={t("guests")} value={t("guestsCount", { n: b.guestCount })} /> : null}
+        {checkout?.booking ? (
+          <KeyValue
+            label={t("bdPayment")}
+            value={t("bdPaidOf", { paid: etb(checkout.booking.amountPaidEtb), total: etb(checkout.booking.agreedTotalEtb) })}
+          />
         ) : null}
-        {b.status === "requested" && b.holdExpiresAt && Date.parse(b.holdExpiresAt) > Date.now() ? (
-          <Notice tone="warning">{`Provisional hold expires ${new Date(b.holdExpiresAt).toLocaleString()}. Submit the required deposit reference and await verification.`}</Notice>
+        {isManager && b.customer ? (
+          <KeyValue label={t("customer")} value={`${b.customer.name}${b.customer.phone ? ` · ${formatPhone(b.customer.phone)}` : ""}`} />
         ) : null}
-      </Card>
+      </RowGroup>
+      {b.notes ? (
+        <RowGroup title={t("notes")}>
+          <Paragraph>{b.notes}</Paragraph>
+        </RowGroup>
+      ) : null}
+
+      <RowGroup title={t("bdCharges")}>
+        {b.packageName ? <KeyValue label={t("bdPackage")} value={b.packageName} /> : null}
+        <KeyValue label={t("bdTotal")} value={etb(b.subtotalEtb)} />
+        <KeyValue label={t("bdDeposit")} value={etb(b.depositRequiredEtb)} />
+        <KeyValue label={t("bdPaid")} value={etb(b.amountPaidEtb)} />
+        <KeyValue label={t("bdBalance")} value={etb(Math.max(0, (b.subtotalEtb ?? 0) - (b.amountPaidEtb ?? 0)))} />
+      </RowGroup>
+      {checkout?.booking?.checkoutHoldExpiresAt && Date.parse(checkout.booking.checkoutHoldExpiresAt) > Date.now() ? (
+        <Notice>{t("bdCheckoutHold", { date: new Date(checkout.booking.checkoutHoldExpiresAt).toLocaleString() })}</Notice>
+      ) : null}
+      {b.status === "requested" && b.holdExpiresAt && Date.parse(b.holdExpiresAt) > Date.now() ? (
+        <Notice tone="warning">
+          {t(isManager ? "holdManagerNotice" : "holdCustomerNotice", { date: new Date(b.holdExpiresAt).toLocaleString() })}
+        </Notice>
+      ) : null}
       {checkoutQ.isError ? <ErrorView error={checkoutQ.error} onRetry={checkoutQ.refetch} /> : null}
-      {existingPayments
-        .filter((p) => p.status !== "pending_verification")
-        .map((p) => (
-          <Card key={p.id}>
-            <Text>
-              {etb(p.amountEtb)} · {p.status} · {p.referenceCode}
-            </Text>
-            <Attachment url={p.receiptImageUrl} />
-          </Card>
-        ))}
+
+      {existingPayments.some((p) => p.status !== "pending_verification") ? (
+        <RowGroup title={t("bdPayments")}>
+          {existingPayments
+            .filter((p) => p.status !== "pending_verification")
+            .map((p) => (
+              <View key={p.id}>
+                <ListRow title={etb(p.amountEtb)} subtitle={p.referenceCode} badge={<StatusBadge status={p.status} text={payStatus(p.status)} />} />
+                {p.receiptImageUrl ? (
+                  <View style={styles.attachment}>
+                    <Attachment url={p.receiptImageUrl} />
+                  </View>
+                ) : null}
+              </View>
+            ))}
+        </RowGroup>
+      ) : null}
+
       {pendingPayments.length > 0 ? (
-        <Card style={styles.gap}>
-          <Text variant="heading">Pending Direct Transfers</Text>
+        <RowGroup title={t("bdTransfersToCheck")}>
           {pendingPayments.map((p) => (
             <View key={p.id} style={styles.transferItem}>
-              <Text variant="label">
-                ETB {p.amountEtb.toLocaleString()} ({p.provider.toUpperCase()}) · Ref: {p.referenceCode}
-              </Text>
-              <Attachment url={p.receiptImageUrl} />
-              {isManager ? (
-                <View style={{ gap: 8 }}>
-                  <Field label="Reason if rejecting" value={reason} onChangeText={setReason} />
-                  <View style={layout.row}>
+              <ListRow
+                title={etb(p.amountEtb)}
+                subtitle={`${label(p.provider)} · ${p.referenceCode}`}
+                badge={<StatusBadge status={p.status} text={payStatus(p.status)} />}
+              />
+              <View style={styles.transferBody}>
+                <Attachment url={p.receiptImageUrl} />
+                {isManager ? (
+                  <>
+                    <Field label={t("bdRejectReason")} value={reason} onChangeText={setReason} />
+                    <View style={layout.row}>
+                      <Button
+                        title={t("bdMarkReceived")}
+                        icon="checkmark"
+                        compact
+                        loading={verifyTransfer.isPending}
+                        onPress={() =>
+                          Alert.alert(t("bdMarkReceivedTitle"), etb(p.amountEtb), [
+                            { text: t("cancel"), style: "cancel" },
+                            { text: t("bdMarkReceived"), onPress: () => verifyTransfer.mutate({ paymentId: p.id, action: "approve" }) },
+                          ])
+                        }
+                        style={layout.flex}
+                      />
+                      <Button
+                        title={t("bdReject")}
+                        disabled={!reason.trim()}
+                        compact
+                        variant="danger"
+                        loading={verifyTransfer.isPending}
+                        onPress={() => verifyTransfer.mutate({ paymentId: p.id, action: "reject" })}
+                        style={layout.flex}
+                      />
+                    </View>
+                  </>
+                ) : !p.customerDisputedAt ? (
+                  <>
+                    <Field label={t("bdProblemReason")} value={reason} onChangeText={setReason} />
                     <Button
-                      title="Confirm Paid"
-                      compact
-                      loading={verifyTransfer.isPending}
-                      onPress={() =>
-                        Alert.alert("Confirm funds received?", etb(p.amountEtb), [
-                          { text: "Cancel" },
-                          {
-                            text: "Confirm",
-                            onPress: () => verifyTransfer.mutate({ paymentId: p.id, action: "approve" }),
-                          },
-                        ])
-                      }
-                      style={layout.flex}
-                    />
-                    <Button
-                      title="Reject"
                       disabled={!reason.trim()}
+                      title={t("bdReportProblem")}
                       compact
-                      variant="danger"
-                      loading={verifyTransfer.isPending}
-                      onPress={() => verifyTransfer.mutate({ paymentId: p.id, action: "reject" })}
-                      style={layout.flex}
+                      variant="secondary"
+                      loading={disputeTransfer.isPending}
+                      onPress={() => disputeTransfer.mutate(p.id)}
                     />
-                  </View>
-                </View>
-              ) : !p.customerDisputedAt ? (
-                <>
-                  {" "}
-                  <Field label="Dispute reason" value={reason} onChangeText={setReason} />
-                  <Button
-                    disabled={!reason.trim()}
-                    title="Dispute / Not Confirmed Yet"
-                    compact
-                    variant="secondary"
-                    loading={disputeTransfer.isPending}
-                    onPress={() => disputeTransfer.mutate(p.id)}
-                  />
-                </>
-              ) : (
-                <Text variant="caption" color={colors.warning}>
-                  Escalated to Yabota Operations
-                </Text>
-              )}
+                  </>
+                ) : (
+                  <Badge text={t("bdSentToSupport")} tone="warning" icon="shield-outline" />
+                )}
+              </View>
             </View>
           ))}
-        </Card>
+        </RowGroup>
       ) : null}
 
       {!isManager && payOpen && checkout?.booking ? (
-        <Card style={styles.gap}>
-          <Text variant="heading">Report Direct Transfer</Text>
+        <View style={work.stack}>
+          <SectionTitle>{t("bdReportTransfer")}</SectionTitle>
           {accountsList.length > 0 ? (
-            accountsList.map((a) => (
-              <Text key={a.id} variant="caption">
-                {a.bankName || a.provider.toUpperCase()}: {a.accountNumber} ({a.accountHolderName})
-              </Text>
-            ))
+            <RowGroup title={t("bdPayTo")}>
+              {accountsList.map((a) => (
+                <ListRow
+                  key={a.id}
+                  icon="wallet-outline"
+                  title={a.accountHolderName}
+                  subtitle={`${a.bankName || label(a.provider)} · ${a.accountNumber}`}
+                  badge={destination === a.id ? <Badge text={t("selectedLabel")} tone="success" icon="checkmark" /> : undefined}
+                  onPress={() => selectDestination(a.id)}
+                />
+              ))}
+            </RowGroup>
           ) : (
-            <Notice tone="warning">No receiving accounts listed yet.</Notice>
+            <Notice tone="warning">{t("bdNoAccounts")}</Notice>
           )}
-          <View style={layout.wrap}>
-            {accountsList.map((a) => (
-              <Chip
-                key={a.id}
-                label={a.provider + " · " + a.accountNumber}
-                selected={destination === a.id}
-                onPress={() => selectDestination(a.id)}
-              />
-            ))}
-          </View>
           <Field
-            label={`Total Agreed Price (Min ETB ${(checkout.settlement.priceFloor?.minAgreedTotalEtb ?? 1).toLocaleString()})`}
+            label={t("bdAgreedPrice", { min: etb(minTotal) })}
             value={agreedTotal}
             onChangeText={setAgreedTotal}
             keyboardType="numeric"
             placeholder={String(checkout.booking.agreedTotalEtb)}
           />
           <Field
-            label="Amount Sent Now (ETB)"
+            label={t("bdAmountSent")}
             value={amountSent}
             onChangeText={setAmountSent}
             keyboardType="numeric"
             placeholder={String(checkout.booking.depositRemainingEtb || checkout.booking.agreedTotalEtb)}
           />
-          <Field
-            label="Transaction reference (optional)"
-            value={refCode}
-            onChangeText={setRefCode}
-            placeholder="FT26330... or Telebirr ID"
-          />
+          <Field label={t("bdReference")} value={refCode} onChangeText={setRefCode} placeholder={t("bdReferencePlaceholder")} />
           <Button
-            title={receipt.data ? "Remove receipt" : "Attach receipt (required)"}
+            title={receipt.data ? t("bdRemoveReceipt") : t("bdAttachReceipt")}
+            icon={receipt.data ? "close" : "image-outline"}
             variant="secondary"
             disabled={receipt.isPending}
             onPress={() => (receipt.data ? receipt.reset() : receipt.mutate())}
           />
+          {receipt.data ? <Badge text={t("bdReceiptAttached")} tone="success" icon="checkmark" /> : null}
           {receipt.error ? <Notice tone="danger">{receipt.error.message}</Notice> : null}
           <Button
-            disabled={!destination || receipt.isPending || !receipt.data}
-            title={submitTransfer.isPending ? "Submitting..." : "Submit Transfer Reference"}
+            disabled={Boolean(missing) || receipt.isPending}
+            title={submitTransfer.isPending ? t("bdSubmitting") : t("bdSubmitTransfer")}
             loading={submitTransfer.isPending}
             onPress={() => submitTransfer.mutate()}
           />
-        </Card>
+          {missing ? <Text variant="caption">{missing}</Text> : null}
+        </View>
       ) : null}
 
       <View style={styles.actions}>
         {isManager ? (
           <>
+            {actingForVenue ? <Notice>{t("actingForVenue")}</Notice> : null}
             {b.status === "requested" ? (
-              <Button
-                title={t("confirm")}
-                icon="checkmark"
-                loading={confirm.isPending}
-                onPress={() => confirm.mutate()}
-              />
+              depositVerified ? (
+                <Button title={t("confirmBooking")} icon="checkmark" loading={confirm.isPending} onPress={() => confirm.mutate()} />
+              ) : (
+                // The backend supports "confirmed, unpaid" for venues that collect payment themselves; make it deliberate.
+                <Button
+                  title={t("confirmWithoutDeposit")}
+                  icon="checkmark"
+                  variant="secondary"
+                  loading={confirm.isPending}
+                  onPress={() =>
+                    Alert.alert(t("confirmNoDepositTitle"), t("confirmNoDepositBody"), [
+                      { text: t("cancel"), style: "cancel" },
+                      { text: t("confirmWithoutDeposit"), onPress: () => confirm.mutate() },
+                    ])
+                  }
+                />
+              )
             ) : null}
             {b.customer?.phone ? (
               <Button
@@ -383,53 +392,26 @@ export default function BookingScreen() {
                 onPress={() => callPhone(b.customer!.phone!, t("cannotOpen"))}
               />
             ) : null}
-            {canCancel ? (
-              <Button
-                title={t("decline")}
-                icon="close"
-                variant="danger"
-                loading={cancel.isPending}
-                onPress={askCancel}
-              />
-            ) : null}
+            {canCancel ? <Button title={t("decline")} icon="close" variant="danger" loading={cancel.isPending} onPress={askCancel} /> : null}
           </>
         ) : (
           <>
             {b.status !== "cancelled" && (checkout?.booking?.totalRemainingEtb ?? 1) > 0 ? (
               <Button
                 disabled={!checkout?.booking || checkoutQ.isFetching}
-                title={payOpen ? "Hide Payment Form" : "Proceed to Payment"}
+                title={payOpen ? t("bdHidePayment") : t("bdPayDeposit")}
                 icon="card-outline"
                 onPress={() => {
                   if (!payOpen && checkout?.booking) {
-                    setAgreedTotal(
-                      String(checkout.booking.agreedTotalEtb || checkout.booking.subtotalEtb || ""),
-                    );
-                    setAmountSent(
-                      String(
-                        checkout.booking.depositRemainingEtb || checkout.booking.totalRemainingEtb || "",
-                      ),
-                    );
+                    setAgreedTotal(String(checkout.booking.agreedTotalEtb || checkout.booking.subtotalEtb || ""));
+                    setAmountSent(String(checkout.booking.depositRemainingEtb || checkout.booking.totalRemainingEtb || ""));
                   }
                   setPayOpen((v) => !v);
                 }}
               />
             ) : null}
-            <Button
-              title={t("messageVenue")}
-              icon="chatbubble-outline"
-              variant="secondary"
-              onPress={messageVenue}
-            />
-            {canCancel ? (
-              <Button
-                title={t("cancelBooking")}
-                icon="close"
-                variant="danger"
-                loading={cancel.isPending}
-                onPress={askCancel}
-              />
-            ) : null}
+            <Button title={t("messageVenue")} icon="chatbubble-outline" variant="secondary" onPress={messageVenue} />
+            {canCancel ? <Button title={t("cancelBooking")} icon="close" variant="danger" loading={cancel.isPending} onPress={askCancel} /> : null}
           </>
         )}
       </View>
@@ -438,9 +420,9 @@ export default function BookingScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.lg, gap: space.md, paddingBottom: space.xxl * 2 },
-  gap: { gap: space.sm },
-  image: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.md, marginBottom: space.sm },
-  actions: { gap: space.md, marginTop: space.sm },
-  transferItem: { gap: space.xs, paddingTop: space.xs, borderTopWidth: 1, borderTopColor: colors.line },
+  image: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg },
+  attachment: { paddingHorizontal: space.lg, paddingBottom: space.md },
+  transferItem: { paddingBottom: space.md },
+  transferBody: { paddingHorizontal: space.lg, gap: space.sm },
+  actions: { gap: space.md },
 });

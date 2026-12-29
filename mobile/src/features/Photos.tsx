@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { View, Alert } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,6 +22,7 @@ export function Photos({
   urls: string[];
   onChange?: (urls: string[]) => void;
 }) {
+  const t = useT();
   const client = useQueryClient();
   const vendor = path.endsWith("/media");
   const action = useMutation({
@@ -42,25 +44,25 @@ export function Photos({
   });
   return (
     <Card style={{ gap: 10 }}>
-      <Text variant="heading">Photos</Text>
+      <Text variant="heading">{t("s_photos")}</Text>
       {urls.map((url) => (
         <View key={url} style={layout.row}>
           <Image source={{ uri: absoluteUrl(url) }} style={{ width: 100, height: 76, borderRadius: 8 }} />
           <Button
-            title="Remove"
+            title={t("s_remove")}
             variant="secondary"
             disabled={action.isPending}
             onPress={() =>
-              Alert.alert("Remove photo?", "This removes the photo from the listing.", [
-                { text: "Cancel" },
-                { text: "Remove", style: "destructive", onPress: () => action.mutate(url) },
+              Alert.alert(t("s_remove_photo"), t("s_this_removes_the_photo_from_the_list"), [
+                { text: t("cancel") },
+                { text: t("s_remove"), style: "destructive", onPress: () => action.mutate(url) },
               ])
             }
           />
         </View>
       ))}
       {action.error ? <Notice tone="danger">{action.error.message}</Notice> : null}
-      <Button title="Upload photo" loading={action.isPending} onPress={() => action.mutate(undefined)} />
+      <Button title={t("s_upload_photo")} loading={action.isPending} onPress={() => action.mutate(undefined)} />
     </Card>
   );
 }

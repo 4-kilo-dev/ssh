@@ -103,12 +103,12 @@ export default function Explore() {
       <View style={[layout.padded, { gap: space.sm, marginBottom: space.md }]}>
         <View style={layout.row}><Text style={layout.flex}>{list.length} venues</Text><Button title={expanded ? "Hide filters" : "More filters"} compact variant="secondary" icon="options-outline" onPress={() => setExpanded(!expanded)} /></View>
         {expanded ? <>
-          <Text variant="label">Venue type</Text><View style={layout.wrap}><Chip label="All types" selected={!type} onPress={() => setType(null)} />{types.map((v) => <Chip key={v} label={v} selected={type === v} onPress={() => setType(v)} />)}</View>
-          <Text variant="label">Amenities</Text><View style={layout.wrap}><Chip label="Any amenity" selected={!amenity} onPress={() => setAmenity(null)} />{amenities.map((v) => <Chip key={v} label={v} selected={amenity === v} onPress={() => setAmenity(v)} />)}</View>
-          <View style={layout.row}><View style={layout.flex}><Field label="Min price (ETB)" value={minimum} onChangeText={(v) => setMinimum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View><View style={layout.flex}><Field label="Max price (ETB)" value={maximum} onChangeText={(v) => setMaximum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View></View>
-          <Text variant="caption">Prices are advertised starting rates; final prices depend on the hall, package and guests. Check dates on the venue profile.</Text>
-          <Text variant="label">Sort</Text><View style={layout.wrap}>{[["recommended", "Recommended"], ["price_asc", "Lowest price"], ["price_desc", "Highest price"], ["capacity", "Largest capacity"], ["newest", "Newest"]].map(([value, label]) => <Chip key={value} label={label} selected={sort === value} onPress={() => setSort(value)} />)}</View>
-          <Button title="Clear filters" compact variant="ghost" onPress={clear} />
+          <Text variant="label">{t("s_venue_type")}</Text><View style={layout.wrap}><Chip label={t("s_all_types")} selected={!type} onPress={() => setType(null)} />{types.map((v) => <Chip key={v} label={v} selected={type === v} onPress={() => setType(v)} />)}</View>
+          <Text variant="label">{t("amenities")}</Text><View style={layout.wrap}><Chip label={t("s_any_amenity")} selected={!amenity} onPress={() => setAmenity(null)} />{amenities.map((v) => <Chip key={v} label={v} selected={amenity === v} onPress={() => setAmenity(v)} />)}</View>
+          <View style={layout.row}><View style={layout.flex}><Field label={t("s_min_price_etb")} value={minimum} onChangeText={(v) => setMinimum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View><View style={layout.flex}><Field label={t("s_max_price_etb")} value={maximum} onChangeText={(v) => setMaximum(v.replace(/\D/g, ""))} keyboardType="number-pad" /></View></View>
+          <Text variant="caption">{t("s_prices_are_advertised_starting_rates")}</Text>
+          <Text variant="label">{t("s_sort")}</Text><View style={layout.wrap}>{[["recommended", "Recommended"], ["price_asc", "Lowest price"], ["price_desc", "Highest price"], ["capacity", "Largest capacity"], ["newest", "Newest"]].map(([value, label]) => <Chip key={value} label={label} selected={sort === value} onPress={() => setSort(value)} />)}</View>
+          <Button title={t("s_clear_filters")} compact variant="ghost" onPress={clear} />
         </> : null}
       </View>
     </View>
@@ -148,7 +148,7 @@ export default function Explore() {
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.teal} />}
           ListEmptyComponent={
-            <EmptyState icon="search-outline" title={t("noVenues")} body={t("noVenuesBody")} actionLabel="Clear filters" onAction={clear} />
+            <EmptyState icon="search-outline" title={t("noVenues")} body={t("noVenuesBody")} actionLabel={t("s_clear_filters")} onAction={clear} />
           }
         />
       )}

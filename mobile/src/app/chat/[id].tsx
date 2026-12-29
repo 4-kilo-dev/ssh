@@ -59,7 +59,7 @@ export default function ChatScreen() {
           ? "Accept request?"
           : "Decline request?",
       lock ? "The venue will be marked unavailable on this date." : "The customer will be notified.",
-      [{ text: "Cancel" }, { text: "Confirm", onPress: () => decide.mutate({ decision, lock }) }],
+      [{ text: t("cancel") }, { text: t("confirm"), onPress: () => decide.mutate({ decision, lock }) }],
     );
   }
   const [moderationWarning, setModerationWarning] = useState<string | null>(null);
@@ -78,10 +78,10 @@ export default function ChatScreen() {
 
   const onSend = async (content: string, faqId?: string) => {
     try {
-      if (upload.isPending) throw Error("Wait for the upload to finish.");
-      if (price && (!Number.isSafeInteger(+price) || +price <= 0)) throw Error("Check the quoted price.");
+      if (upload.isPending) throw Error(t("s_wait_for_the_upload_to_finish"));
+      if (price && (!Number.isSafeInteger(+price) || +price <= 0)) throw Error(t("s_check_the_quoted_price"));
       if (deposit && (!Number.isSafeInteger(+deposit) || +deposit < 0 || +deposit > +price))
-        throw Error("Check the deposit amount.");
+        throw Error(t("s_check_the_deposit_amount"));
       const message = await chatApi.send(id, content, {
         faqId,
         quotedTotalEtb: price ? +price : undefined,
@@ -140,7 +140,7 @@ export default function ChatScreen() {
             <>
               {conversation.bookingDecision !== "declined" ? (
                 <Button
-                  title="Choose hall and date"
+                  title={t("s_choose_hall_and_date")}
                   onPress={() =>
                     router.push({
                       pathname: "/book",
@@ -167,16 +167,16 @@ export default function ChatScreen() {
             <>
               {conversation.bookingDecision === "pending" ? (
                 <>
-                  <Button title="Accept" disabled={decide.isPending} onPress={() => confirm("accepted")} />
+                  <Button title={t("s_accept")} disabled={decide.isPending} onPress={() => confirm("accepted")} />
                   <Button
-                    title="Decline"
+                    title={t("decline")}
                     variant="secondary"
                     disabled={decide.isPending}
                     onPress={() => confirm("declined")}
                   />
                   {conversation.eventDate ? (
                     <Button
-                      title="Decline and block date"
+                      title={t("s_decline_and_block_date")}
                       variant="danger"
                       disabled={decide.isPending}
                       onPress={() => confirm("declined", true)}
@@ -184,8 +184,8 @@ export default function ChatScreen() {
                   ) : null}
                 </>
               ) : null}
-              <Field label="Quote (ETB)" keyboardType="number-pad" value={price} onChangeText={total} />
-              <Field label="Deposit (ETB)" keyboardType="number-pad" value={deposit} onChangeText={part} />
+              <Field label={t("s_quote_etb")} keyboardType="number-pad" value={price} onChangeText={total} />
+              <Field label={t("s_deposit_etb")} keyboardType="number-pad" value={deposit} onChangeText={part} />
             </>
           ) : null}
           <Button
@@ -196,7 +196,7 @@ export default function ChatScreen() {
           />
         </ScrollView>
       ) : null}
-      {socket.otherPartyTyping ? <Text variant="caption">Typing…</Text> : null}
+      {socket.otherPartyTyping ? <Text variant="caption">{t("s_typing")}</Text> : null}
       <ChatThread
         onTyping={socket.sendTyping}
         messages={messages}

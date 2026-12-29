@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { View } from "react-native";
 import { useRouter, type Href } from "expo-router";
@@ -33,6 +34,7 @@ const trustBadges = (p: { verified: boolean; boostStatus: string }) => (
 
 /** Venues and vendors in one place, with status filters and search. */
 export function PartnersList({ initialView = "venues", initialFilter }: { initialView?: PartnerView; initialFilter?: string }) {
+  const t = useT();
   const venues = useAdminVenues();
   const vendors = useAdminVendors();
   const open = useOpenDetail();
@@ -54,8 +56,8 @@ export function PartnersList({ initialView = "venues", initialFilter }: { initia
         value={view}
         onChange={setView}
         options={[
-          { key: "venues", label: "Venues", count: venueData.length },
-          { key: "vendors", label: "Vendors", count: vendorData.length },
+          { key: "venues", label: t("s_venues"), count: venueData.length },
+          { key: "vendors", label: t("tabVendors"), count: vendorData.length },
         ]}
       />
       <SearchBar value={search} onChange={setSearch} placeholder={view === "venues" ? "Venue name or area" : "Vendor name, category or area"} />
@@ -65,10 +67,10 @@ export function PartnersList({ initialView = "venues", initialFilter }: { initia
             value={venueFilter}
             onChange={setVenueFilter}
             options={[
-              { key: "all", label: "All" },
-              { key: "published", label: "Live", count: venueCount("published") },
-              { key: "draft", label: "Draft", count: venueCount("draft") },
-              { key: "archived", label: "Archived", count: venueCount("archived") },
+              { key: "all", label: t("allCategories") },
+              { key: "published", label: t("v_published"), count: venueCount("published") },
+              { key: "draft", label: t("v_draft"), count: venueCount("draft") },
+              { key: "archived", label: t("v_archived"), count: venueCount("archived") },
             ]}
           />
           {venues.isPending ? null : shownVenues.length ? (
@@ -89,7 +91,7 @@ export function PartnersList({ initialView = "venues", initialFilter }: { initia
               ))}
             </RowGroup>
           ) : (
-            <NothingHere text="No matching venues" />
+            <NothingHere text={t("s_no_matching_venues")} />
           )}
         </>
       ) : (
@@ -98,11 +100,11 @@ export function PartnersList({ initialView = "venues", initialFilter }: { initia
             value={vendorFilter}
             onChange={setVendorFilter}
             options={[
-              { key: "all", label: "All" },
-              { key: "pending", label: "To review", count: vendorCount("pending") },
-              { key: "needs_changes", label: "Needs changes", count: vendorCount("needs_changes") },
-              { key: "approved", label: "Approved", count: vendorCount("approved") },
-              { key: "rejected", label: "Rejected", count: vendorCount("rejected") },
+              { key: "all", label: t("allCategories") },
+              { key: "pending", label: t("s_to_review"), count: vendorCount("pending") },
+              { key: "needs_changes", label: t("s_needs_changes"), count: vendorCount("needs_changes") },
+              { key: "approved", label: t("v_approved"), count: vendorCount("approved") },
+              { key: "rejected", label: t("pstatus_rejected"), count: vendorCount("rejected") },
             ]}
           />
           {vendors.isPending ? null : shownVendors.length ? (
@@ -127,7 +129,7 @@ export function PartnersList({ initialView = "venues", initialFilter }: { initia
               ))}
             </RowGroup>
           ) : (
-            <NothingHere text="No matching vendors" />
+            <NothingHere text={t("s_no_matching_vendors")} />
           )}
         </>
       )}
@@ -138,6 +140,7 @@ export function PartnersList({ initialView = "venues", initialFilter }: { initia
 /* ---------------- Venue detail ---------------- */
 
 export function VenueDetail({ id }: { id: string }) {
+  const t = useT();
   const list = useAdminVenues();
   const venue = list.data?.find((v) => v.id === id);
   const router = useRouter();
@@ -146,12 +149,12 @@ export function VenueDetail({ id }: { id: string }) {
   const action = useAdminAction();
   return (
     <AdminPage
-      title="Venue"
+      title={t("pt_venue")}
       query={list}
       footer={
         venue && canEdit ? (
           <Button
-            title="Open venue workspace"
+            title={t("s_open_venue_workspace")}
             icon="business-outline"
             style={layout.flex}
             onPress={() => router.push(`/venue-business?venueId=${encodeURIComponent(venue.id)}` as Href)}
@@ -159,12 +162,13 @@ export function VenueDetail({ id }: { id: string }) {
         ) : undefined
       }
     >
-      {!venue ? <Notice tone="warning">This venue is no longer in the list.</Notice> : <VenueBody key={`${venue.id}:${venue.listingStatus}:${venue.managementMode}:${venue.verified}:${venue.boostStatus}`} venue={venue} canEdit={canEdit} action={action} />}
+      {!venue ? <Notice tone="warning">{t("s_this_venue_is_no_longer_in_the_list")}</Notice> : <VenueBody key={`${venue.id}:${venue.listingStatus}:${venue.managementMode}:${venue.verified}:${venue.boostStatus}`} venue={venue} canEdit={canEdit} action={action} />}
     </AdminPage>
   );
 }
 
 function VenueBody({ venue, canEdit, action }: { venue: AdminVenue; canEdit: boolean; action: Action }) {
+  const t = useT();
   const superAdmin = useSuperAdmin();
   const [mode, setMode] = useState(venue.managementMode);
   const [listing, setListing] = useState(venue.listingStatus);
@@ -189,20 +193,20 @@ function VenueBody({ venue, canEdit, action }: { venue: AdminVenue; canEdit: boo
         }
       />
       {action.feedback}
-      <RowGroup title="Pricing">
-        <KeyValue label="Starting price" value={etb(venue.startingPriceEtb)} />
-        <KeyValue label="Deposit" value={venue.depositType === "percentage" ? `${venue.depositValue}%` : etb(venue.depositValue)} />
-        <KeyValue label="Management" value={MODE_NAME[venue.managementMode]} />
+      <RowGroup title={t("s_pricing")}>
+        <KeyValue label={t("s_starting_price")} value={etb(venue.startingPriceEtb)} />
+        <KeyValue label={t("s_deposit")} value={venue.depositType === "percentage" ? `${venue.depositValue}%` : etb(venue.depositValue)} />
+        <KeyValue label={t("s_management")} value={MODE_NAME[venue.managementMode]} />
       </RowGroup>
 
       {canEdit ? (
         <>
           <View style={work.stack}>
             <SectionTitle>Listing</SectionTitle>
-            <Choices label="Management" value={mode} values={["concierge_managed", "co_managed", "self_managed"] as const} onChange={setMode} format={(m) => MODE_NAME[m]} />
-            <Choices label="Visibility" value={listing} values={["draft", "published", "archived"] as const} onChange={setListing} format={(s) => (s === "published" ? "Live" : human(s))} />
+            <Choices label={t("s_management")} value={mode} values={["concierge_managed", "co_managed", "self_managed"] as const} onChange={setMode} format={(m) => MODE_NAME[m]} />
+            <Choices label={t("s_visibility")} value={listing} values={["draft", "published", "archived"] as const} onChange={setListing} format={(s) => (s === "published" ? "Live" : human(s))} />
             <Button
-              title="Save listing"
+              title={t("s_save_listing")}
               variant="secondary"
               disabled={action.busy || (mode === venue.managementMode && listing === venue.listingStatus)}
               onPress={() =>
@@ -215,22 +219,22 @@ function VenueBody({ venue, canEdit, action }: { venue: AdminVenue; canEdit: boo
 
           <View style={work.stack}>
             <SectionTitle>Settlement</SectionTitle>
-            <Choices label="Who collects payments" value={settlement} values={["default", "platform_collected", "direct_to_venue", "gateway_split"] as const} onChange={setSettlement} format={(s) => (s === "default" ? "Platform default" : human(s))} />
-            <Choices label="Commission" value={commission} values={["default", "percentage", "fixed"] as const} onChange={setCommission} format={(s) => (s === "default" ? "Platform default" : human(s))} />
+            <Choices label={t("s_who_collects_payments")} value={settlement} values={["default", "platform_collected", "direct_to_venue", "gateway_split"] as const} onChange={setSettlement} format={(s) => (s === "default" ? "Platform default" : human(s))} />
+            <Choices label={t("opsCommission")} value={commission} values={["default", "percentage", "fixed"] as const} onChange={setCommission} format={(s) => (s === "default" ? "Platform default" : human(s))} />
             <Field
               label={commission === "fixed" ? "Commission (ETB)" : "Commission (%)"}
               value={value}
               onChangeText={setValue}
               keyboardType="number-pad"
-              hint="Leave empty to use the platform default"
+              hint={t("s_leave_empty_to_use_the_platform_defa")}
               error={commissionValid ? null : "Enter a whole number (0–100 for a percentage)"}
             />
             <Button
-              title="Save settlement"
+              title={t("s_save_settlement")}
               variant="secondary"
               disabled={action.busy || !commissionValid}
               onPress={() =>
-                action.confirm("Update venue settlement?", `Apply these settlement and commission settings to ${venue.name}.`, () =>
+                action.confirm("Update venue settlement?", t("settlementConfirmBody", { name: venue.name }), () =>
                   adminApi.updateVenue(venue.id, {
                     settlementMode: settlement === "default" ? null : settlement,
                     commissionTypeOverride: commission === "default" ? null : commission,
@@ -244,18 +248,18 @@ function VenueBody({ venue, canEdit, action }: { venue: AdminVenue; canEdit: boo
           <View style={work.stack}>
             <SectionTitle>Payout accounts</SectionTitle>
             {accounts.isPending ? (
-              <NothingHere text="Loading payout accounts…" />
+              <NothingHere text={t("s_loading_payout_accounts")} />
             ) : accounts.isError ? (
-              <Button title="Retry payout accounts" variant="secondary" onPress={() => void accounts.refetch()} />
+              <Button title={t("s_retry_payout_accounts")} variant="secondary" onPress={() => void accounts.refetch()} />
             ) : accounts.data?.length ? (
               accounts.data.map((item) => <PayoutAccountReview key={`${item.id}:${item.verified}`} venueId={venue.id} item={item} action={action} />)
             ) : (
-              <Notice>No payout accounts yet. The venue owner adds one in the workspace.</Notice>
+              <Notice>{t("s_no_payout_accounts_yet_the_venue_own")}</Notice>
             )}
           </View>
         </>
       ) : (
-        <Notice>This self-managed venue is handled by its own staff and Super Admin.</Notice>
+        <Notice>{t("s_this_self_managed_venue_is_handled_b")}</Notice>
       )}
 
       {superAdmin ? (
@@ -269,13 +273,13 @@ function VenueBody({ venue, canEdit, action }: { venue: AdminVenue; canEdit: boo
             onPress={() =>
               action.confirm(
                 venue.verified ? "Remove verified badge?" : "Give verified badge?",
-                venue.verified ? `Remove verification from ${venue.name}.` : `Confirm ${venue.name} has finished verification.`,
+                t(venue.verified ? "unverifyBody" : "verifyBody", { name: venue.name }),
                 () => adminApi.verifyPartner("venues", venue.id, !venue.verified)
               )
             }
           />
           {venue.boostStatus !== "boosted" ? (
-            <Field label="Boost length (days)" value={duration} onChangeText={setDuration} keyboardType="number-pad" />
+            <Field label={t("s_boost_length_days")} value={duration} onChangeText={setDuration} keyboardType="number-pad" />
           ) : null}
           <Button
             title={venue.boostStatus === "boosted" ? "Remove boost" : "Boost venue"}
@@ -285,7 +289,7 @@ function VenueBody({ venue, canEdit, action }: { venue: AdminVenue; canEdit: boo
             onPress={() =>
               action.confirm(
                 venue.boostStatus === "boosted" ? "Remove boost?" : "Boost venue?",
-                venue.boostStatus === "boosted" ? `Remove the boost for ${venue.name}.` : `Boost ${venue.name} for ${duration} days.`,
+                venue.boostStatus === "boosted" ? t("unboostBody", { name: venue.name }) : t("boostBody", { name: venue.name, days: duration }),
                 () => adminApi.boostPartner("venues", venue.id, venue.boostStatus !== "boosted", Number(duration))
               )
             }
@@ -297,6 +301,7 @@ function VenueBody({ venue, canEdit, action }: { venue: AdminVenue; canEdit: boo
 }
 
 function PayoutAccountReview({ venueId, item, action }: { venueId: string; item: PayoutAccount; action: Action }) {
+  const t = useT();
   const [provider, setProvider] = useState(item.gatewayProvider ?? "");
   const [subaccount, setSubaccount] = useState(item.gatewaySubaccountId ?? "");
   const [editing, setEditing] = useState(false);
@@ -325,14 +330,14 @@ function PayoutAccountReview({ venueId, item, action }: { venueId: string; item:
             )
           }
         />
-        <Button title="Gateway mapping" compact variant="secondary" style={layout.flex} onPress={() => setEditing(!editing)} />
+        <Button title={t("s_gateway_mapping")} compact variant="secondary" style={layout.flex} onPress={() => setEditing(!editing)} />
       </View>
       {editing ? (
         <>
-          <Field label="Gateway provider" value={provider} onChangeText={setProvider} autoCapitalize="none" />
-          <Field label="Gateway subaccount ID" value={subaccount} onChangeText={setSubaccount} autoCapitalize="none" hint="Fill both, or leave both empty" />
+          <Field label={t("s_gateway_provider")} value={provider} onChangeText={setProvider} autoCapitalize="none" />
+          <Field label={t("s_gateway_subaccount_id")} value={subaccount} onChangeText={setSubaccount} autoCapitalize="none" hint={t("s_fill_both_or_leave_both_empty")} />
           <Button
-            title="Save gateway mapping"
+            title={t("s_save_gateway_mapping")}
             variant="secondary"
             disabled={action.busy || Boolean(provider.trim()) !== Boolean(subaccount.trim())}
             onPress={() =>
@@ -350,13 +355,14 @@ function PayoutAccountReview({ venueId, item, action }: { venueId: string; item:
 /* ---------------- Vendor detail ---------------- */
 
 export function VendorDetail({ id }: { id: string }) {
+  const t = useT();
   const list = useAdminVendors();
   const vendor = list.data?.find((v) => v.id === id);
   const action = useAdminAction();
   return (
-    <AdminPage title="Vendor" query={list}>
+    <AdminPage title={t("role_vendor")} query={list}>
       {!vendor ? (
-        <Notice tone="warning">This vendor is no longer in the list.</Notice>
+        <Notice tone="warning">{t("s_this_vendor_is_no_longer_in_the_list")}</Notice>
       ) : (
         <VendorBody key={`${vendor.id}:${vendor.status}:${vendor.applicationStatus}:${vendor.verified}:${vendor.boostStatus}`} vendor={vendor} action={action} />
       )}
@@ -365,6 +371,7 @@ export function VendorDetail({ id }: { id: string }) {
 }
 
 function VendorBody({ vendor, action }: { vendor: AdminVendor; action: Action }) {
+  const t = useT();
   const superAdmin = useSuperAdmin();
   const [duration, setDuration] = useState("30");
   const review = (status: AdminVendor["applicationStatus"], note: string) =>
@@ -389,19 +396,19 @@ function VendorBody({ vendor, action }: { vendor: AdminVendor; action: Action })
         }
       />
       {action.feedback}
-      {vendor.reviewNote ? <Notice tone="warning">{`Last review note: ${vendor.reviewNote}`}</Notice> : null}
-      <RowGroup title="Business">
-        <KeyValue label="Starting price" value={vendor.startingPriceEtb == null ? "Not given" : etb(vendor.startingPriceEtb)} />
-        <KeyValue label="Phone" value={vendor.phone ? formatPhone(vendor.phone) : "—"} />
-        <KeyValue label="Email" value={vendor.email ?? "—"} />
+      {vendor.reviewNote ? <Notice tone="warning">{t("lastReviewNote", { note: vendor.reviewNote })}</Notice> : null}
+      <RowGroup title={t("s_business")}>
+        <KeyValue label={t("s_starting_price")} value={vendor.startingPriceEtb == null ? "Not given" : etb(vendor.startingPriceEtb)} />
+        <KeyValue label={t("s_phone")} value={vendor.phone ? formatPhone(vendor.phone) : "—"} />
+        <KeyValue label={t("s_email")} value={vendor.email ?? "—"} />
       </RowGroup>
       {vendor.description ? (
-        <RowGroup title="About">
+        <RowGroup title={t("about")}>
           <Paragraph>{vendor.description}</Paragraph>
         </RowGroup>
       ) : null}
       {vendor.services.length ? (
-        <RowGroup title="Services">
+        <RowGroup title={t("s_services")}>
           {vendor.services.map((s) => (
             <ListRow key={s} icon="checkmark" title={s} />
           ))}
@@ -411,11 +418,11 @@ function VendorBody({ vendor, action }: { vendor: AdminVendor; action: Action })
       <View style={work.stack}>
         <SectionTitle>Application</SectionTitle>
         {vendor.applicationStatus !== "approved" ? (
-          <Button title="Approve application" icon="checkmark" disabled={action.busy} onPress={() => review("approved", vendor.reviewNote ?? "")} />
+          <Button title={t("s_approve_application")} icon="checkmark" disabled={action.busy} onPress={() => review("approved", vendor.reviewNote ?? "")} />
         ) : null}
-        <ReasonAction title="Ask for changes" fieldLabel="What should the vendor change?" busy={action.busy} initial={vendor.reviewNote ?? ""} onSubmit={(note) => review("needs_changes", note)} />
+        <ReasonAction title={t("s_ask_for_changes")} fieldLabel={t("s_what_should_the_vendor_change")} busy={action.busy} initial={vendor.reviewNote ?? ""} onSubmit={(note) => review("needs_changes", note)} />
         {vendor.applicationStatus !== "rejected" ? (
-          <ReasonAction title="Reject application" fieldLabel="Reason (sent to the vendor)" danger busy={action.busy} onSubmit={(note) => review("rejected", note)} />
+          <ReasonAction title={t("s_reject_application")} fieldLabel={t("s_reason_sent_to_the_vendor")} danger busy={action.busy} onSubmit={(note) => review("rejected", note)} />
         ) : null}
         {vendor.applicationStatus === "approved" ? (
           <Button
@@ -442,13 +449,13 @@ function VendorBody({ vendor, action }: { vendor: AdminVendor; action: Action })
             onPress={() =>
               action.confirm(
                 vendor.verified ? "Remove verified badge?" : "Give verified badge?",
-                vendor.verified ? `Remove verification from ${vendor.name}.` : `Confirm ${vendor.name} has finished verification.`,
+                t(vendor.verified ? "unverifyBody" : "verifyBody", { name: vendor.name }),
                 () => adminApi.verifyPartner("vendors", vendor.id, !vendor.verified)
               )
             }
           />
           {vendor.boostStatus !== "boosted" ? (
-            <Field label="Boost length (days)" value={duration} onChangeText={setDuration} keyboardType="number-pad" />
+            <Field label={t("s_boost_length_days")} value={duration} onChangeText={setDuration} keyboardType="number-pad" />
           ) : null}
           <Button
             title={vendor.boostStatus === "boosted" ? "Remove boost" : "Boost vendor"}
@@ -458,7 +465,7 @@ function VendorBody({ vendor, action }: { vendor: AdminVendor; action: Action })
             onPress={() =>
               action.confirm(
                 vendor.boostStatus === "boosted" ? "Remove boost?" : "Boost vendor?",
-                vendor.boostStatus === "boosted" ? `Remove the boost for ${vendor.name}.` : `Boost ${vendor.name} for ${duration} days.`,
+                vendor.boostStatus === "boosted" ? t("unboostBody", { name: vendor.name }) : t("boostBody", { name: vendor.name, days: duration }),
                 () => adminApi.boostPartner("vendors", vendor.id, vendor.boostStatus !== "boosted", Number(duration))
               )
             }

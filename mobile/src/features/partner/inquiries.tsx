@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -26,6 +27,7 @@ const received = (iso: string) => new Date(iso).toLocaleDateString(undefined, { 
 
 /** Inquiry list with status filters. New ones come first by default. */
 export function InquiriesList({ vendorId, showVendor }: { vendorId?: string; showVendor?: boolean }) {
+  const t = useT();
   const router = useRouter();
   const query = usePartnerInquiries(vendorId);
   const [filter, setFilter] = useState<Filter>("new");
@@ -39,11 +41,11 @@ export function InquiriesList({ vendorId, showVendor }: { vendorId?: string; sho
         value={filter}
         onChange={setFilter}
         options={[
-          { key: "new", label: "New", count: count("new") },
-          { key: "responded", label: "Replied", count: count("responded") },
-          { key: "confirmed", label: "Booked", count: count("confirmed") },
-          { key: "declined", label: "Declined", count: count("declined") },
-          { key: "all", label: "All", count: data.length },
+          { key: "new", label: t("seg_new"), count: count("new") },
+          { key: "responded", label: t("v_responded"), count: count("responded") },
+          { key: "confirmed", label: t("booked"), count: count("confirmed") },
+          { key: "declined", label: t("v_declined"), count: count("declined") },
+          { key: "all", label: t("allCategories"), count: data.length },
         ]}
       />
       <RowGroup>
@@ -72,6 +74,7 @@ export function InquiriesList({ vendorId, showVendor }: { vendorId?: string; sho
 
 /** One inquiry: what the customer asked, then a reply box with the next steps. */
 export function InquiryDetail({ item }: { item: PartnerInquiry }) {
+  const t = useT();
   const { account } = useAuth();
   const router = useRouter();
   const client = useQueryClient();
@@ -91,14 +94,14 @@ export function InquiryDetail({ item }: { item: PartnerInquiry }) {
   });
   const send = (status: Exclude<PartnerInquiry["status"], "new">) => {
     if (status !== "declined" && !response.trim()) {
-      setValidation("Write a reply first.");
+      setValidation(t("s_write_a_reply_first"));
       return;
     }
     setValidation(null);
     if (status === "declined") {
-      Alert.alert("Decline this inquiry?", "The customer will be told you can't take it.", [
-        { text: "Keep it", style: "cancel" },
-        { text: "Decline", style: "destructive", onPress: () => update.mutate(status) },
+      Alert.alert(t("s_decline_this_inquiry"), t("s_the_customer_will_be_told_you_can_t"), [
+        { text: t("keepBooking"), style: "cancel" },
+        { text: t("decline"), style: "destructive", onPress: () => update.mutate(status) },
       ]);
     } else {
       update.mutate(status);
@@ -112,16 +115,16 @@ export function InquiryDetail({ item }: { item: PartnerInquiry }) {
         subtitle={`${eventText(item)} · ${item.vendorName}`}
         badges={<StatusBadge status={item.status} text={item.status === "responded" ? "Replied" : item.status === "confirmed" ? "Booked" : undefined} />}
       />
-      <RowGroup title="Their message">
+      <RowGroup title={t("s_their_message")}>
         <Paragraph>{item.detail}</Paragraph>
       </RowGroup>
-      <RowGroup title="Details">
-        <KeyValue label="Received" value={received(item.createdAt)} />
-        <KeyValue label="Status" value={label(item.status === "responded" ? "replied" : item.status === "confirmed" ? "booked" : item.status)} />
-        {item.customerPhone ? <KeyValue label="Phone" value={formatPhone(item.customerPhone)} /> : null}
+      <RowGroup title={t("details")}>
+        <KeyValue label={t("s_received")} value={received(item.createdAt)} />
+        <KeyValue label={t("status")} value={label(item.status === "responded" ? "replied" : item.status === "confirmed" ? "booked" : item.status)} />
+        {item.customerPhone ? <KeyValue label={t("s_phone")} value={formatPhone(item.customerPhone)} /> : null}
       </RowGroup>
       <Button
-        title="Open conversation"
+        title={t("s_open_conversation")}
         icon="chatbubbles-outline"
         onPress={() => router.push({ pathname: "/vendor-inquiry/[id]", params: { id: item.id } })}
       />
@@ -129,7 +132,7 @@ export function InquiryDetail({ item }: { item: PartnerInquiry }) {
         <Button title={`Call ${item.customerName.split(" ")[0]}`} icon="call-outline" variant="secondary" onPress={() => callPhone(item.customerPhone!, "Could not open the phone app.")} />
       ) : null}
       {item.response ? (
-        <RowGroup title="Your last reply">
+        <RowGroup title={t("s_your_last_reply")}>
           <Paragraph>{item.response}</Paragraph>
         </RowGroup>
       ) : null}
@@ -137,13 +140,13 @@ export function InquiryDetail({ item }: { item: PartnerInquiry }) {
       {canRespond ? (
         <View style={work.stack}>
           <SectionTitle>{item.response ? "Update" : "Reply"}</SectionTitle>
-          <Field label="Your reply" value={response} onChangeText={setResponse} multiline maxLength={4000} placeholder="Prices, availability, next steps…" />
+          <Field label={t("s_your_reply")} value={response} onChangeText={setResponse} multiline maxLength={4000} placeholder={t("s_prices_availability_next_steps")} />
           {validation || update.isError ? <Notice tone="danger">{validation ?? errorMessage(update.error)}</Notice> : null}
-          {update.isSuccess ? <Notice tone="success">Sent. The customer has been notified.</Notice> : null}
-          <Button title="Send reply" icon="send" loading={update.isPending && update.variables === "responded"} disabled={update.isPending} onPress={() => send("responded")} />
+          {update.isSuccess ? <Notice tone="success">{t("s_sent_the_customer_has_been_notified")}</Notice> : null}
+          <Button title={t("s_send_reply")} icon="send" loading={update.isPending && update.variables === "responded"} disabled={update.isPending} onPress={() => send("responded")} />
           <View style={layout.row}>
-            <Button title="Mark as booked" icon="checkmark" compact variant="secondary" style={layout.flex} disabled={update.isPending} onPress={() => send("confirmed")} />
-            <Button title="Decline" compact variant="danger" style={layout.flex} disabled={update.isPending} onPress={() => send("declined")} />
+            <Button title={t("s_mark_as_booked")} icon="checkmark" compact variant="secondary" style={layout.flex} disabled={update.isPending} onPress={() => send("confirmed")} />
+            <Button title={t("decline")} compact variant="danger" style={layout.flex} disabled={update.isPending} onPress={() => send("declined")} />
           </View>
         </View>
       ) : null}

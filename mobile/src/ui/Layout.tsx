@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space } from "@/theme";
@@ -146,10 +146,22 @@ export function Notice({
     <View style={[styles.notice, { backgroundColor: map.bg }]}>
       <Icon name={icon ?? map.icon} size={20} color={map.fg} />
       <View style={styles.flex}>
-        {typeof children === "string" ? <Text color={map.fg}>{children}</Text> : children}
+        {noticeBody(children, map.fg)}
       </View>
     </View>
   );
+}
+
+/**
+ * React Native crashes on bare text outside <Text>. Notices are often written as
+ * text mixed with values ("ETB {n} ({status})"), so join plain text into one
+ * <Text> and wrap any loose text that sits next to elements.
+ */
+function noticeBody(children: ReactNode, color: string) {
+  const parts = Children.toArray(children);
+  const isText = (c: unknown): c is string | number => typeof c === "string" || typeof c === "number";
+  if (parts.length > 0 && parts.every(isText)) return <Text color={color}>{parts.join("")}</Text>;
+  return parts.map((c, i) => (isText(c) ? <Text key={`t${i}`} color={color}>{c}</Text> : c));
 }
 
 export const layout = StyleSheet.create({
