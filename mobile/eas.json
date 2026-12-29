@@ -10,13 +10,13 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE-WITH-YOUR-BACKEND-DOMAIN"
+        "EXPO_PUBLIC_API_URL": "https://ssh-iota.vercel.app"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE-WITH-YOUR-BACKEND-DOMAIN"
+        "EXPO_PUBLIC_API_URL": "https://ssh-iota.vercel.app"
       }
     }
   },

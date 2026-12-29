@@ -36,6 +36,12 @@
           "imageWidth": 120
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c62154bb-607f-4895-87ba-ae191b3092cf"
+      }
+    },
+    "owner": "nuelsha"
   }
 }

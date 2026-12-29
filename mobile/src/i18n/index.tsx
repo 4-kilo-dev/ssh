@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import * as SecureStore from "expo-secure-store";
+import { storage as SecureStore } from "@/auth/storage";
 import { en, type CopyKey } from "./en";
 import { am } from "./am";
 

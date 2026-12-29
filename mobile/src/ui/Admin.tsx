@@ -1,47 +1,72 @@
 import { useState, type ReactNode } from "react";
-import { Alert, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { useRouter } from "expo-router";
+import { Alert, StyleSheet, View } from "react-native";
+import { Redirect } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthProvider";
 import { colors, space } from "@/theme";
-import { Card, IconButton, layout, Notice, TabHeader } from "./Layout";
-import { Text } from "./Text";
+import { HOME, sideOf } from "@/utils/roles";
+import { Button } from "./Button";
 import { Chip } from "./Chip";
-import { ErrorView, LoadingView, useErrorMessage } from "./States";
-import type { MetricGroup, MetricValue } from "@/api/admin";
+import { Field } from "./Field";
+import { layout, Notice } from "./Layout";
+import { useErrorMessage } from "./States";
+import { Text } from "./Text";
+import { label } from "./Work";
+import { WorkPage, type QueryState } from "./WorkPage";
 
 export const adminKeys = (key: string, extra?: unknown) => ["admin", key, ...(extra === undefined ? [] : [extra])];
-export const human = (value: string) => value.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()).replace(/Etb\b/gi, "ETB").replace(/Pct\b/gi, "%");
-export const etb = (value: number) => `ETB ${Number(value).toLocaleString()}`;
-export const when = (value?: string | null) => value ? new Date(value).toLocaleString() : "—";
-export function useSuperAdmin() { return useAuth().account?.role === "super_admin"; }
+export const human = label;
+export const when = (value?: string | null) =>
+  value ? new Date(value).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+export function useSuperAdmin() {
+  return useAuth().account?.role === "super_admin";
+}
 
-type QueryState = { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown; isRefetching: boolean };
-export function AdminPage({ title, children, query, home, superOnly }: { title: string; children: ReactNode; query?: QueryState; home?: boolean; superOnly?: boolean }) {
-  const router = useRouter();
-  const superAdmin = useSuperAdmin();
-  return <View style={layout.screen}>
-    <TabHeader title={title} right={home ? <IconButton icon="person-outline" label="My profile" onPress={() => router.push("/me")} /> : <IconButton icon="arrow-back" label="Back to administration" onPress={() => router.canGoBack() ? router.back() : router.replace("/(admin)/admin")} />} />
-    {superOnly && !superAdmin ? <Notice tone="warning">This area requires Super Admin access.</Notice> : query?.isPending ? <LoadingView /> : query?.isError ? <ErrorView error={query.error} onRetry={() => query.refetch()} /> :
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} refreshControl={query ? <RefreshControl refreshing={query.isRefetching} onRefresh={() => { void query.refetch(); }} tintColor={colors.teal} /> : undefined}>{children}</ScrollView>}
-  </View>;
+/** Admin screen frame: the shared work frame plus the admin access checks. */
+export function AdminPage({
+  title, children, query, tab, superOnly, footer,
+}: {
+  title: string; children: ReactNode; query?: QueryState; tab?: boolean; superOnly?: boolean; footer?: ReactNode;
+}) {
+  const { account } = useAuth();
+  const side = sideOf(account);
+  if (side !== "admin") return <Redirect href={HOME[side]} />;
+  const blocked = superOnly && account?.role !== "super_admin";
+  return (
+    <WorkPage
+      title={title}
+      tab={tab}
+      query={query}
+      footer={blocked ? undefined : footer}
+      notice={blocked ? <Notice tone="warning">This area needs Super Admin access.</Notice> : undefined}
+    >
+      {children}
+    </WorkPage>
+  );
 }
-export function Choices<T extends string>({ label, value, values, onChange, disabled }: { label: string; value: T; values: readonly T[]; onChange: (value: T) => void; disabled?: boolean }) {
-  return <View style={styles.choices}><Text variant="label">{label}</Text><View style={layout.wrap}>{values.map(item => <Chip key={item} label={human(item)} selected={item === value} onPress={() => onChange(item)} disabled={disabled} />)}</View></View>;
+
+/** One-of-many choice shown as chips. */
+export function Choices<T extends string>({
+  label: name, value, values, onChange, disabled, format = human,
+}: {
+  label: string; value: T; values: readonly T[]; onChange: (value: T) => void; disabled?: boolean; format?: (value: T) => string;
+}) {
+  return (
+    <View style={styles.choices}>
+      <Text variant="label">{name}</Text>
+      <View style={layout.wrap}>
+        {values.map((item) => (
+          <Chip key={item} label={format(item)} selected={item === value} onPress={() => onChange(item)} disabled={disabled} />
+        ))}
+      </View>
+    </View>
+  );
 }
-export function Detail({ label, value }: { label: string; value: string | number | null | undefined }) {
-  return <View style={styles.detail}><Text variant="caption">{label}</Text><Text selectable>{value ?? "—"}</Text></View>;
-}
-export function AdminEmpty({ children }: { children: string }) { return <Notice>{children}</Notice>; }
-export function MetricCards({ data }: { data: MetricGroup }) {
-  function render(key: string, value: MetricValue, depth: number): ReactNode {
-    if (value === null) return null;
-    if (Array.isArray(value)) return <View key={key} style={styles.metrics}><Text variant="label">{human(key)}</Text>{value.length ? value.map((v, i) => render(String(i + 1), v, depth + 1)) : <Text variant="caption">No data yet</Text>}</View>;
-    if (typeof value === "object") return <View key={key} style={styles.metrics}><Text variant={depth === 0 ? "heading" : "label"}>{human(key)}</Text>{Object.entries(value).map(([k, v]) => render(k, v, depth + 1))}</View>;
-    return <View key={key} style={styles.metric}><Text variant="caption" style={layout.flex}>{human(key)}</Text><Text variant="label">{typeof value === "number" ? key.endsWith("Etb") ? etb(value) : `${value.toLocaleString()}${key.endsWith("Pct") ? "%" : ""}` : value}</Text></View>;
-  }
-  return <Card>{Object.entries(data).map(([key, value]) => render(key, value, 0))}</Card>;
-}
+
+/**
+ * Runs an admin action with a confirmation, refreshes all data afterwards and
+ * shows the outcome as a notice.
+ */
 export function useAdminAction() {
   const cache = useQueryClient();
   const errorMessage = useErrorMessage();
@@ -49,16 +74,67 @@ export function useAdminAction() {
   const [feedback, setFeedback] = useState<{ success: boolean; message: string } | null>(null);
   async function run(task: () => Promise<unknown>, message = "Changes saved.") {
     if (busy) return;
-    setBusy(true); setFeedback(null);
-    try { await task(); await cache.invalidateQueries(); setFeedback({ success: true, message }); }
-    catch (error) { setFeedback({ success: false, message: errorMessage(error) }); }
-    finally { setBusy(false); }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await task();
+      await cache.invalidateQueries();
+      setFeedback({ success: true, message });
+    } catch (error) {
+      setFeedback({ success: false, message: errorMessage(error) });
+    } finally {
+      setBusy(false);
+    }
   }
   function confirm(title: string, body: string, task: () => Promise<unknown>, message?: string) {
     if (busy) return;
-    Alert.alert(title, body, [{ text: "Cancel", style: "cancel" }, { text: "Confirm", onPress: () => void run(task, message) }]);
+    Alert.alert(title, body, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Confirm", onPress: () => void run(task, message) },
+    ]);
   }
-  return { busy, run, confirm, feedback: feedback ? <Notice tone={feedback.success ? "success" : "danger"}>{feedback.message}</Notice> : null };
+  return {
+    busy,
+    run,
+    confirm,
+    feedback: feedback ? <Notice tone={feedback.success ? "success" : "danger"}>{feedback.message}</Notice> : null,
+  };
 }
-export const adminStyles = StyleSheet.create({ stack: { gap: space.md }, card: { gap: space.sm }, actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm }, subtle: { color: colors.muted } });
-const styles = StyleSheet.create({ content: { padding: space.lg, paddingBottom: 80, gap: space.lg }, choices: { gap: space.sm, marginBottom: space.md }, detail: { gap: 3, marginVertical: space.xs }, metrics: { gap: space.sm, marginVertical: space.md }, metric: { flexDirection: "row", gap: space.md, justifyContent: "space-between", paddingVertical: space.sm } });
+
+/**
+ * An action that needs a written reason (reject, request changes). The reason
+ * box only appears after the person chooses the action.
+ */
+export function ReasonAction({
+  title, fieldLabel, placeholder, busy, danger, onSubmit, initial = "",
+}: {
+  title: string; fieldLabel: string; placeholder?: string; busy?: boolean; danger?: boolean;
+  onSubmit: (reason: string) => void; initial?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState(initial);
+  if (!open) {
+    return <Button title={title} variant={danger ? "danger" : "secondary"} disabled={busy} onPress={() => setOpen(true)} />;
+  }
+  return (
+    <View style={styles.reason}>
+      <Field label={fieldLabel} value={reason} onChangeText={setReason} placeholder={placeholder} multiline autoFocus />
+      <View style={layout.row}>
+        <Button title="Cancel" variant="ghost" compact onPress={() => setOpen(false)} style={layout.flex} />
+        <Button
+          title={title}
+          variant={danger ? "danger" : "primary"}
+          compact
+          disabled={busy || !reason.trim()}
+          onPress={() => onSubmit(reason.trim())}
+          style={layout.flex}
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  choices: { gap: space.sm },
+  reason: { gap: space.xs, padding: space.md, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+});
