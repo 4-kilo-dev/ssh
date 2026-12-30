@@ -84,7 +84,7 @@ test.describe("Mobile workspaces (390x844 & 320x568), responsive ordering & dark
     }
   });
 
-  test("Manager workspace mobile bottom padding, nav dialog, tabs & 3-pane inquiries", async ({
+  test("Manager workspace mobile bottom padding, drawer, tabs & 3-pane inquiries", async ({
     browser,
   }) => {
     const mobile = await createRoleContext(browser, "manager", {
@@ -99,30 +99,28 @@ test.describe("Mobile workspaces (390x844 & 320x568), responsive ordering & dark
 
       await assertNoHorizontalOverflow(page, "Manager overview @ 390x844");
 
-      // Catch CSS cascade bug where @media (max-width: 760px) resets .vendor-dashboard-content padding to 0
       const contentPaddingBottom = await page.evaluate(() => {
-        const el = document.querySelector(".vendor-dashboard-content");
+        const el = document.querySelector(".admin-frame-content");
         if (!el) return -1;
         return parseFloat(window.getComputedStyle(el).paddingBottom || "0");
       });
       expect(
         contentPaddingBottom,
-        ".vendor-dashboard-content must keep non-zero bottom padding on 390px mobile (not overridden to 0 by @media max-width: 760px)"
+        ".admin-frame-content must keep non-zero bottom padding on 390px mobile"
       ).toBeGreaterThanOrEqual(24);
 
-      // Mobile nav dialog check
-      const menuBtn = page.locator(".workspace-menu-trigger");
-      await expect(menuBtn).toBeVisible();
-      await menuBtn.click();
-      const dialog = page.locator("dialog.workspace-nav-dialog[open]");
-      await expect(dialog).toBeVisible();
-      await assertInsideViewport(dialog, page, "Manager nav dialog @ 390x844");
+      // Unified mobile sidebar drawer check
+      await page.getByRole("button", { name: /Toggle navigation/i }).click();
+      const drawer = page.locator(".admin-frame-sidebar.is-open");
+      await expect(drawer).toBeVisible();
+      await assertInsideViewport(drawer, page, "Manager sidebar drawer @ 390x844");
 
-      const firstLinkBox = await dialog.locator(".admin-frame-nav-link").first().boundingBox();
+      const firstLinkBox = await drawer.locator(".admin-frame-nav-link").first().boundingBox();
       expect(firstLinkBox?.height ?? 0, "Mobile nav tap targets must be >= 44px").toBeGreaterThanOrEqual(
         44
       );
       await page.keyboard.press("Escape");
+      await expect(page.locator(".admin-frame-sidebar.is-open")).toHaveCount(0);
 
       // Switch through Manager tabs checking overflow
       const tabs = ["bookings", "availability", "halls", "packages", "inquiries", "staff", "settlements"];

@@ -140,7 +140,6 @@ html[data-ui-lab="on"] :is(
   .manager-dashboard-layout .manager-overview-grid > .card,
   .manager-dashboard-layout .manager-cards-grid > div,
   .manager-dashboard-layout .manager-split-layout > .card,
-  .vendor-sidebar,
   .filter-panel,
   .availability-panel,
   .booking-summary,
@@ -202,7 +201,7 @@ html[data-ui-lab="on"] .site-wide-refresh .responsive-table td {
   border-color: var(--lab-line);
 }
 
-html[data-ui-lab="on"] :is(.admin-frame-sidebar, .workspace-sidebar) {
+html[data-ui-lab="on"] .admin-frame-sidebar {
   border-radius: 0;
   background: var(--lab-surface);
   border-color: var(--lab-line);
@@ -410,7 +409,6 @@ html[data-ui-lab="on"] :is(
   .site-wide-refresh .view-toggle button[aria-pressed="true"],
   .admin-area .btn-primary,
   .admin-frame-nav-link.active,
-  .workspace-sidebar-nav .admin-frame-nav-link.active,
   .manager-workspace-tab.active
 ) {
   background: var(--lab-accent);

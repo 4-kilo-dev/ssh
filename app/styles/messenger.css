@@ -12,21 +12,24 @@
   --msg-on-accent: var(--ink);
 }
 
-/* Full-bleed edge-to-edge workspace reset for both Vendor & Manager shells */
-.shell .vendor-area.vendor-workspace-shell,
-.shell .manager-workspace-shell:has(.msg-fullbleed-page) {
+/* Full-bleed edge-to-edge workspace reset for unified WorkspaceFrame & customer messenger */
+.admin-shell .admin-frame-content:has(.msg-fullbleed-page) {
+  padding: 0;
+}
+
+.admin-shell .msg-fullbleed-page {
+  height: calc(100dvh - 52px);
+  min-height: 480px;
   max-width: none;
-  width: 100%;
   margin: 0;
-  padding-top: 0;
-  padding-bottom: 0;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
 }
 
 @media (min-width: 901px) {
-  .shell .vendor-dashboard-content:has(.msg-fullbleed-page) {
-    padding: 0;
-  }
-
   .shell .main-content.container:has(.msg-fullbleed-page) {
     width: 100%;
     max-width: none;
@@ -38,7 +41,7 @@
     display: none;
   }
 
-  .msg-fullbleed-page {
+  .shell .msg-fullbleed-page {
     max-width: none;
     margin: 0;
     width: 100%;

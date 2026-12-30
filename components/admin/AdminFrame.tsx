@@ -9,7 +9,6 @@ import {
   ExternalLink,
   FileText,
   LayoutDashboard,
-  LogOut,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -19,7 +18,11 @@ import {
   Wallet,
 } from "lucide-react";
 import { getHomeForRole } from "@/components/shell/shell-config";
-import { ThemeToggle } from "@/components/shell/ThemeToggle";
+import {
+  WorkspaceFrame,
+  type WorkspaceNavItem,
+  type WorkspaceShortcutLink,
+} from "@/components/shell/WorkspaceFrame";
 import type { Account, OpsStaffItem, OverviewData, TabKey } from "./types";
 
 interface AdminFrameProps {
@@ -53,6 +56,12 @@ const TAB_TITLES: Record<TabKey, string> = {
   audit: "Activity log",
 };
 
+const ADMIN_SHORTCUTS: ReadonlyArray<WorkspaceShortcutLink> = [
+  { href: "/manager/venue", label: "Venue workspace", Icon: Building2 },
+  { href: "/vendors", label: "Vendors", Icon: Sparkles },
+  { href: "/?browse=1", label: "Public site", Icon: ExternalLink, external: true },
+];
+
 export function AdminFrame({
   loading,
   account,
@@ -72,24 +81,6 @@ export function AdminFrame({
   onClearStatus,
   children,
 }: AdminFrameProps) {
-  const menuTrigger = React.useRef<HTMLButtonElement>(null);
-  const sidebar = React.useRef<HTMLElement>(null);
-  React.useEffect(() => {
-    if (!mobileSidebarOpen) return;
-    const previous = document.activeElement as HTMLElement | null;
-    sidebar.current?.querySelector<HTMLElement>("button, a")?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileSidebarOpen(false);
-      if (event.key === "Tab") {
-        const items = Array.from(sidebar.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? []);
-        if (!items.length) return;
-        if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)?.focus(); }
-        else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); (previous || menuTrigger.current)?.focus(); };
-  }, [mobileSidebarOpen, setMobileSidebarOpen]);
   if (!loading && (!account || !isPlatformOps)) {
     return (
       <div style={{ maxWidth: 640, margin: "4rem auto", padding: "0 1.5rem" }}>
@@ -188,309 +179,117 @@ export function AdminFrame({
   const settlementPendingTotal =
     (overview?.pendingPaymentsCount ?? 0) + (overview?.pendingPayoutsCount ?? 0);
 
+  const navItems: WorkspaceNavItem[] = [
+    {
+      key: "overview",
+      label: "Dashboard",
+      Icon: LayoutDashboard,
+      active: activeTab === "overview",
+      onClick: () => switchTab("overview"),
+    },
+    {
+      key: "venues",
+      label: "Venues",
+      Icon: Building2,
+      active: activeTab === "venues",
+      onClick: () => switchTab("venues"),
+      onPrefetch: () => onPrefetchTab?.("venues"),
+      badge: typeof overview?.venuesCount === "number" ? overview.venuesCount : null,
+    },
+    {
+      key: "onboard",
+      label: "Onboard venue",
+      Icon: UserPlus,
+      active: activeTab === "onboard",
+      onClick: () => switchTab("onboard"),
+      onPrefetch: () => onPrefetchTab?.("onboard"),
+    },
+    {
+      key: "vendors",
+      label: "Vendors",
+      Icon: Sparkles,
+      active: activeTab === "vendors",
+      onClick: () => switchTab("vendors"),
+      onPrefetch: () => onPrefetchTab?.("vendors"),
+    },
+    {
+      key: "settlements",
+      label: "Settlements & Payouts",
+      Icon: Wallet,
+      active: activeTab === "settlements",
+      onClick: () => switchTab("settlements"),
+      onPrefetch: () => onPrefetchTab?.("settlements"),
+      badge: settlementPendingTotal > 0 ? settlementPendingTotal : null,
+    },
+  ];
+
+  if (isSuperAdmin) {
+    navItems.push(
+      {
+        key: "ops",
+        label: "Ops staff",
+        Icon: ShieldCheck,
+        active: activeTab === "ops",
+        onClick: () => switchTab("ops"),
+        onPrefetch: () => onPrefetchTab?.("ops"),
+        badge: opsStaff.filter((s) => s.role === "ops_admin").length,
+      },
+      {
+        key: "tickets",
+        label: "Support tickets",
+        Icon: Ticket,
+        active: activeTab === "tickets",
+        onClick: () => switchTab("tickets"),
+        onPrefetch: () => onPrefetchTab?.("tickets"),
+        badge: openTicketsCount > 0 ? openTicketsCount : null,
+      },
+      {
+        key: "audit",
+        label: "Activity log",
+        Icon: FileText,
+        active: activeTab === "audit",
+        onClick: () => switchTab("audit"),
+        onPrefetch: () => onPrefetchTab?.("audit"),
+        badge: overview?.auditLogsCount ?? 0,
+      }
+    );
+  }
+
   return (
-    <div className="admin-shell">
-      <aside ref={sidebar} className={`admin-frame-sidebar ${mobileSidebarOpen ? "is-open" : ""}`}>
-        <button type="button" className="admin-mobile-close btn btn-secondary" onClick={() => setMobileSidebarOpen(false)}>Close menu</button>
-        <div className="admin-frame-sidebar-header">
-          <Link
-            href="/admin"
-            className="brand-lockup"
-            style={{ textDecoration: "none" }}
-            onClick={() => setMobileSidebarOpen(false)}
-          >
-            <span className="brand-mark" aria-hidden="true">
-              <span />
-              <span />
-            </span>
-            <span>
-              <strong>Addis Gathering</strong>
-              <small style={{ color: "var(--muted)", fontWeight: 500, fontSize: "12px" }}>
-                {isSuperAdmin ? "Admin" : "Ops"}
-              </small>
-            </span>
-          </Link>
-        </div>
-
-        <nav className="admin-frame-nav">
-          <span className="admin-nav-section-title">Menu</span>
-
-          <button
-            type="button"
-            onClick={() => {
-              switchTab("overview");
-              setMobileSidebarOpen(false);
-            }}
-            className={`admin-frame-nav-link ${activeTab === "overview" ? "active" : ""}`}
-          >
-            <LayoutDashboard size={16} />
-            <span>Dashboard</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              switchTab("venues");
-              setMobileSidebarOpen(false);
-            }}
-            onMouseEnter={() => onPrefetchTab?.("venues")}
-            onFocus={() => onPrefetchTab?.("venues")}
-            className={`admin-frame-nav-link ${activeTab === "venues" ? "active" : ""}`}
-          >
-            <Building2 size={16} />
-            <span>Venues</span>
-            {typeof overview?.venuesCount === "number" && (
-              <span className="admin-nav-badge">{overview.venuesCount}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              switchTab("onboard");
-              setMobileSidebarOpen(false);
-            }}
-            onMouseEnter={() => onPrefetchTab?.("onboard")}
-            onFocus={() => onPrefetchTab?.("onboard")}
-            className={`admin-frame-nav-link ${activeTab === "onboard" ? "active" : ""}`}
-          >
-            <UserPlus size={16} />
-            <span>Onboard venue</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              switchTab("vendors");
-              setMobileSidebarOpen(false);
-            }}
-            onMouseEnter={() => onPrefetchTab?.("vendors")}
-            onFocus={() => onPrefetchTab?.("vendors")}
-            className={`admin-frame-nav-link ${activeTab === "vendors" ? "active" : ""}`}
-          >
-            <Sparkles size={16} />
-            <span>Vendors</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              switchTab("settlements");
-              setMobileSidebarOpen(false);
-            }}
-            onMouseEnter={() => onPrefetchTab?.("settlements")}
-            onFocus={() => onPrefetchTab?.("settlements")}
-            className={`admin-frame-nav-link ${activeTab === "settlements" ? "active" : ""}`}
-          >
-            <Wallet size={16} />
-            <span>Settlements &amp; Payouts</span>
-            {settlementPendingTotal > 0 && (
-              <span className="admin-nav-badge">{settlementPendingTotal}</span>
-            )}
-          </button>
-
-          {isSuperAdmin && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  switchTab("ops");
-                  setMobileSidebarOpen(false);
-                }}
-                onMouseEnter={() => onPrefetchTab?.("ops")}
-                onFocus={() => onPrefetchTab?.("ops")}
-                className={`admin-frame-nav-link ${activeTab === "ops" ? "active" : ""}`}
-              >
-                <ShieldCheck size={16} />
-                <span>Ops staff</span>
-                <span className="admin-nav-badge">
-                  {opsStaff.filter((s) => s.role === "ops_admin").length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  switchTab("tickets");
-                  setMobileSidebarOpen(false);
-                }}
-                onMouseEnter={() => onPrefetchTab?.("tickets")}
-                onFocus={() => onPrefetchTab?.("tickets")}
-                className={`admin-frame-nav-link ${activeTab === "tickets" ? "active" : ""}`}
-              >
-                <Ticket size={16} />
-                <span>Support tickets</span>
-                {openTicketsCount > 0 && (
-                  <span className="admin-nav-badge">{openTicketsCount}</span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  switchTab("audit");
-                  setMobileSidebarOpen(false);
-                }}
-                onMouseEnter={() => onPrefetchTab?.("audit")}
-                onFocus={() => onPrefetchTab?.("audit")}
-                className={`admin-frame-nav-link ${activeTab === "audit" ? "active" : ""}`}
-              >
-                <FileText size={16} />
-                <span>Activity log</span>
-                <span className="admin-nav-badge">{overview?.auditLogsCount ?? 0}</span>
-              </button>
-            </>
-          )}
-
-          <div className="admin-sidebar-mobile-shortcuts">
-            <span className="admin-nav-section-title">Workspaces</span>
-            <Link
-              href="/manager/venue"
-              className="admin-frame-nav-link"
-              onClick={() => setMobileSidebarOpen(false)}
-            >
-              <Building2 size={16} />
-              <span>Venue workspace</span>
-            </Link>
-            <Link
-              href="/vendors"
-              className="admin-frame-nav-link"
-              onClick={() => setMobileSidebarOpen(false)}
-            >
-              <Sparkles size={16} />
-              <span>Vendors</span>
-            </Link>
-            <Link
-              href="/?browse=1"
-              target="_blank"
-              className="admin-frame-nav-link"
-              onClick={() => setMobileSidebarOpen(false)}
-            >
-              <ExternalLink size={16} />
-              <span>Public site</span>
-            </Link>
-          </div>
-        </nav>
-
-        <div className="admin-frame-sidebar-footer">
-          <div className="admin-user-tile">
-            <div className="admin-user-avatar">
-              <ShieldCheck size={16} />
-            </div>
-            <div className="admin-user-meta">
-              <div className="admin-user-name">{account?.name || "Administrator"}</div>
-              <div className="admin-user-role">
-                {isSuperAdmin ? "Super Admin" : "Operations Concierge"}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="admin-logout-icon-btn"
-              title="Sign out"
-              aria-label="Sign out"
-            >
-              <LogOut size={15} />
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      {mobileSidebarOpen && (
-        <div
-          className="mobile-nav-backdrop"
-          onClick={() => setMobileSidebarOpen(false)}
-          style={{ zIndex: 30 }}
-        />
-      )}
-
-      <header className="admin-frame-topbar">
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <button
-            ref={menuTrigger}
-            type="button"
-            className="mobile-nav-toggle btn btn-secondary"
-            aria-expanded={mobileSidebarOpen}
-            onClick={() => setMobileSidebarOpen((v) => !v)}
-            style={{ padding: "5px 8px" }}
-            aria-label="Toggle navigation"
-          >
-            <LayoutDashboard size={16} />
-          </button>
-          <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--ink)" }}>
-            {TAB_TITLES[activeTab]}
-          </span>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <ThemeToggle />
-          <button
-            type="button"
-            onClick={onRefreshAll}
-            disabled={isRefreshing}
-            className="btn btn-secondary"
-            style={{
-              fontSize: "12px",
-              padding: "6px 12px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-            }}
-          >
-            <RotateCcw size={13} className={isRefreshing ? "animate-spin" : ""} />
-            <span>Refresh data</span>
-          </button>
-
-          <Link
-            href="/manager/venue"
-            className="btn btn-secondary admin-topbar-ext-link"
-            style={{
-              fontSize: "12px",
-              padding: "6px 12px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "5px",
-            }}
-          >
-            <Building2 size={13} />
-            <span>Venue workspace</span>
-          </Link>
-
-          <Link
-            href="/vendors"
-            className="btn btn-secondary admin-topbar-ext-link"
-            style={{
-              fontSize: "12px",
-              padding: "6px 12px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "5px",
-            }}
-          >
-            <Sparkles size={13} />
-            <span>Vendors</span>
-          </Link>
-
-          <Link
-            href="/?browse=1"
-            target="_blank"
-            className="btn btn-secondary admin-topbar-ext-link"
-            style={{
-              fontSize: "12px",
-              padding: "6px 12px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "5px",
-            }}
-          >
-            <ExternalLink size={13} />
-            <span>Public site ↗</span>
-          </Link>
-        </div>
-      </header>
-
-      <main className="admin-frame-content">
-        {statusMessage && (
+    <WorkspaceFrame
+      brandHref="/admin"
+      brandSubtitle={isSuperAdmin ? "Admin" : "Ops"}
+      navAriaLabel="Admin console navigation"
+      navItems={navItems}
+      shortcuts={ADMIN_SHORTCUTS}
+      shortcutsLabel="Workspaces"
+      footerIcon={<ShieldCheck size={16} aria-hidden="true" />}
+      footerTitle={account?.name || "Administrator"}
+      footerSubtitle={isSuperAdmin ? "Super Admin" : "Operations Concierge"}
+      onLogout={onLogout}
+      topbarTitle={TAB_TITLES[activeTab]}
+      mobileOpen={mobileSidebarOpen}
+      setMobileOpen={setMobileSidebarOpen}
+      topbarActionsSlot={
+        <button
+          type="button"
+          onClick={onRefreshAll}
+          disabled={isRefreshing}
+          className="btn btn-secondary"
+          style={{
+            fontSize: "12px",
+            padding: "6px 12px",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+          }}
+        >
+          <RotateCcw size={13} className={isRefreshing ? "animate-spin" : ""} aria-hidden="true" />
+          <span>Refresh data</span>
+        </button>
+      }
+      statusBanner={
+        statusMessage ? (
           <div
             style={{
               padding: "0.85rem 1.25rem",
@@ -509,9 +308,9 @@ export function AdminFrame({
           >
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
               {statusMessage.type === "success" ? (
-                <CheckCircle2 size={18} />
+                <CheckCircle2 size={18} aria-hidden="true" />
               ) : (
-                <AlertCircle size={18} />
+                <AlertCircle size={18} aria-hidden="true" />
               )}
               <span>{statusMessage.text}</span>
             </div>
@@ -525,14 +324,15 @@ export function AdminFrame({
                 color: "inherit",
                 padding: "2px",
               }}
+              aria-label="Dismiss message"
             >
               ✕
             </button>
           </div>
-        )}
-
-        {children}
-      </main>
-    </div>
+        ) : null
+      }
+    >
+      {children}
+    </WorkspaceFrame>
   );
 }
